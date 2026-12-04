@@ -1,0 +1,284 @@
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index 5b61fff..3c983ea 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -19,11 +19,61 @@ const btn = "rounded-lg px-4 py-2.5 text-sm font-semibold transition disabled:op
+ const btnPrimary = `${btn} bg-acid text-black hover:bg-white`;
+ const btnGhost = `${btn} border border-white/20 text-white hover:border-acid hover:text-acid`;
+ 
+-const NAV: [string, string][] = [
+-  ["overview", "Overview"], ["analytics", "Visitor analytics"], ["posts", "Blog posts"], ["films", "Films & AI"], ["works", "Works"], ["categories", "Categories"], ["site", "Hero & theme"], ["sections", "Sections & text"], ["navigation", "Navigation"], ["ventures", "Ventures"], ["clients", "Clients & collaborations"], ["testimonials", "Client testimonials"], ["lab", "3D Lab models"], ["capabilities", "Capabilities"], ["services", "Pricing"], ["process", "Process"],
+-  ["faqs", "FAQ"], ["articles", "Writing links"], ["journey", "Journey"], ["tools", "Toolkit"], ["profile", "Profile & links"], ["resources", "CV & media kit"],
+-  ["workspace", "Backup & drafts"], ["seo", "SEO"], ["messages", "Client inquiries"], ["security", "Security"],
+-];
++const ADMIN_NAV_GROUPS: { label: string; items: [string, string][] }[] = [
++  { label: "Workspace", items: [["overview", "Overview"], ["analytics", "Visitor analytics"], ["messages", "Client inquiries"]] },
++  { label: "Portfolio", items: [["works", "Works"], ["categories", "Categories"], ["films", "Films & AI"], ["posts", "Blog posts"], ["lab", "3D Lab models"]] },
++  { label: "Brand & website", items: [["site", "Hero & theme"], ["sections", "Sections & text"], ["navigation", "Navigation"], ["profile", "Profile & links"], ["ventures", "Ventures"], ["clients", "Clients & collaborations"], ["testimonials", "Client testimonials"], ["resources", "CV & media kit"]] },
++  { label: "Services & expertise", items: [["capabilities", "Capabilities"], ["services", "Pricing"], ["process", "Process"], ["tools", "Toolkit"], ["faqs", "FAQ"], ["journey", "Journey"], ["articles", "Writing links"]] },
++  { label: "Settings", items: [["workspace", "Backup & drafts"], ["seo", "SEO"], ["security", "Security"]] },
++ ];
++const NAV = ADMIN_NAV_GROUPS.flatMap((group) => group.items);
++const ADMIN_TAB_KEY = "pk_admin_last_panel";
++function initialAdminTab() {
++  try {
++    const saved = sessionStorage.getItem(ADMIN_TAB_KEY);
++    if (saved && NAV.some(([id]) => id === saved)) return saved;
++  } catch { /* storage may be unavailable */ }
++  return "overview";
++}
++function AdminSidebar({ tab, go, unread, query, setQuery, close, searchRef }: {
++  tab: string; go: (id: string) => void; unread: number;
++  query: string; setQuery: (value: string) => void; close: () => void;
++  searchRef: React.RefObject<HTMLInputElement | null>;
++}) {
++  const q = query.trim().toLowerCase();
++  const groups = ADMIN_NAV_GROUPS.map(group => ({ ...group, items: group.items.filter(([id, label]) => `${group.label} ${id} ${label}`.toLowerCase().includes(q)) })).filter(group => group.items.length);
++  return (
++    <>
++      <div className="mb-5 flex items-center gap-3">
++        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-acid text-sm font-bold text-black">PK</span>
++        <div className="min-w-0 flex-1"><p className="text-sm font-semibold">Studio workspace</p><p className="text-xs text-white/50">Portfolio manager</p></div>
++        <button aria-label="Close admin menu" className="h-10 w-10 rounded-lg border border-white/20 lg:hidden" onClick={close} type="button">✕</button>
++      </div>
++      <div className="sticky top-0 z-10 mb-5 bg-panel pb-2 pt-1">
++        <label className="sr-only" htmlFor="admin-module-search">Find a dashboard module</label>
++        <div className="relative">
++          <input autoComplete="off" className={`${inputCls} pr-10`} id="admin-module-search" onChange={e => setQuery(e.target.value)} placeholder="Find a module…" ref={searchRef} type="text" value={query} />
++          {query && <button aria-label="Clear module search" className="absolute inset-y-0 right-0 w-9 text-white/70 hover:text-acid" onClick={() => {setQuery(""); searchRef.current?.focus();}} type="button">✕</button>}
++        </div>
++        {q && <p className="mt-2 text-xs text-white/50" aria-live="polite">{groups.reduce((n, group) => n + group.items.length, 0)} matching modules</p>}
++      </div>
++      <nav aria-label="Admin modules" className="grid gap-5">
++        {groups.map(group => (
++          <div className="grid gap-1" key={group.label}>
++            <h2 className="px-3 pb-1 font-mono text-[10px] uppercase tracking-widest text-white/50">{group.label}</h2>
++            {group.items.map(([id, label]) => (
++              <button aria-current={tab === id ? "page" : undefined} className={`flex min-h-10 items-center justify-between gap-2 rounded-lg border border-transparent px-3 py-2 text-left text-sm leading-tight transition focus-visible:outline-2 focus-visible:outline-acid ${tab === id ? "border-acid/30 bg-acid/10 font-semibold text-acid" : "text-white/70 hover:bg-white/5 hover:text-white"}`} key={id} onClick={() => go(id)} type="button">
++                <span className="min-w-0">{label}</span>
++                {id === "messages" && unread > 0 && <span className="shrink-0 rounded-full bg-hot px-2 text-[11px] font-bold text-white">{unread}</span>}
++              </button>
++            ))}
++          </div>
++        ))}
++        {!groups.length && <p className="px-2 py-3 text-sm text-white/55">No matching modules. Try another term.</p>}
++      </nav>
++    </>
++  );
++}
+ 
+ /* ---------- small building blocks ---------- */
+ function Toast({ msg, kind }: { msg: string; kind: "ok" | "err" }) {
+@@ -235,8 +285,12 @@ function ListEditor<T extends Record<string, any>>({
+   itemKey?: (item: T) => string; onFieldChange?: (item: T, key: string, value: any) => void;
+ }) {
+   const [open, setOpen] = useState<number | null>(null);
+-  const shown = items.map((_, i) => i).filter((i) => (filter ? filter(items[i]) : true));
++  const [search, setSearch] = useState("");
++  const q = search.trim().toLowerCase();
++  const eligible = items.map((_, i) => i).filter((i) => (filter ? filter(items[i]) : true));
++  const shown = eligible.filter(i => !q || i === open || [titleOf(items[i]), ...fields.filter(f => !f.type || f.type === "text" || f.type === "textarea" || f.type === "select").map(f => items[i][f.key])].filter(v => typeof v === "string").join(" ").toLowerCase().includes(q));
+   const move = (i: number, d: number) => {
++    if (q) return;
+     const pos = shown.indexOf(i) + d;
+     if (pos < 0 || pos >= shown.length) return;
+     const j = shown[pos];
+@@ -248,18 +302,26 @@ function ListEditor<T extends Record<string, any>>({
+   const set = (i: number, k: string, v: any) => onFieldChange ? onFieldChange(items[i], k, v) : onChange(items.map((it, x) => (x === i ? { ...it, [k]: v } : it)));
+   return (
+     <div className="grid gap-3">
+-      {shown.length === 0 && <p className="rounded-xl border border-dashed border-white/15 p-6 text-center text-sm text-white/50">Nothing here yet. Use the button below to add the first {noun}.</p>}
++      {(items.length >= 5 || search) && (
++        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-panel p-3">
++          <input aria-label={`Search ${noun} entries`} className={`${inputCls} min-w-0 flex-1`} onChange={e => { setOpen(null); setSearch(e.target.value); }} placeholder={`Search ${noun} entries…`} type="search" value={search} />
++          {search && <button className={btnGhost} onClick={() => setSearch("")} type="button">Clear</button>}
++          <span className="text-xs text-white/55" aria-live="polite">{shown.length} / {eligible.length}</span>
++          {q && <p className="w-full text-xs text-white/45">Clear search to reorder entries. An open editor stays visible while you edit.</p>}
++        </div>
++      )}
++      {shown.length === 0 && <p className="rounded-xl border border-dashed border-white/15 p-6 text-center text-sm text-white/50">{q ? "No matching entries. Clear search or try another term." : "No entries in this view."}</p>}
+       {shown.map((i) => { const it = items[i]; return (
+         <div className="rounded-xl border border-white/10 bg-ink" key={itemKey?.(it) ?? i}>
+           <div className="flex items-center gap-2 p-3">
+-            <button className="flex flex-1 items-center gap-3 text-left" onClick={() => setOpen(open === i ? null : i)} type="button">
++            <button aria-expanded={open === i} className="flex min-w-0 flex-1 items-center gap-2 text-left sm:gap-3" onClick={() => setOpen(open === i ? null : i)} type="button">
+               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/10 font-mono text-xs">{i + 1}</span>
+               <span className="truncate text-sm font-semibold">{titleOf(it) || `Untitled ${noun}`}</span>
+               {"visible" in it && !it.visible && <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] uppercase tracking-widest text-white/60">Hidden</span>}
+             </button>
+-            <button aria-label="Move up" className="h-8 w-8 rounded-md border border-white/15 hover:border-acid" onClick={() => move(i, -1)} type="button">↑</button>
+-            <button aria-label="Move down" className="h-8 w-8 rounded-md border border-white/15 hover:border-acid" onClick={() => move(i, 1)} type="button">↓</button>
+-            {!fixed && <button aria-label="Delete" className="h-8 w-8 rounded-md border border-red-500/40 text-red-400 hover:bg-red-500 hover:text-white" onClick={() => confirm(`Delete this ${noun}?`) && onChange(items.filter((_, x) => x !== i))} type="button">✕</button>}
++            <button aria-label="Move up" className="h-8 w-8 shrink-0 rounded-md border border-white/15 hover:border-acid disabled:opacity-30" disabled={!!q || shown.indexOf(i) === 0} onClick={() => move(i, -1)} type="button">↑</button>
++            <button aria-label="Move down" className="h-8 w-8 shrink-0 rounded-md border border-white/15 hover:border-acid disabled:opacity-30" disabled={!!q || shown.indexOf(i) === shown.length - 1} onClick={() => move(i, 1)} type="button">↓</button>
++            {!fixed && <button aria-label="Delete" className="h-8 w-8 shrink-0 rounded-md border border-red-500/40 text-red-400 hover:bg-red-500 hover:text-white" onClick={() => { if (confirm(`Delete this ${noun}?`)) { setOpen(null); onChange(items.filter((_, x) => x !== i)); } }} type="button">✕</button>}
+           </div>
+           {open === i && (
+             <div className="grid gap-4 border-t border-white/10 p-4 sm:grid-cols-2">
+@@ -274,7 +336,7 @@ function ListEditor<T extends Record<string, any>>({
+           )}
+         </div>
+       ); })}
+-      {!fixed && <button className={`${btnGhost} w-fit`} onClick={() => { onChange([...items, make()]); setOpen(items.length); }} type="button">+ Add {noun}</button>}
++      {!fixed && <button className={`${btnGhost} w-fit`} onClick={() => { setSearch(""); onChange([...items, make()]); setOpen(items.length); }} type="button">+ Add {noun}</button>}
+     </div>
+   );
+ }
+@@ -353,7 +415,7 @@ function Overview({ stats, draft, go }: { stats: Stats | null; draft: Content; g
+           ["Total page views", stats?.totalViews ?? "—"],
+           ["Messages", stats?.messages ?? "—"],
+           ["Unread", stats?.unread ?? "—"],
+-          ["Visible works", draft.works.filter((w) => w.visible).length],
++          ["Visible works (draft)", draft.works.filter((w) => w.visible).length],
+         ].map(([k, v]) => (
+           <div className="rounded-2xl border border-white/10 bg-panel p-5" key={String(k)}>
+             <p className="font-mono text-[11px] uppercase tracking-widest text-white/50">{k}</p>
+@@ -377,7 +439,8 @@ function Overview({ stats, draft, go }: { stats: Stats | null; draft: Content; g
+         )}
+       </Card>
+       <div className="grid gap-6 lg:grid-cols-2">
+-        <Card title="Launch checklist">
++        <Card title="Content readiness · current draft">
++          <p className="mb-4 text-xs text-white/55">{checks.filter(([, ok]) => ok).length} of {checks.length} basic checks passed. Review actual content before publishing.</p>
+           <ul className="grid gap-3">
+             {checks.map(([t, ok]) => (
+               <li className="flex items-center gap-3 text-sm" key={t}>
+@@ -389,7 +452,7 @@ function Overview({ stats, draft, go }: { stats: Stats | null; draft: Content; g
+         </Card>
+         <Card title="Quick actions">
+           <div className="flex flex-wrap gap-3">
+-            {[["works", "Add a work"], ["services", "Edit pricing"], ["seo", "Edit SEO"], ["messages", "Read messages"]].map(([t, l]) => (
++            {[["works", "Manage projects"], ["lab", "Manage 3D models"], ["site", "Hero & showreel"], ["analytics", "Visitor analytics"], ["messages", "Client inquiries"], ["workspace", "Backup & drafts"], ["seo", "Edit SEO"]].map(([t, l]) => (
+               <button className={btnGhost} key={t} onClick={() => go(t)} type="button">{l}</button>
+             ))}
+           </div>
+@@ -521,7 +584,10 @@ function WorksPanel({ draft, setDraft, token, notify }: { draft: Content; setDra
+ /* ---------- dashboard shell ---------- */
+ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void }) {
+   const { setContent: publishLive } = useContentCtx();
+-  const [tab, setTab] = useState("overview");
++  const [tab, setTab] = useState(initialAdminTab);
++  const [moduleSearch, setModuleSearch] = useState("");
++  const moduleSearchRef = useRef<HTMLInputElement>(null);
++  const mobileMenuRef = useRef<HTMLButtonElement>(null);
+   const [draft, setDraft] = useState<Content>(defaultContent);
+   const [saved, setSaved] = useState<string>(JSON.stringify(defaultContent));
+   const [publishedAt, setPublishedAt] = useState<string|null>(null);
+@@ -571,9 +637,11 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+   // keep unpublished edits on this device so nothing is ever lost
+   useEffect(() => {
+     if (!ready || loadError) return;
+-    if (dirty) localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: new Date().toISOString(), draft }));
+-    else localStorage.removeItem(DRAFT_KEY);
+-  }, [draft, dirty, ready, loadError]);
++    try {
++      if (dirty) localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: new Date().toISOString(), draft }));
++      else localStorage.removeItem(DRAFT_KEY);
++    } catch { notify("Local draft could not be saved. Keep this tab open or use Backup & drafts to save a server draft.", "err"); }
++  }, [draft, dirty, ready, loadError, notify]);
+ 
+   useEffect(() => {
+     const h = (e: BeforeUnloadEvent) => { if (dirty) e.preventDefault(); };
+@@ -604,7 +672,21 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+ 
+   const p = (k: keyof Content) => (v: any) => setDraft({ ...draft, [k]: v });
+   const tk = { token, notify };
+-  const go = (t: string) => { setTab(t); setMenu(false); window.scrollTo(0, 0); };
++  const closeMenu = () => { setMenu(false); requestAnimationFrame(() => mobileMenuRef.current?.focus()); };
++  useEffect(() => {
++    try { sessionStorage.setItem(ADMIN_TAB_KEY, tab); } catch { /* storage unavailable */ }
++  }, [tab]);
++  useEffect(() => {
++    if (!menu) return;
++    moduleSearchRef.current?.focus();
++    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); setMenu(false); requestAnimationFrame(() => mobileMenuRef.current?.focus()); } };
++    const desktop = window.matchMedia("(min-width: 1024px)");
++    const onResize = () => { if (desktop.matches) setMenu(false); };
++    window.addEventListener("keydown", onKey);
++    desktop.addEventListener("change", onResize);
++    return () => { window.removeEventListener("keydown", onKey); desktop.removeEventListener("change", onResize); };
++  }, [menu]);
++  const go = (t: string) => { setTab(t); setModuleSearch(""); if (menu) closeMenu(); window.scrollTo(0, 0); };
+   const unread = stats?.unread ?? 0;
+ 
+   const panel = () => {
+@@ -1007,54 +1089,46 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+     }
+   };
+ 
+-  const label = NAV.find(([k]) => k === tab)![1];
++  const label = NAV.find(([k]) => k === tab)?.[1] ?? "Overview";
++  const group = ADMIN_NAV_GROUPS.find(g => g.items.some(([id]) => id === tab))?.label ?? "Workspace";
++  const status = loadError ? "Content load failed" : !ready ? "Loading content" : saving ? "Publishing…" : dirty ? "Unpublished changes" : "No unpublished changes";
+ 
+   return (
+     <div className="min-h-screen bg-ink text-white">
+-        <aside className={`fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto border-r border-white/10 bg-panel p-5 transition-transform lg:translate-x-0 ${menu ? "translate-x-0" : "-translate-x-full"}`}>        <div className="mb-8 flex items-center gap-3">
+-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-acid text-sm font-bold text-black">PK</span>
+-          <div><p className="text-sm font-semibold">Dashboard</p><p className="text-xs text-white/45">Portfolio manager</p></div>
+-        </div>
+-        <nav className="grid gap-1">
+-          {NAV.map(([k, l]) => (
+-            <button className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm transition ${tab === k ? "bg-acid font-semibold text-black" : "text-white/70 hover:bg-white/5 hover:text-white"}`} key={k} onClick={() => go(k)} type="button">
+-              {l}
+-              {k === "messages" && unread > 0 && <span className="rounded-full bg-hot px-2 text-[11px] font-bold text-white">{unread}</span>}
+-            </button>
+-          ))}
+-        </nav>
+-        <a className="block mt-5 rounded-lg border border-white/15 px-3 py-2.5 text-center text-sm text-white/70 hover:border-acid hover:text-acid" href="#top" onClick={(e) => { if (dirty && !confirm("You have unpublished changes. They are saved as a draft on this device, but the live website will not show them until you press Publish. Leave anyway?")) { e.preventDefault(); return; } location.hash = ""; }} target="_self">View website ↗</a>
++      {menu && <div aria-hidden="true" className="fixed inset-0 z-40 bg-black/65 lg:hidden" onClick={closeMenu} />}
++      <aside id="admin-sidebar" aria-label="Dashboard navigation" className={`fixed inset-y-0 left-0 z-50 w-[min(18rem,90vw)] overflow-y-auto overscroll-contain border-r border-white/10 bg-panel p-4 lg:visible lg:w-72 lg:translate-x-0 ${menu ? "visible translate-x-0" : "invisible -translate-x-full"}`}>
++        <AdminSidebar close={closeMenu} go={go} query={moduleSearch} searchRef={moduleSearchRef} setQuery={setModuleSearch} tab={tab} unread={unread} />
++        <a className="mt-6 block rounded-lg border border-white/15 px-3 py-2.5 text-center text-sm text-white/70 hover:border-acid hover:text-acid" href="#top" onClick={(e) => { if (dirty && !confirm("You have unpublished changes. They are saved as a draft on this device, but the live website will not show them until you press Publish. Leave anyway?")) { e.preventDefault(); return; } location.hash = ""; }} target="_self">View website ↗</a>
+       </aside>
+ 
+-      <div className="lg:pl-64">
+-        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-white/10 bg-ink/90 px-5 py-4 backdrop-blur md:px-8">
+-          <div className="flex items-center gap-3">
+-            <button aria-label="Menu" className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 lg:hidden" onClick={() => setMenu(!menu)} type="button">☰</button>
+-            <h1 className="text-xl font-semibold">{label}</h1>
++      <div className="min-w-0 lg:pl-72" inert={menu}>
++        <header className="sticky top-0 z-30 border-b border-white/10 bg-ink/95 px-4 py-3 backdrop-blur md:px-8">
++          <div className="mx-auto flex max-w-[1300px] flex-wrap items-center justify-between gap-3">
++            <div className="flex min-w-0 flex-1 items-center gap-3">
++              <button aria-controls="admin-sidebar" aria-expanded={menu} aria-label="Open admin menu" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/20 lg:hidden" onClick={() => setMenu(true)} ref={mobileMenuRef} type="button">☰</button>
++              <div className="min-w-0"><p className="text-[10px] uppercase tracking-widest text-white/45">{group}</p><h1 className="break-words text-lg font-semibold md:text-xl">{label}</h1></div>
++            </div>
++            <div className="flex flex-wrap items-center gap-2">
++              {dirty && <button className={btnGhost} disabled={saving || loadError} onClick={() => { if (confirm("Discard all unpublished changes and restore the last loaded published content?")) { setDraft(JSON.parse(saved)); setRecovered(null); } }} type="button">Discard</button>}
++              <button className={btnPrimary} disabled={!ready || !dirty || saving || loadError} onClick={save} type="button">{saving ? "Publishing…" : "Publish changes"}</button>
++            </div>
+           </div>
+-          <div className="flex items-center gap-3">
+-            {dirty && <span className="hidden text-xs text-acid sm:block">Unsaved changes</span>}
+-            {dirty && <button className={btnGhost} onClick={() => { setDraft(JSON.parse(saved)); setRecovered(null); }} type="button">Discard</button>}
+-            <button className={btnPrimary} disabled={!dirty || saving || loadError} onClick={save} type="button">{saving ? "Publishing..." : "Publish changes"}</button>
++          <div className="mx-auto mt-2 flex max-w-[1300px] flex-wrap items-center gap-x-3 gap-y-1 text-xs" role="status">
++            <span className={`inline-flex items-center gap-2 ${loadError ? "text-red-300" : dirty ? "text-acid" : "text-white/65"}`}><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />{status}</span>
++            {publishedAt && !loadError && <span className="text-white/45">Last published: {new Date(publishedAt).toLocaleString()}</span>}
+           </div>
+         </header>
+-        <main className="mx-auto max-w-5xl p-5 md:p-8">{ready ? panel() : <p className="text-white/50">Loading content...</p>}</main>
++        <main className="mx-auto max-w-[1300px] p-4 pb-16 md:p-8" id="admin-main">
++          {loadError ? <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-5 text-sm text-red-200" role="alert"><p>Saved content could not be loaded. Editing is locked to protect your live website.</p><button className={`${btnGhost} mt-4`} onClick={() => window.location.reload()} type="button">Reload dashboard</button></div> : ready ? <fieldset className="min-w-0 border-0 p-0" disabled={saving} key={tab}>{panel()}</fieldset> : <p className="text-white/50">Loading content...</p>}
++        </main>
+       </div>
+       {recovered && (
+-        <div className="fixed left-1/2 top-20 z-[150] w-[min(92vw,640px)] -translate-x-1/2 rounded-xl border border-acid/50 bg-panel p-4 text-sm shadow-2xl lg:left-[calc(50%+8rem)]" role="status">
++        <div className="fixed left-1/2 top-20 z-[150] w-[min(92vw,640px)] -translate-x-1/2 rounded-xl border border-acid/50 bg-panel p-4 text-sm shadow-2xl lg:left-[calc(50%+9rem)]" role="status">
+           <p className="font-semibold text-acid">Unpublished changes recovered</p>
+           <p className="mt-1 text-white/65">These edits from {new Date(recovered).toLocaleString()} were never published, so your website does not show them yet. Press Publish to make them live.</p>
+           <button className="mt-3 text-xs text-white/60 underline hover:text-white" onClick={() => setRecovered(null)} type="button">Dismiss</button>
+         </div>
+       )}
+-      {dirty && !loadError && (
+-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-acid/40 bg-ink/95 px-5 py-3 backdrop-blur lg:left-64">
+-          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+-            <p className="text-sm"><span className="font-semibold text-acid">Not live yet.</span> <span className="text-white/65">You have unpublished changes. The website only updates when you publish.</span></p>
+-            <button className={btnPrimary} disabled={saving} onClick={save} type="button">{saving ? "Publishing..." : "Publish changes"}</button>
+-          </div>
+-        </div>
+-      )}
+       {toast && <Toast kind={toast.k} msg={toast.m} />}
+     </div>
+   );

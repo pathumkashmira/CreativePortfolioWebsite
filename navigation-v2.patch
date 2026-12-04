@@ -1,0 +1,371 @@
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index d2af8dc..4aa0c2e 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -1,3 +1,4 @@
++import { defaultNavigation, NAV_GROUPS, NAV_TARGETS, type NavItem } from "./navConfig";
+ import { pdfUrl } from "./Resources";
+ import { showreelSource } from "./Showreel";
+ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+@@ -16,7 +17,7 @@ const btnPrimary = `${btn} bg-acid text-black hover:bg-white`;
+ const btnGhost = `${btn} border border-white/20 text-white hover:border-acid hover:text-acid`;
+ 
+ const NAV: [string, string][] = [
+-  ["overview", "Overview"], ["posts", "Blog posts"], ["films", "Films & AI"], ["works", "Works"], ["categories", "Categories"], ["site", "Hero & theme"], ["sections", "Sections & text"], ["ventures", "Ventures"], ["clients", "Clients & collaborations"], ["testimonials", "Client testimonials"], ["lab", "3D Lab models"], ["capabilities", "Capabilities"], ["services", "Pricing"], ["process", "Process"],
++  ["overview", "Overview"], ["posts", "Blog posts"], ["films", "Films & AI"], ["works", "Works"], ["categories", "Categories"], ["site", "Hero & theme"], ["sections", "Sections & text"], ["navigation", "Navigation"], ["ventures", "Ventures"], ["clients", "Clients & collaborations"], ["testimonials", "Client testimonials"], ["lab", "3D Lab models"], ["capabilities", "Capabilities"], ["services", "Pricing"], ["process", "Process"],
+   ["faqs", "FAQ"], ["articles", "Writing links"], ["journey", "Journey"], ["tools", "Toolkit"], ["profile", "Profile & links"], ["resources", "CV & media kit"],
+   ["seo", "SEO"], ["messages", "Client inquiries"], ["security", "Security"],
+ ];
+@@ -777,6 +778,23 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+           </div>
+         );
+       }
++      case "navigation":
++        return (
++          <div className="grid gap-5">
++            <Card title="Navigation settings" action={<button className={btnGhost} type="button" onClick={() => { if (confirm("Reset navigation labels, order and groups to defaults?")) p("navigation")(defaultNavigation()); }}>Reset menu</button>}>
++              <p className="mb-4 text-sm leading-relaxed text-white/60">Organize the public menu into Work, About, Services and Explore. Hidden website sections automatically disappear from the menu. Moving or hiding a navigation item does not change the order or visibility of the page sections.</p>
++              <label className="block max-w-md"><Label>Contact button label</Label><input className={inputCls} maxLength={24} value={draft.navigation.cta} onChange={(e) => p("navigation")({ ...draft.navigation, cta: e.target.value })} /></label>
++            </Card>
++            <Card title="Menu links">
++              <p className="mb-4 text-xs text-white/50">Use the arrows to reorder links within their assigned group. Group names and destination URLs are fixed; customize each label, group and visibility. Changes appear after Publish changes.</p>
++              <ListEditor<NavItem> {...tk} fixed items={draft.navigation.items} itemKey={(item) => item.target} fields={[
++                { key: "label", label: "Menu label" },
++                { key: "group", label: "Menu group", type: "select", options: [...NAV_GROUPS] },
++                { key: "visible", label: "Show in navigation", type: "bool" },
++              ]} make={() => defaultNavigation().items[0]} noun="menu link" onChange={(items) => p("navigation")({ ...draft.navigation, items })} titleOf={(item) => `${item.group} / ${item.label || NAV_TARGETS.find((t) => t.target === item.target)?.label || item.target} (${item.target})`} />
++            </Card>
++          </div>
++        );
+       case "sections":
+         return (
+           <div className="grid gap-5">
+diff --git a/src/App.tsx b/src/App.tsx
+index 1126946..6814298 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,3 +1,4 @@
++import Navigation from "./Navigation";
+ import { ResourceCards, ResourceFooterLinks } from "./Resources";
+ import Playground from "./Playground";
+ import { getLabModels } from "./LabModels";
+@@ -437,69 +438,6 @@ function BackToTop() {
+   );
+ }
+ 
+-function Nav({ links }: { links: string[][] }) {
+-  const [open, setOpen] = useState(false);
+-  const c = useContent();
+-  return (
+-    <nav className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-ink/75 backdrop-blur-md">
+-      <div className="mx-auto flex h-16 max-w-[1500px] items-center justify-between px-5 md:px-10">
+-        <a
+-          className="flex items-center gap-3 text-sm font-semibold"
+-          href="#top"
+-          onClick={() => setOpen(false)}
+-        >
+-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-acid text-xs font-bold text-black">
+-            {(c.hero.first[0] ?? "P") + (c.hero.last[0] ?? "K")}
+-          </span>
+-          <span className="block whitespace-nowrap text-xs sm:text-sm">
+-  pethum<span className="text-acid">.dev</span>
+-</span>
+-        </a>
+-        <div className="hidden items-center gap-6 font-mono text-[11px] uppercase tracking-widest text-white/70 xl:flex">
+-          {links.map(([l, h]) => (
+-            <a className="nav-link hover:text-acid" href={h} key={l}>
+-              {l}
+-            </a>
+-          ))}
+-        </div>
+-        <div className="flex items-center gap-3">
+-          <a
+-            className="rounded-full bg-white px-4 py-2 font-mono text-[11px] uppercase tracking-widest text-black transition hover:bg-acid"
+-            href="#contact"
+-          >
+-            Hire me
+-          </a>
+-          <button
+-            aria-expanded={open}
+-            aria-label="Toggle menu"
+-            className="flex h-10 w-10 flex-col items-center justify-center gap-1.5 rounded-full border border-white/25 xl:hidden"
+-            onClick={() => setOpen(!open)}
+-            type="button"
+-          >
+-            <span
+-              className={`h-px w-4 bg-white transition ${open ? "translate-y-[3.5px] rotate-45" : ""}`}
+-            />
+-            <span
+-              className={`h-px w-4 bg-white transition ${open ? "-translate-y-[3.5px] -rotate-45" : ""}`}
+-            />
+-          </button>
+-        </div>
+-      </div>
+-      {open && (
+-        <div className="max-h-[80vh] overflow-y-auto border-t border-white/10 bg-ink px-5 py-6 xl:hidden">
+-          <div className="grid gap-4 text-2xl font-semibold">
+-            {links.map(([l, h]) => (
+-              <a href={h} key={l} onClick={() => setOpen(false)}>
+-                {l}
+-              </a>
+-            ))}
+-          </div>
+-        </div>
+-      )}
+-    </nav>
+-  );
+-}
+-
+ function Site() {
+   const c = useContent();
+   const [showreelOpen, setShowreelOpen] = useState(false);
+@@ -518,25 +456,7 @@ function Site() {
+     && (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0)
+     && (x.id !== "playground" || labModels.length > 0));
+   const num = (id: string) => String(sections.findIndex((x) => x.id === id) + 1).padStart(2, "0");
+-  const anchor: Record<string, string> = {
+-    featured: "work",
+-    films: "films",
+-    blog: "blog",
+-    archive: "archive",
+-    about: "about",
+-    process: "process",
+-    ventures: "ventures",
+-    toolkit: "toolkit",
+-    playground: "playground",
+-    capabilities: "services",
+-    pricing: "pricing",
+-    faq: "faq",
+-    journey: "journey",
+-  };
+-  const links = sections.filter((x) => x.id !== "clients" && x.id !== "testimonials").map((x) => [
+-    x.label,
+-    x.id === "blog" ? "/blog" : `#${anchor[x.id] ?? x.id}`,
+-  ]);
++  const navigationTargets = [...sections.filter((s) => s.id !== "featured" || c.works.some((w) => w.visible && w.featured)).map((s) => s.id), ...(hasShowreel && reel.showSection ? ["showreel"] : [])];
+ 
+   const render: Record<string, (s: Section) => ReactNode> = {
+     clients: (s) => (
+@@ -1001,7 +921,7 @@ function Site() {
+     <main className="relative overflow-x-clip">
+       <Cursor />
+       <ScrollBar />
+-      <Nav links={links} />
++      <Navigation available={navigationTargets} />
+       <BackToTop />
+ 
+       {/* HERO */}
+diff --git a/src/Navigation.tsx b/src/Navigation.tsx
+new file mode 100644
+index 0000000..ec281d8
+--- /dev/null
++++ b/src/Navigation.tsx
+@@ -0,0 +1,109 @@
++import { useEffect, useRef, useState } from "react";
++import { useContent } from "./content";
++import { NAV_GROUPS, NAV_TARGETS, visibleNavigation, type NavGroup, type NavLink } from "./navConfig";
++
++function useActiveSection(available: string[]) {
++  const [active, setActive] = useState("top");
++  const key = available.join("|");
++  useEffect(() => {
++    const ids = ["top", ...NAV_TARGETS.filter((t) => key.split("|").includes(t.target)).map((t) => t.anchor), "contact"];
++    let frame = 0;
++    const update = () => {
++      frame = 0;
++      let current = "top", best = -Infinity;
++      const line = Math.min(140, window.innerHeight * 0.25);
++      for (const id of ids) {
++        const node = document.getElementById(id);
++        if (!node || node.getClientRects().length === 0) continue;
++        const top = node.getBoundingClientRect().top;
++        if (top <= line && top >= best) { best = top; current = id; }
++      }
++      const scroller = document.scrollingElement;
++      if (scroller && scroller.scrollHeight > window.innerHeight + 5 && scroller.scrollHeight - scroller.scrollTop - window.innerHeight < 8) current = "contact";
++      setActive(current);
++    };
++    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
++    update();
++    window.addEventListener("scroll", schedule, { passive: true });
++    window.addEventListener("resize", schedule);
++    window.addEventListener("hashchange", schedule);
++    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
++    if (observer) observer.observe(document.body);
++    return () => { cancelAnimationFrame(frame); observer?.disconnect(); window.removeEventListener("scroll", schedule); window.removeEventListener("resize", schedule); window.removeEventListener("hashchange", schedule); };
++  }, [key]);
++  return active;
++}
++
++const focusStyle = "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-acid";
++export default function Navigation({ available }: { available: string[] }) {
++  const c = useContent();
++  const links = visibleNavigation(c.navigation, available);
++  const groups = NAV_GROUPS.map((name) => ({ name, links: links.filter((l) => l.group === name) })).filter((g) => g.links.length);
++  const active = useActiveSection(available);
++  const [open, setOpen] = useState<NavGroup | null>(null);
++  const [mobile, setMobile] = useState(false);
++  const root = useRef<HTMLElement>(null);
++  const mobileToggle = useRef<HTMLButtonElement>(null);
++  const triggers = useRef<Partial<Record<NavGroup, HTMLButtonElement | null>>>({});
++  const close = () => { setOpen(null); setMobile(false); };
++
++  useEffect(() => {
++    const outside = (event: PointerEvent) => { if (event.target instanceof Node && !root.current?.contains(event.target)) { setOpen(null); setMobile(false); } };
++    const breakpoint = window.matchMedia("(min-width: 1280px)");
++    const change = () => { setOpen(null); setMobile(false); };
++    document.addEventListener("pointerdown", outside);
++    breakpoint.addEventListener("change", change);
++    window.addEventListener("hashchange", change);
++    return () => { document.removeEventListener("pointerdown", outside); breakpoint.removeEventListener("change", change); window.removeEventListener("hashchange", change); };
++  }, []);
++
++  const linkRow = (link: NavLink) => {
++    const current = active === link.anchor;
++    return <a key={link.target} aria-current={current && link.href.startsWith("#") ? "location" : undefined} className={`flex min-h-11 items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm transition ${focusStyle} ${current ? "bg-acid/10 text-acid" : "text-white/75 hover:bg-white/[0.07] hover:text-acid"}`} href={link.href} onClick={close}><span className="min-w-0 break-words">{link.label}</span><span aria-hidden="true" className="shrink-0 text-xs opacity-60">{link.href.startsWith("#") ? "↓" : "↗"}</span></a>;
++  };
++
++  return (
++    <nav aria-label="Main navigation" ref={root} className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-ink/90 backdrop-blur-xl" onKeyDown={(event) => {
++      if (event.key !== "Escape" || (!open && !mobile)) return;
++      event.preventDefault();
++      if (mobile) mobileToggle.current?.focus(); else if (open) triggers.current[open]?.focus();
++      close();
++    }} onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) close(); }}>
++      <div className="mx-auto flex h-16 max-w-[1500px] items-center justify-between gap-3 px-5 md:px-10">
++        <a aria-label="Home" className={`flex shrink-0 items-center gap-2.5 rounded-md text-sm font-semibold ${focusStyle}`} href="#top" onClick={close}>
++          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-acid text-xs font-bold text-black">{(c.hero.first[0] ?? "P") + (c.hero.last[0] ?? "K")}</span>
++          <span className="whitespace-nowrap text-xs sm:text-sm">pethum<span className="text-acid">.dev</span></span>
++        </a>
++        <div className="hidden items-center gap-1 xl:flex">
++          {groups.map(({ name, links: groupLinks }) => {
++            const expanded = open === name;
++            const current = groupLinks.some((l) => l.anchor === active);
++            return <div className="relative" key={name}>
++              <button ref={(el) => { triggers.current[name] = el; }} aria-expanded={expanded} aria-controls={`nav-group-${name}`} className={`flex min-h-11 items-center gap-2 rounded-full px-4 font-mono text-[11px] uppercase tracking-widest transition ${focusStyle} ${expanded || current ? "bg-white/[0.06] text-acid" : "text-white/70 hover:text-acid"}`} onClick={() => setOpen(expanded ? null : name)} type="button">
++                {name}{current && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-acid"/>}<span aria-hidden="true" className={`text-[10px] transition-transform motion-reduce:transition-none ${expanded ? "rotate-180" : ""}`}>▾</span>
++              </button>
++              <div id={`nav-group-${name}`} hidden={!expanded} className="absolute left-1/2 top-full w-64 -translate-x-1/2 pt-3">
++                <div className="max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-2xl border border-white/15 bg-ink p-2 shadow-2xl shadow-black/50">
++                  <p className="px-3 pb-2 pt-2 font-mono text-[10px] uppercase tracking-widest text-white/45">{name}</p>
++                  {groupLinks.map(linkRow)}
++                </div>
++              </div>
++            </div>;
++          })}
++        </div>
++        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
++          <a aria-current={active === "contact" ? "location" : undefined} className={`max-w-[96px] truncate rounded-full px-3 py-2.5 sm:max-w-40 sm:px-4 font-mono text-[10px] font-semibold uppercase tracking-wide transition sm:text-[11px] ${focusStyle} ${active === "contact" ? "bg-acid text-black" : "bg-white text-black hover:bg-acid"}`} href="#contact" onClick={close}>{c.navigation.cta} ↗</a>
++          <button ref={mobileToggle} aria-expanded={mobile} aria-controls="nav-mobile-panel" aria-label={mobile ? "Close navigation" : "Open navigation"} className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/20 text-lg transition hover:border-acid hover:text-acid xl:hidden ${focusStyle}`} type="button" onClick={() => { setMobile(!mobile); setOpen(null); }}>
++            {mobile ? "×" : <span aria-hidden="true" className="grid gap-1.5"><span className="h-px w-5 bg-current"/><span className="h-px w-5 bg-current"/></span>}
++          </button>
++        </div>
++      </div>
++      <div id="nav-mobile-panel" hidden={!mobile} className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-white/10 bg-ink px-5 py-5 xl:hidden">
++        <div className="mx-auto grid max-w-2xl gap-5 sm:grid-cols-2">
++          {groups.map(({ name, links: groupLinks }) => <div key={name}><p className="mb-2 border-b border-white/10 px-3 pb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-acid">{name}</p>{groupLinks.map(linkRow)}</div>)}
++          <a href="#contact" onClick={close} className={`rounded-full bg-acid px-5 py-3 text-center text-sm font-semibold text-black sm:col-span-2 ${focusStyle}`}>{c.navigation.cta} ↗</a>
++        </div>
++      </div>
++    </nav>
++  );
++}
+diff --git a/src/content.tsx b/src/content.tsx
+index e5aafb5..f4f94c8 100644
+--- a/src/content.tsx
++++ b/src/content.tsx
+@@ -1,3 +1,4 @@
++import { defaultNavigation, normalizeNavigation, type NavigationSettings } from "./navConfig";
+ import { robotsPolicy } from "./seoPolicy";
+ import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+ import { projectId, publicAnonKey } from "../utils/supabase/info";
+@@ -144,6 +145,7 @@ export type PortfolioDocument = {
+ };
+ 
+ export type Content = {
++  navigation: NavigationSettings;
+   resources: {
+     cv: PortfolioDocument;
+     mediaKit: PortfolioDocument;
+@@ -239,6 +241,7 @@ export type Content = {
+ };
+ 
+ export const defaultContent: Content = {
++  navigation: defaultNavigation(),
+   resources: {
+     cv: { enabled: false, url: "", description: "Professional experience, education and creative capabilities.", updated: "" },
+     mediaKit: { enabled: false, url: "", description: "A concise introduction to my creative work, ventures and collaboration opportunities.", updated: "" },
+@@ -919,6 +922,7 @@ defaultContent.works = normalizeWorkSlugs(defaultContent.works);
+ function merge(saved: Partial<Content> | null): Content {
+   if (!saved) return defaultContent;
+   const out = { ...defaultContent, ...saved } as Content;
++  out.navigation = normalizeNavigation(saved.navigation);
+   out.profile = { ...defaultContent.profile, ...(saved.profile ?? {}) };
+   const normalizeDocument = (entry: Partial<PortfolioDocument> | undefined, fallback: PortfolioDocument): PortfolioDocument => ({
+     enabled: typeof entry?.enabled === "boolean" ? entry.enabled : fallback.enabled,
+diff --git a/src/navConfig.ts b/src/navConfig.ts
+new file mode 100644
+index 0000000..4e484e4
+--- /dev/null
++++ b/src/navConfig.ts
+@@ -0,0 +1,60 @@
++export const NAV_GROUPS = ["Work", "About", "Services", "Explore"] as const;
++export type NavGroup = (typeof NAV_GROUPS)[number];
++export type NavItem = { target: string; label: string; group: NavGroup; visible: boolean };
++export type NavigationSettings = { cta: string; items: NavItem[] };
++
++export const NAV_TARGETS: readonly { target: string; label: string; group: NavGroup; anchor: string; href?: string }[] = [
++  { target: "featured", label: "Featured work", group: "Work", anchor: "work" },
++  { target: "archive", label: "All projects", group: "Work", anchor: "archive" },
++  { target: "showreel", label: "Showreel", group: "Work", anchor: "showreel" },
++  { target: "films", label: "Films & AI", group: "Work", anchor: "films" },
++  { target: "about", label: "About me", group: "About", anchor: "about" },
++  { target: "ventures", label: "Ventures", group: "About", anchor: "ventures" },
++  { target: "journey", label: "My journey", group: "About", anchor: "journey" },
++  { target: "clients", label: "Collaborations", group: "About", anchor: "clients" },
++  { target: "capabilities", label: "Capabilities", group: "Services", anchor: "services" },
++  { target: "pricing", label: "Pricing", group: "Services", anchor: "pricing" },
++  { target: "process", label: "Process", group: "Services", anchor: "process" },
++  { target: "testimonials", label: "Testimonials", group: "Services", anchor: "testimonials" },
++  { target: "faq", label: "FAQ", group: "Services", anchor: "faq" },
++  { target: "playground", label: "3D Lab", group: "Explore", anchor: "playground" },
++  { target: "toolkit", label: "Creative toolkit", group: "Explore", anchor: "toolkit" },
++  { target: "blog", label: "Insights & articles", group: "Explore", anchor: "blog", href: "/blog" },
++];
++export const defaultNavigation = (): NavigationSettings => ({
++  cta: "Let's talk",
++  items: NAV_TARGETS.map(({ target, label, group }) => ({ target, label, group, visible: true })),
++});
++
++/** Preserve existing choices and order, while making newly supported sections available. */
++export function normalizeNavigation(raw: unknown): NavigationSettings {
++  const fallback = defaultNavigation();
++  if (!raw || typeof raw !== "object") return fallback;
++  const settings = raw as Partial<NavigationSettings>;
++  const items: NavItem[] = [];
++  const used = new Set<string>();
++  if (Array.isArray(settings.items)) {
++    for (const item of settings.items) {
++      if (!item || typeof item !== "object" || used.has(item.target)) continue;
++      const base = fallback.items.find((x) => x.target === item.target);
++      if (!base) continue;
++      used.add(base.target);
++      items.push({ target: base.target, label: typeof item.label === "string" ? item.label.trim().slice(0, 48) || base.label : base.label,
++        group: NAV_GROUPS.includes(item.group) ? item.group : base.group,
++        visible: typeof item.visible === "boolean" ? item.visible : true });
++    }
++  }
++  for (const item of fallback.items) if (!used.has(item.target)) items.push(item);
++  return { cta: typeof settings.cta === "string" ? settings.cta.trim().slice(0, 24) || fallback.cta : fallback.cta, items };
++}
++
++export type NavLink = NavItem & { anchor: string; href: string };
++export function visibleNavigation(settings: NavigationSettings, available: readonly string[]): NavLink[] {
++  const enabled = new Set(available);
++  return normalizeNavigation(settings).items.flatMap((item) => {
++    const target = NAV_TARGETS.find((t) => t.target === item.target);
++    return target && item.visible && enabled.has(item.target)
++      ? [{ ...item, anchor: target.anchor, href: target.href ?? `#${target.anchor}` }]
++      : [];
++  });
++}

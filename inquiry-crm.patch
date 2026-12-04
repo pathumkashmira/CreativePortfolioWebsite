@@ -1,0 +1,303 @@
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index c21bc06..d2af8dc 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -2,10 +2,10 @@ import { pdfUrl } from "./Resources";
+ import { showreelSource } from "./Showreel";
+ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+ import PostsAdmin from "./PostsAdmin";
++import InquiryCRM from "./InquiryCRM";
+ import { api, defaultContent, LAYOUTS, merge, normalizeWorkSlugs, TOOL_GROUPS, toolGroup, useContentCtx, type Collaboration, type Testimonial, type LabModel, type Content, type Layout, type Work, type StudioTool } from "./content";
+ 
+ type Field = { key: string; label: string; type?: "text" | "textarea" | "number" | "image" | "video" | "model" | "gallery" | "bool" | "select"; options?: string[]; choices?: { value: string; label: string }[]; hint?: string; wide?: boolean };
+-type Msg = { id: string; name: string; email: string; service: string; message: string; createdAt: string; read: boolean };
+ type Stats = { days: { day: string; views: number; clicks: number }[]; totalViews: number; messages: number; unread: number; updatedAt?: string };
+ 
+ const TOKEN_KEY = "pk_admin_token";
+@@ -18,7 +18,7 @@ const btnGhost = `${btn} border border-white/20 text-white hover:border-acid hov
+ const NAV: [string, string][] = [
+   ["overview", "Overview"], ["posts", "Blog posts"], ["films", "Films & AI"], ["works", "Works"], ["categories", "Categories"], ["site", "Hero & theme"], ["sections", "Sections & text"], ["ventures", "Ventures"], ["clients", "Clients & collaborations"], ["testimonials", "Client testimonials"], ["lab", "3D Lab models"], ["capabilities", "Capabilities"], ["services", "Pricing"], ["process", "Process"],
+   ["faqs", "FAQ"], ["articles", "Writing links"], ["journey", "Journey"], ["tools", "Toolkit"], ["profile", "Profile & links"], ["resources", "CV & media kit"],
+-  ["seo", "SEO"], ["messages", "Messages"], ["security", "Security"],
++  ["seo", "SEO"], ["messages", "Client inquiries"], ["security", "Security"],
+ ];
+ 
+ /* ---------- small building blocks ---------- */
+@@ -438,91 +438,6 @@ function SeoPanel({ draft, set, token, notify }: { draft: Content; set: (c: Cont
+   );
+ }
+ 
+-function Messages({ token, notify, onChange }: { token: string; notify: (m: string, k?: "ok" | "err") => void; onChange: () => void }) {
+-  const [list, setList] = useState<Msg[] | null>(null);
+-  const [error, setError] = useState("");
+-  const [open, setOpen] = useState<string | null>(null);
+-  const [checked, setChecked] = useState<Date | null>(null);
+-  const [testing, setTesting] = useState(false);
+-
+-  const load = useCallback(async () => {
+-    try {
+-      const r = await api<{ messages: Msg[] }>("/admin/messages", { token });
+-      setList(r.messages);
+-      setError("");
+-      setChecked(new Date());
+-      onChange();
+-    } catch (e) {
+-      setError((e as Error).message);
+-    }
+-  }, [token, onChange]);
+-
+-  useEffect(() => {
+-    load();
+-    const t = setInterval(load, 20000); // pick up new messages without a reload
+-    const vis = () => document.visibilityState === "visible" && load();
+-    document.addEventListener("visibilitychange", vis);
+-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
+-  }, [load]);
+-
+-  const act = async (fn: () => Promise<unknown>, ok?: string) => {
+-    try { await fn(); if (ok) notify(ok); await load(); } catch (e) { notify((e as Error).message, "err"); }
+-  };
+-  const mark = (m: Msg, read: boolean) => act(() => api(`/admin/messages/${m.id}`, { method: "PATCH", body: { read }, token }));
+-  const del = (m: Msg) => confirm("Delete this message?") && act(() => api(`/admin/messages/${m.id}`, { method: "DELETE", token }), "Message deleted");
+-
+-  // goes through the exact same public endpoint the website's contact form uses
+-  const sendTest = async () => {
+-    setTesting(true);
+-    try {
+-      await api("/contact", { body: { name: "Test message", email: "test@example.com", service: "Inbox check", message: "This is a test sent from the dashboard through the public contact form. You can delete it." } });
+-      notify("Test sent through the public contact form");
+-      await load();
+-    } catch (e) { notify(`Contact form endpoint failed: ${(e as Error).message}`, "err"); }
+-    finally { setTesting(false); }
+-  };
+-
+-  const bar = (
+-    <div className="flex flex-wrap items-center gap-3">
+-      <button className={btnGhost} onClick={load} type="button">↻ Refresh</button>
+-      <button className={btnGhost} disabled={testing} onClick={sendTest} type="button">{testing ? "Sending..." : "Send a test message"}</button>
+-      <span className="font-mono text-[11px] text-white/40">{checked ? `Checked ${checked.toLocaleTimeString()} · auto-refreshes every 20 s` : "Checking..."}</span>
+-    </div>
+-  );
+-
+-  if (error && !list) return <div className="grid gap-4">{bar}<Card><p className="text-red-300">Could not load messages: {error}</p><p className="mt-2 text-sm text-white/50">Redeploy the Supabase edge function from the Make settings page, then press Refresh.</p></Card></div>;
+-  if (!list) return <div className="grid gap-4">{bar}<p className="text-white/50">Loading...</p></div>;
+-  return (
+-    <div className="grid gap-4">
+-      {bar}
+-      {error && <p className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">Last refresh failed: {error}</p>}
+-      {!list.length && <Card><p className="text-white/60">No messages yet. Submissions from the contact form on your website appear here. Use "Send a test message" to confirm everything is connected.</p></Card>}
+-      {list.map((m) => (
+-        <div className={`rounded-xl border bg-panel ${m.read ? "border-white/10" : "border-acid/50"}`} key={m.id}>
+-          <button className="flex w-full items-start justify-between gap-4 p-4 text-left" onClick={() => { setOpen(open === m.id ? null : m.id); if (!m.read) mark(m, true); }} type="button">
+-            <div className="min-w-0">
+-              <p className="flex items-center gap-2 font-semibold">{!m.read && <span className="h-2 w-2 rounded-full bg-acid" />}{m.name}<span className="font-normal text-white/45">· {m.service}</span></p>
+-              <p className="mt-1 truncate text-sm text-white/55">{m.message}</p>
+-            </div>
+-            <span className="shrink-0 font-mono text-xs text-white/40">{new Date(m.createdAt).toLocaleDateString()}</span>
+-          </button>
+-          {open === m.id && (
+-            <div className="border-t border-white/10 p-4">
+-              <p className="whitespace-pre-wrap text-sm text-white/80">{m.message}</p>
+-              <p className="mt-4 text-xs text-white/45">{m.email} · {new Date(m.createdAt).toLocaleString()}</p>
+-              <div className="mt-4 flex flex-wrap gap-3">
+-                <a className={btnPrimary} href={`mailto:${m.email}?subject=${encodeURIComponent("Re: " + m.service)}`}>Reply by email</a>
+-                <button className={btnGhost} onClick={() => mark(m, false)} type="button">Mark unread</button>
+-                <button className={`${btn} border border-red-500/40 text-red-400 hover:bg-red-500 hover:text-white`} onClick={() => del(m)} type="button">Delete</button>
+-              </div>
+-            </div>
+-          )}
+-        </div>
+-      ))}
+-    </div>
+-  );
+-}
+-
+ function Security({ token, notify, onLogout }: { token: string; notify: (m: string, k?: "ok" | "err") => void; onLogout: () => void }) {
+   const [cur, setCur] = useState("");
+   const [next, setNext] = useState("");
+@@ -1053,7 +968,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+         );
+       }
+       case "seo": return <SeoPanel draft={draft} notify={notify} set={setDraft} token={token} />;
+-      case "messages": return <Messages notify={notify} onChange={loadStats} token={token} />;
++      case "messages": return <InquiryCRM notify={notify} onChange={loadStats} token={token} />;
+       case "security": return <Security notify={notify} onLogout={onLogout} token={token} />;
+     }
+   };
+diff --git a/src/InquiryCRM.tsx b/src/InquiryCRM.tsx
+new file mode 100644
+index 0000000..dd96fd3
+--- /dev/null
++++ b/src/InquiryCRM.tsx
+@@ -0,0 +1,92 @@
++import { useCallback, useEffect, useRef, useState } from "react";
++import { api } from "./content";
++
++const statuses = { new: "New", contacted: "Contacted", proposal: "Proposal sent", won: "Won", lost: "Lost" } as const;
++const priorities = { low: "Low", normal: "Normal", high: "High" } as const;
++type Status = keyof typeof statuses;
++type Priority = keyof typeof priorities;
++type LeadFields = { status: Status; priority: Priority; notes: string; followUp: string };
++type Message = { id: string; name: string; email: string; service: string; message: string; createdAt: string; updatedAt?: string; read: boolean; inquiry?: { budget?: string; timeline?: string; details?: string; deliverables?: string; reference?: string; company?: string } } & Partial<LeadFields>;
++type Notify = (message: string, kind?: "ok" | "err") => void;
++const field = "w-full min-w-0 rounded-lg border border-white/15 bg-ink px-3 py-2.5 text-sm text-white outline-none focus:border-acid";
++const button = "rounded-lg border border-white/20 px-3 py-2.5 text-sm font-medium transition hover:border-acid hover:text-acid disabled:opacity-40";
++const primary = "rounded-lg bg-acid px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-white disabled:opacity-40";
++const statusOf = (m: Message): Status => m.status && Object.prototype.hasOwnProperty.call(statuses, m.status) ? m.status : "new";
++const priorityOf = (m: Message): Priority => m.priority && Object.prototype.hasOwnProperty.call(priorities, m.priority) ? m.priority : "normal";
++function dateKey() { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`; }
++const due = (m: Message) => Boolean(m.followUp && m.followUp <= dateKey() && !["won", "lost"].includes(statusOf(m)));
++const safeReference = (v?: string) => { try { const u = new URL(v ?? ""); return ["https:","http:"].includes(u.protocol) && !u.username && !u.password ? u.href : ""; } catch { return ""; } };
++const leadFields = (m: Message): LeadFields => ({ status: statusOf(m), priority: priorityOf(m), notes: m.notes ?? "", followUp: m.followUp ?? "" });
++
++function LeadEditor({ message: m, busy, save, mark, remove }: { message: Message; busy: boolean; save: (v: LeadFields) => Promise<boolean>; mark: () => void; remove: () => void }) {
++  const [draft, setDraft] = useState<LeadFields>(() => leadFields(m));
++  const current = JSON.stringify(leadFields(m));
++  const baseline = useRef(current);
++  const dirty = JSON.stringify(draft) !== baseline.current;
++  const conflict = current !== baseline.current;
++  const ref = safeReference(m.inquiry?.reference);
++  const set = <K extends keyof LeadFields,>(key: K, value: LeadFields[K]) => setDraft(old => ({ ...old, [key]: value }));
++  const reset = () => { baseline.current = current; setDraft(leadFields(m)); };
++  return <div className="grid gap-5 border-t border-white/10 p-4 sm:p-5">
++    {m.inquiry && <dl className="grid gap-3 sm:grid-cols-2">{[["Company",m.inquiry.company],["Budget",m.inquiry.budget],["Timeline",m.inquiry.timeline],["Deliverables",m.inquiry.deliverables]].map(([label,value]) => <div className="min-w-0 rounded-lg bg-white/[0.035] p-3" key={label}><dt className="text-xs text-white/50">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm">{value || "Not specified"}</dd></div>)}</dl>}
++    <div><p className="font-mono text-xs uppercase tracking-wider text-acid">Project brief</p><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-white/80">{m.inquiry?.details || m.message}</p>{m.inquiry && <details className="mt-3 text-xs text-white/55"><summary className="cursor-pointer">Original submission</summary><p className="mt-2 whitespace-pre-wrap break-words text-white/70">{m.message}</p></details>}{ref && <a className="mt-3 inline-block max-w-full break-all text-sm text-acid underline" href={ref} target="_blank" rel="noopener noreferrer">Open client reference ↗</a>}</div>
++    <p className="break-all text-xs text-white/55">{m.email} · {new Date(m.createdAt).toLocaleString()}</p>
++    <form className="grid gap-4 rounded-xl border border-white/10 bg-black/20 p-4" onSubmit={async e => { e.preventDefault(); if (busy || conflict || !dirty) return; const payload = {...draft}; if(await save(payload)) { baseline.current = JSON.stringify(payload); setDraft(payload); } }}>
++      <div className="grid gap-3 sm:grid-cols-3">
++        <label className="grid gap-1 text-xs text-white/65">Lead status<select className={field} value={draft.status} disabled={busy} onChange={e=>set("status",e.target.value as Status)}>{Object.entries(statuses).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
++        <label className="grid gap-1 text-xs text-white/65">Priority<select className={field} value={draft.priority} disabled={busy} onChange={e=>set("priority",e.target.value as Priority)}>{Object.entries(priorities).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
++        <label className="grid gap-1 text-xs text-white/65">Follow-up date<input className={field} type="date" value={draft.followUp} disabled={busy} onChange={e=>set("followUp",e.target.value)}/></label>
++      </div>
++      <label className="grid gap-1 text-xs text-white/65">Private notes<textarea className={`${field} min-h-28 resize-y`} maxLength={5000} value={draft.notes} disabled={busy} onChange={e=>set("notes",e.target.value)} placeholder="Quotation details, client feedback and next steps..."/></label>
++      {conflict && <p role="alert" className="text-sm text-amber-300">This lead changed on the server. Reload its saved values before editing again.</p>}
++      <div className="flex flex-wrap gap-2"><button className={primary} type="submit" disabled={busy || !dirty || conflict}>{busy ? "Saving…" : "Save lead"}</button><button className={button} type="button" disabled={busy || (!dirty && !conflict)} onClick={reset}>Reload saved values</button>{dirty && <span className="self-center text-xs text-white/45">Unsaved lead edits</span>}</div>
++    </form>
++    <div className="flex flex-wrap gap-2"><a className={primary} href={`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent("Re: " + m.service)}`}>Reply by email ↗</a><button type="button" className={button} disabled={busy} onClick={mark}>{m.read ? "Mark unread" : "Mark read"}</button><button className={`${button} text-red-300`} type="button" disabled={busy} onClick={remove}>Delete inquiry</button></div>
++  </div>;
++}
++
++export default function InquiryCRM({ token, notify, onChange }: { token: string; notify: Notify; onChange: () => void }) {
++  const [list, setList] = useState<Message[] | null>(null);
++  const [error, setError] = useState("");
++  const [query, setQuery] = useState("");
++  const [filter, setFilter] = useState("all");
++  const [priority, setPriority] = useState("all");
++  const [open, setOpen] = useState<string | null>(null);
++  const [busy, setBusy] = useState(false);
++  const [checked, setChecked] = useState("");
++  const lock = useRef(false), request = useRef(0);
++  const load = useCallback(async () => {
++    if (lock.current) return;
++    const seq = ++request.current;
++    try { const r = await api<{messages: Message[]}>("/admin/messages", {token}); if (seq !== request.current) return; if (!Array.isArray(r.messages)) throw new Error("Invalid inbox response"); setList(r.messages); setError(""); setChecked(new Date().toLocaleTimeString()); onChange(); }
++    catch(e) { if (seq === request.current) setError((e as Error).message); }
++  }, [token,onChange]);
++  useEffect(()=>{ void load(); const t = setInterval(()=>{if(!document.hidden)void load();},20000); const visible=()=>{if(!document.hidden)void load();}; document.addEventListener("visibilitychange",visible); return()=>{clearInterval(t);document.removeEventListener("visibilitychange",visible);request.current++;}; },[load]);
++  async function act(fn:()=>Promise<unknown>, success:string) {
++    if(lock.current)return false;
++    lock.current=true;request.current++;setBusy(true);
++    let ok=false;
++    try { await fn(); notify(success); ok=true; } catch(e) {notify((e as Error).message,"err");}
++    finally {lock.current=false;setBusy(false);await load();}
++    return ok;
++  }
++  const patch = (m:Message, body:Partial<LeadFields>&{read?:boolean})=> act(async()=>{
++    const r=await api<{ok:boolean;message?:Message}>(`/admin/messages/${encodeURIComponent(m.id)}`,{method:"PATCH",body,token});
++    if(!r.ok || !r.message)throw new Error("CRM update not confirmed. Deploy the updated server first.");
++    setList(old=>old?.map(x=>x.id===m.id?r.message!:x)??null);
++  },"Inquiry updated");
++  const rows=list??[];
++  const matched=rows.filter(m=> (filter==="all" || (filter==="unread"?!m.read:filter==="due"?due(m):statusOf(m)===filter)) && (priority==="all" || priorityOf(m)===priority) && [m.name,m.email,m.service,m.message,m.inquiry?.company,m.notes].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
++  const metrics=[...Object.entries(statuses).map(([k,v])=>({key:k,label:v,count:rows.filter(m=>statusOf(m)===k).length})),{key:"due",label:"Follow-ups due",count:rows.filter(due).length}];
++  return <div className="grid min-w-0 gap-5">
++    <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-2xl font-semibold">Client inquiries</h2><p className="mt-1 text-sm text-white/55">Track opportunities, quotations and follow-ups.</p></div><button className={button} disabled={busy} type="button" onClick={()=>void load()}>↻ Refresh</button></div>
++    <p className="text-xs text-white/45">{checked?`Checked ${checked} · refreshes every 20 seconds while open`:"Loading inbox…"} · {rows.filter(m=>!m.read).length} unread</p>
++    {error && <p role="alert" className="rounded-lg border border-red-500/40 p-3 text-sm text-red-300">Could not refresh: {error}</p>}
++    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{metrics.map(x=><button key={x.key} type="button" aria-pressed={filter===x.key} className={`rounded-xl border p-3 text-left ${filter===x.key?"border-acid bg-acid/10":"border-white/10 bg-panel hover:border-white/30"}`} onClick={()=>setFilter(filter===x.key?"all":x.key)}><span className="block text-xs text-white/55">{x.label}</span><strong className={`mt-1 block text-2xl ${x.key==="due"&&x.count?"text-acid":""}`}>{list?x.count:"—"}</strong></button>)}</div>
++    <div className="grid gap-2 sm:grid-cols-[2fr_1fr_1fr]"><input aria-label="Search inquiries" className={field} placeholder="Search clients, companies, services…" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Filter status" className={field} value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All statuses</option><option value="unread">Unread</option><option value="due">Follow-ups due</option>{Object.entries(statuses).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select><select aria-label="Filter priority" className={field} value={priority} onChange={e=>setPriority(e.target.value)}><option value="all">All priorities</option>{Object.entries(priorities).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></div>
++    <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-white/55">{list?`${matched.length} of ${rows.length} inquiries`:"Loading…"}</span><button className={button} type="button" disabled={busy} onClick={()=>{if(confirm("Send a test inquiry through the public contact form?"))void act(()=>api("/contact",{body:{name:"Test inquiry",email:"test@example.com",service:"Inbox check",message:"Test inquiry from the dashboard. Delete after testing.",inquiry:{details:"CRM connection test."}}}),"Test inquiry submitted");}}>Send test inquiry</button></div>
++    {list && !matched.length && <p className="rounded-xl border border-white/10 bg-panel p-5 text-sm text-white/60">{rows.length?"No matching inquiries.":"No inquiries yet."}</p>}
++    {matched.map(m=><article key={m.id} className={`min-w-0 rounded-xl border bg-panel ${m.read?"border-white/10":"border-acid/40"}`}><button className="flex w-full flex-wrap items-start justify-between gap-3 p-4 text-left" type="button" aria-expanded={open===m.id} onClick={()=>setOpen(open===m.id?null:m.id)}><div className="min-w-0 flex-1"><p className="break-words font-semibold">{!m.read&&<span className="mr-2 inline-block h-2 w-2 rounded-full bg-acid"/>}{m.name}</p><p className="mt-1 break-words text-xs text-white/50">{[m.inquiry?.company,m.service].filter(Boolean).join(" · ")}</p><p className="mt-2 truncate text-sm text-white/60">{m.inquiry?.details||m.message}</p></div><div className="flex shrink-0 flex-col items-end gap-1"><span className="rounded-full border border-white/15 px-2 py-1 text-xs">{statuses[statusOf(m)]}</span><span className={`text-xs ${priorityOf(m)==="high"?"text-amber-300":"text-white/45"}`}>{priorities[priorityOf(m)]} priority</span>{m.followUp&&<span className={`text-xs ${due(m)?"text-acid":"text-white/50"}`}>{due(m)?"Due: ":"Follow-up: "}{m.followUp}</span>}<span className="text-[10px] text-white/40">{new Date(m.createdAt).toLocaleDateString()}</span></div></button>{open===m.id&&<LeadEditor message={m} busy={busy} save={v=>patch(m,v)} mark={()=>void patch(m,{read:!m.read})} remove={()=>{if(confirm("Permanently delete this inquiry?"))void act(async()=>{await api(`/admin/messages/${encodeURIComponent(m.id)}`,{method:"DELETE",token});setList(old=>old?.filter(x=>x.id!==m.id)??null);setOpen(null);},"Inquiry deleted");}}/>}</article>)}
++    <p className="text-xs leading-relaxed text-white/45">Lead changes save directly to the inbox; no website publish is required. Follow-up dates are shown here, not sent as automatic reminders. Notes are admin-only. Close or filter an inquiry only after saving your edits.</p>
++  </div>;
++}
+diff --git a/src/ProjectInquiry.tsx b/src/ProjectInquiry.tsx
+index f5b1dc1..aba04e2 100644
+--- a/src/ProjectInquiry.tsx
++++ b/src/ProjectInquiry.tsx
+@@ -65,7 +65,7 @@ export default function ProjectInquiry() {
+     if (message.length > 5000) { go(1); setError("Please shorten the project brief or references."); return; }
+     busy.current = true; setStatus("sending");
+     try {
+-      const result = await api<{ok?: boolean}>("/contact", { body: { name: brief.name.trim(), email: brief.email.trim(), service: brief.service, message, hp_check: hp.current?.value ?? "" } });
++      const result = await api<{ok?: boolean}>("/contact", { body: { name: brief.name.trim(), email: brief.email.trim(), service: brief.service, message, inquiry: { budget: brief.budget, timeline: brief.timeline, details: brief.details, deliverables: brief.deliverables, reference: brief.reference, company: brief.company }, hp_check: hp.current?.value ?? "" } });
+       if (result.ok !== true) throw new Error("The server did not confirm receipt.");
+       setStatus("sent");
+       setBrief(initial);
+diff --git a/supabase/functions/server/index.tsx b/supabase/functions/server/index.tsx
+index 6376fbf..f8c58d2 100644
+--- a/supabase/functions/server/index.tsx
++++ b/supabase/functions/server/index.tsx
+@@ -74,9 +74,21 @@ app.post(`${P}/contact`, async (c) => {
+     const day = `rate:contact:${today()}`;
+     const used = (await kv.get(day)) ?? 0;
+     if (used >= 100) return c.json({ error: "Too many messages today. Please email directly." }, 429);
+-    await kv.set(day, used + 1);
+     const id = `${Date.now()}-${rand(3)}`;
+-    await kv.set(`msg:${id}`, { id, name, email, service: clip(b.service, 120), message, createdAt: new Date().toISOString(), read: false });
++    // Only accept visitor-owned fields. CRM fields are set server-side.
++    const raw = b.inquiry;
++    let inquiry;
++    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
++      const reference = clip(raw.reference, 600);
++      if (reference) {
++        try { const u = new URL(reference); if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) throw new Error(); }
++        catch { return c.json({ error: "Invalid reference URL" }, 400); }
++      }
++      inquiry = { budget: clip(raw.budget, 120), timeline: clip(raw.timeline, 120), details: clip(raw.details, 3000), deliverables: clip(raw.deliverables, 400), reference, company: clip(raw.company, 120) };
++    }
++    await kv.set(day, used + 1);
++    const now = new Date().toISOString();
++    await kv.set(`msg:${id}`, { id, name, email, service: clip(b.service, 120), message, ...(inquiry ? { inquiry } : {}), createdAt: now, updatedAt: now, read: false, status: "new", priority: "normal", notes: "", followUp: "" });
+     return c.json({ ok: true });
+   } catch (e) {
+     console.log("contact error", e);
+@@ -178,9 +190,34 @@ app.patch(`${P}/admin/messages/:id`, async (c) => {
+   const id = c.req.param("id");
+   const m = await kv.get(`msg:${id}`);
+   if (!m) return c.json({ error: "Not found" }, 404);
+-  const { read } = await c.req.json();
+-  await kv.set(`msg:${id}`, { ...m, read: !!read });
+-  return c.json({ ok: true });
++  const b = await c.req.json().catch(() => null);
++  if (!b || typeof b !== "object" || Array.isArray(b)) return c.json({ error: "Invalid update" }, 400);
++  const updates: Record<string, unknown> = {};
++  if ("read" in b) {
++    if (typeof b.read !== "boolean") return c.json({ error: "Invalid read flag" }, 400);
++    updates.read = b.read;
++  }
++  if ("status" in b) {
++    if (!["new", "contacted", "proposal", "won", "lost"].includes(b.status)) return c.json({ error: "Invalid status" }, 400);
++    updates.status = b.status;
++  }
++  if ("priority" in b) {
++    if (!["low", "normal", "high"].includes(b.priority)) return c.json({ error: "Invalid priority" }, 400);
++    updates.priority = b.priority;
++  }
++  if ("notes" in b) {
++    if (typeof b.notes !== "string" || b.notes.length > 5000) return c.json({ error: "Notes must be at most 5000 characters" }, 400);
++    updates.notes = b.notes;
++  }
++  if ("followUp" in b) {
++    const d = b.followUp;
++    if (typeof d !== "string" || (d !== "" && (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !Number.isFinite(Date.parse(d)) || new Date(d).toISOString().slice(0, 10) !== d))) return c.json({ error: "Invalid follow-up date" }, 400);
++    updates.followUp = d;
++  }
++  if (!Object.keys(updates).length) return c.json({ error: "No valid fields supplied" }, 400);
++  const updated = { ...m, ...updates, updatedAt: new Date().toISOString() };
++  await kv.set(`msg:${id}`, updated);
++  return c.json({ ok: true, message: updated });
+ });
+ app.delete(`${P}/admin/messages/:id`, async (c) => {
+   await kv.del(`msg:${c.req.param("id")}`);

@@ -1,0 +1,227 @@
+import { useEffect, useRef } from "react";
+import type { CameraView, LabStats, Mode, ViewerActions, ViewerSettings } from "./LabModes";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+
+function disposeSource(root: THREE.Object3D) {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  root.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    geometries.add(o.geometry);
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m);
+  });
+  for (const m of materials) {
+    for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
+    m.dispose();
+  }
+  for (const g of geometries) g.dispose();
+  for (const t of textures) t.dispose();
+}
+
+/** Sample the normalized static GLB surface, weighted by triangle area. */
+function makeParticles(root: THREE.Object3D, color: string, count: number) {
+  const entries: { geometry: THREE.BufferGeometry; area: number }[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const ab = new THREE.Vector3(), ac = new THREE.Vector3();
+  const instance = new THREE.Matrix4();
+  let total = 0;
+  const samplingMaterial = new THREE.MeshBasicMaterial();
+  root.updateMatrixWorld(true);
+  function add(mesh: THREE.Mesh, matrix: THREE.Matrix4) {
+    const geometry = mesh.geometry.clone().applyMatrix4(matrix);
+    const pos = geometry.getAttribute("position"), ix = geometry.getIndex();
+    if (!pos || pos.count < 3) { geometry.dispose(); return; }
+    let area = 0;
+    const n = ix ? ix.count : pos.count;
+    for (let i = 0; i + 2 < n; i += 3) {
+      a.fromBufferAttribute(pos, ix ? ix.getX(i) : i);
+      b.fromBufferAttribute(pos, ix ? ix.getX(i+1) : i+1);
+      c.fromBufferAttribute(pos, ix ? ix.getX(i+2) : i+2);
+      const value = ab.subVectors(b, a).cross(ac.subVectors(c, a)).length() / 2;
+      if (Number.isFinite(value)) area += value;
+    }
+    if (area > 0) { entries.push({ geometry, area }); total += area; }
+    else geometry.dispose();
+  }
+  try {
+    root.traverseVisible(o => {
+      if (!(o instanceof THREE.Mesh) || !o.geometry.getAttribute("position")) return;
+      if (o instanceof THREE.InstancedMesh) {
+        for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, instance); add(o, o.matrixWorld.clone().multiply(instance)); }
+      } else add(o, o.matrixWorld);
+    });
+    if (!total) throw new Error("No sampleable mesh surface.");
+    const positions = new Float32Array(count * 3);
+    const p = new THREE.Vector3(), normal = new THREE.Vector3();
+    let used = 0, cumulative = 0;
+    for (const entry of entries) {
+      cumulative += entry.area;
+      const end = Math.min(count, Math.round(cumulative / total * count));
+      if (end <= used) continue;
+      if (!entry.geometry.getAttribute("normal")) entry.geometry.computeVertexNormals();
+      const sampler = new MeshSurfaceSampler(new THREE.Mesh(entry.geometry, samplingMaterial)).build();
+      for (; used < end; used++) { sampler.sample(p, normal); p.addScaledVector(normal, .004); p.toArray(positions, used * 3); }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    const material = new THREE.PointsMaterial({ color, size: .014, sizeAttenuation: true, transparent: true, opacity: .94, depthTest: true, depthWrite: true });
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <alphatest_fragment>", "if (length(gl_PointCoord - vec2(0.5)) > 0.48) discard;\n#include <alphatest_fragment>");
+    };
+    return new THREE.Points(geometry, material);
+  } finally { for (const entry of entries) entry.geometry.dispose(); samplingMaterial.dispose(); }
+}
+
+export default function Viewer({ url, accent, mode, settings, actions, onStatus, onStats }: { url: string; accent: string; mode: Mode; settings: ViewerSettings; actions: React.MutableRefObject<ViewerActions | null>; onStatus: (status: string) => void; onStats: (stats: LabStats | null) => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const modeRef = useRef(mode);
+  const settingsRef = useRef(settings);
+  useEffect(() => { settingsRef.current = settings; actions.current?.settings(settings); }, [settings, actions]);
+  useEffect(() => { modeRef.current = mode; actions.current?.mode(mode); }, [mode, actions]);
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    let renderer: THREE.WebGLRenderer;
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
+    catch { onStatus("WebGL is unavailable on this device. Try another browser or device."); return; }
+    let disposed = false, root: THREE.Group | null = null;
+    let points: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
+    let ready = false;
+    let radius = 1.95;
+    let contextLost = false;
+    let onscreen = true;
+    let frame = 0;
+    let previousTime = 0;
+    let dragging = false;
+    const original = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, .01, 100);
+    const clay = new THREE.MeshStandardMaterial({ color: 0xb7bdc1, roughness: .85, metalness: 0 });
+    const wire = new THREE.MeshBasicMaterial({ color: accent, wireframe: true });
+    const depth = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setClearColor(0x000000, 0);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    el.appendChild(renderer.domElement);
+    renderer.domElement.setAttribute("role", "img");
+    renderer.domElement.setAttribute("aria-label", "Interactive 3D model; drag to rotate, pinch or scroll to zoom");
+    renderer.domElement.style.cssText = "display:block;width:100%;height:100%;touch-action:none";
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = false; controls.enablePan = false; controls.minDistance = 1.4; controls.maxDistance = 16;
+    scene.add(new THREE.HemisphereLight(0xe9f5ff, 0x4c5058, 2.3));
+    const key = new THREE.DirectionalLight(0xffffff, 3); key.position.set(4, 5, 5); scene.add(key);
+    const rim = new THREE.DirectionalLight(0xd4e7ff, 2); rim.position.set(-4, 2, -4); scene.add(rim);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const environment = new RoomEnvironment();
+    const envTarget = pmrem.fromScene(environment, .04); environment.dispose(); pmrem.dispose();
+    scene.environment = envTarget.texture;
+    const grid = new THREE.GridHelper(8, 16, 0x657269, 0x303936);
+    grid.visible = false;
+    scene.add(grid);
+    const draw = () => { if (!disposed && !contextLost && !document.hidden) renderer.render(scene, camera); };
+    const view = (preset: CameraView) => {
+      const vFov = THREE.MathUtils.degToRad(camera.fov / 2);
+      const half = Math.min(vFov, Math.atan(Math.tan(vFov) * camera.aspect));
+      const distance = Math.max(4.6, radius * 1.08 / Math.sin(half));
+      controls.target.set(0, 0, 0); controls.maxDistance = Math.max(16, distance * 2);
+      // These presets refer to the GLB world axes, not inferred product orientation.
+      const direction = preset === "Front" ? [0, 0, 1] : preset === "Side" ? [1, 0, 0] : preset === "Top" ? [0, 1, .0001] : [3, 1.9, 5];
+      camera.position.set(direction[0], direction[1], direction[2]).normalize().multiplyScalar(distance);
+      controls.update(); draw();
+    };
+    const reset = () => view("Perspective");
+    const resize = () => { const w = Math.max(el.clientWidth, 1), h = Math.max(el.clientHeight, 1); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (!ready) reset(); else draw(); };
+    const observer = new ResizeObserver(resize); observer.observe(el); resize();
+    controls.addEventListener("change", draw);
+    const applyMode = (next: Mode) => {
+      if (!root || disposed || contextLost) return;
+      try {
+        if (next === "Particles" && !points) { points = makeParticles(root, accent, el.clientWidth < 700 ? 8000 : 22000); points.frustumCulled = false; points.renderOrder = 1; scene.add(points); }
+        for (const [mesh, material] of original) mesh.material = next === "Clay" ? clay : next === "Wireframe" ? wire : next === "Particles" ? depth : material;
+        if (points) points.visible = next === "Particles";
+        onStatus(""); draw();
+      } catch { onStatus("Particle sampling failed for this model. Try Solid, Clay or Wireframe."); }
+    };
+    const zoom = (factor: number) => { const offset = camera.position.clone().sub(controls.target); offset.setLength(THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance)); camera.position.copy(controls.target).add(offset); controls.update(); draw(); };
+    const orbit = (direction: number) => { const offset = camera.position.clone().sub(controls.target); offset.applyAxisAngle(new THREE.Vector3(0,1,0), direction * Math.PI / 12); camera.position.copy(controls.target).add(offset); controls.update(); draw(); };
+    const stopRotation = () => { if (frame) cancelAnimationFrame(frame); frame = 0; previousTime = 0; };
+    const canRotate = () => ready && !disposed && !contextLost && !document.hidden && onscreen && !dragging && settingsRef.current.rotating;
+    const tick = (now: number) => {
+      frame = 0;
+      if (!canRotate()) { previousTime = 0; return; }
+      const delta = previousTime ? Math.min((now - previousTime) / 1000, .05) : 0;
+      previousTime = now;
+      if (delta > 0) {
+        const offset = camera.position.clone().sub(controls.target);
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), delta * .38);
+        camera.position.copy(controls.target).add(offset);
+        controls.update();
+        draw();
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    const syncRotation = () => { if (canRotate()) { if (!frame) frame = requestAnimationFrame(tick); } else stopRotation(); };
+    const applySettings = (next: ViewerSettings) => {
+      settingsRef.current = next;
+      renderer.toneMappingExposure = Math.max(.4, Math.min(2, next.exposure));
+      grid.visible = ready && next.grid;
+      draw(); syncRotation();
+    };
+    const visibility = () => { if (!document.hidden) draw(); syncRotation(); };
+    document.addEventListener("visibilitychange", visibility);
+    const intersection = new IntersectionObserver(entries => { onscreen = !!entries[0]?.isIntersecting; syncRotation(); });
+    intersection.observe(el);
+    const startDrag = () => { dragging = true; syncRotation(); };
+    const endDrag = () => { dragging = false; syncRotation(); };
+    controls.addEventListener("start", startDrag); controls.addEventListener("end", endDrag);
+    actions.current = { mode: applyMode, reset, zoom, orbit, view, settings: applySettings };
+    const lost = (e: Event) => { e.preventDefault(); contextLost = true; stopRotation(); onStats(null); onStatus("Graphics context lost. Close and reopen the lab to retry."); };
+    renderer.domElement.addEventListener("webglcontextlost", lost);
+    onStats(null);
+    onStatus("Loading 3D model…");
+    new GLTFLoader().loadAsync(url).then(gltf => {
+      if (disposed || contextLost) { disposeSource(gltf.scene); return; }
+      const source = gltf.scene;
+      source.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(source), size = bounds.getSize(new THREE.Vector3());
+      const max = Math.max(size.x, size.y, size.z);
+      if (bounds.isEmpty() || !Number.isFinite(max) || max <= 0) { disposeSource(source); throw new Error("Empty model"); }
+      const center = bounds.getCenter(new THREE.Vector3());
+      root = new THREE.Group(); root.scale.setScalar(3 / max); root.position.copy(center).multiplyScalar(-3 / max); root.add(source); scene.add(root);
+      root.traverse(o => { if (o instanceof THREE.Mesh) original.set(o, o.material); });
+      if (!original.size) throw new Error("No mesh found");
+      const uniqueMaterials = new Set<THREE.Material>();
+      let meshes = 0, vertices = 0, triangles = 0;
+      root.traverseVisible(o => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const count = o instanceof THREE.InstancedMesh ? o.count : 1;
+        const positions = o.geometry.getAttribute("position")?.count ?? 0;
+        const elements = o.geometry.getIndex()?.count ?? positions;
+        meshes += 1;
+        vertices += positions * count;
+        triangles += Math.floor(elements / 3) * count;
+        for (const material of Array.isArray(o.material) ? o.material : [o.material]) uniqueMaterials.add(material);
+      });
+      radius = size.length() * 1.5 / max;
+      grid.position.y = (bounds.min.y - center.y) * 3 / max - .025;
+      ready = true; reset(); applyMode(modeRef.current); applySettings(settingsRef.current);
+      onStats({ meshes, vertices, triangles, materials: uniqueMaterials.size });
+    }).catch(error => { if (!disposed && !contextLost) { console.warn("3D Lab model skipped", error); onStatus("Could not load this GLB. Use a static, uncompressed model and try again."); } });
+    return () => {
+      disposed = true; stopRotation(); actions.current = null; observer.disconnect(); intersection.disconnect();
+      document.removeEventListener("visibilitychange", visibility);
+      controls.removeEventListener("start", startDrag); controls.removeEventListener("end", endDrag); controls.removeEventListener("change", draw); controls.dispose();
+      grid.geometry.dispose(); for (const material of Array.isArray(grid.material) ? grid.material : [grid.material]) material.dispose();
+      renderer.domElement.removeEventListener("webglcontextlost", lost);
+      for (const [mesh, material] of original) mesh.material = material;
+      if (root) disposeSource(root);
+      if (points) { points.geometry.dispose(); points.material.dispose(); }
+      clay.dispose(); wire.dispose(); depth.dispose(); envTarget.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
+    };
+  }, [url, accent, actions, onStatus, onStats]);
+  return <div className="absolute inset-0" ref={host} />;
+}

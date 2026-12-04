@@ -1,0 +1,204 @@
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index 3015889..a327086 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -1,7 +1,7 @@
+ import { showreelSource } from "./Showreel";
+ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+ import PostsAdmin from "./PostsAdmin";
+-import { api, defaultContent, LAYOUTS, merge, normalizeWorkSlugs, TOOL_GROUPS, toolGroup, useContentCtx, type Content, type Layout, type Work, type StudioTool } from "./content";
++import { api, defaultContent, LAYOUTS, merge, normalizeWorkSlugs, TOOL_GROUPS, toolGroup, useContentCtx, type Collaboration, type Content, type Layout, type Work, type StudioTool } from "./content";
+ 
+ type Field = { key: string; label: string; type?: "text" | "textarea" | "number" | "image" | "video" | "gallery" | "bool" | "select"; options?: string[]; choices?: { value: string; label: string }[]; hint?: string; wide?: boolean };
+ type Msg = { id: string; name: string; email: string; service: string; message: string; createdAt: string; read: boolean };
+@@ -15,7 +15,7 @@ const btnPrimary = `${btn} bg-acid text-black hover:bg-white`;
+ const btnGhost = `${btn} border border-white/20 text-white hover:border-acid hover:text-acid`;
+ 
+ const NAV: [string, string][] = [
+-  ["overview", "Overview"], ["posts", "Blog posts"], ["films", "Films & AI"], ["works", "Works"], ["categories", "Categories"], ["site", "Hero & theme"], ["sections", "Sections & text"], ["ventures", "Ventures"], ["capabilities", "Capabilities"], ["services", "Pricing"], ["process", "Process"],
++  ["overview", "Overview"], ["posts", "Blog posts"], ["films", "Films & AI"], ["works", "Works"], ["categories", "Categories"], ["site", "Hero & theme"], ["sections", "Sections & text"], ["ventures", "Ventures"], ["clients", "Clients & collaborations"], ["capabilities", "Capabilities"], ["services", "Pricing"], ["process", "Process"],
+   ["faqs", "FAQ"], ["articles", "Writing links"], ["journey", "Journey"], ["tools", "Toolkit"], ["profile", "Profile & links"],
+   ["seo", "SEO"], ["messages", "Messages"], ["security", "Security"],
+ ];
+@@ -839,6 +839,24 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+             </Card>
+           </div>
+         );
++      case "clients":
++        return (
++          <div className="grid gap-6">
++            <Card title="Clients & collaborations">
++              <p className="mb-2 text-sm leading-relaxed text-white/70">Add real clients, collaborators, organizations or communities you have worked with. Use logos only when you have permission or an appropriate right to display them.</p>
++              <p className="mb-5 text-sm text-white/50">New entries are hidden by default. Turn on visibility when the details are ready. The public section stays hidden until at least one named entry is visible. Edit its heading, order and visibility in Sections &amp; text.</p>
++              <ListEditor<Collaboration> {...tk} items={draft.collaborations} onChange={p("collaborations")} noun="collaboration" titleOf={(x) => x.name} make={() => ({ name: "", relationship: "Client project", description: "", logo: "", logoBackground: "transparent", website: "", visible: false })} fields={[
++                { key: "name", label: "Brand / organization name" },
++                { key: "relationship", label: "Relationship", hint: "e.g. Client project, Creative collaboration, Community contribution" },
++                { key: "description", label: "Project / contribution", type: "textarea", hint: "Briefly describe your actual work together (optional)." },
++                { key: "logo", label: "Official logo (optional)", type: "image", hint: "Transparent PNG or WebP recommended." },
++                { key: "logoBackground", label: "Logo background", type: "select", choices: [{ value: "transparent", label: "Transparent" }, { value: "light", label: "White" }, { value: "dark", label: "Black" }] },
++                { key: "website", label: "Official website (optional)", hint: "https://example.com" },
++                { key: "visible", label: "Show on website", type: "bool" },
++              ]} />
++            </Card>
++          </div>
++        );
+       case "capabilities":
+         return <ListEditor {...tk} fields={[{ key: "title", label: "Title" }, { key: "description", label: "Description", type: "textarea" }, { key: "link", label: "Card link (optional)", hint: "empty = opens the contact form with this service filled in", wide: true }, { key: "linkLabel", label: "Button text", hint: "default: Request a quote" }, { key: "video", label: "Glass card background video (optional)", type: "video" }]} items={draft.capabilities} make={() => ({ title: "", description: "" })} noun="capability" onChange={p("capabilities")} titleOf={(x) => x.title} />;
+       case "process":
+diff --git a/src/App.tsx b/src/App.tsx
+index 38d6a52..f106fcb 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,3 +1,4 @@
++import { CollaborationGrid, visibleCollaborations } from "./Clients";
+ import CaseStudy from "./CaseStudy";
+ import { ShowreelPlayer, ShowreelSection, ShowreelTrigger, showreelSource } from "./Showreel";
+ import { useEffect, useRef, useState, type ReactNode } from "react";
+@@ -632,7 +633,7 @@ function Site() {
+     api("/track", { body: {} }).catch(() => {});
+   }, []);
+ 
+-  const sections = c.sections.filter((x) => x.show);
++  const sections = c.sections.filter((x) => x.show && (x.id !== "clients" || visibleCollaborations(c.collaborations).length > 0));
+   const num = (id: string) => String(sections.findIndex((x) => x.id === id) + 1).padStart(2, "0");
+   const anchor: Record<string, string> = {
+     featured: "work",
+@@ -648,12 +649,18 @@ function Site() {
+     faq: "faq",
+     journey: "journey",
+   };
+-  const links = sections.map((x) => [
++  const links = sections.filter((x) => x.id !== "clients").map((x) => [
+     x.label,
+     x.id === "blog" ? "/blog" : `#${anchor[x.id] ?? x.id}`,
+   ]);
+ 
+   const render: Record<string, (s: Section) => ReactNode> = {
++    clients: (s) => (
++      <section id="clients" key={s.id} className="mx-auto max-w-[1500px] scroll-mt-24 px-5 py-20 md:px-10 md:py-28">
++        <SectionHead n={num(s.id)} s={s} />
++        <CollaborationGrid entries={c.collaborations} />
++      </section>
++    ),
+     featured: (s) => <Gallery key={s.id} n={num(s.id)} s={s} />,
+     films: (s) => <Films key={s.id} n={num(s.id)} s={s} />,
+     archive: (s) => <Archive key={s.id} n={num(s.id)} s={s} />,
+diff --git a/src/Clients.tsx b/src/Clients.tsx
+new file mode 100644
+index 0000000..6eca140
+--- /dev/null
++++ b/src/Clients.tsx
+@@ -0,0 +1,49 @@
++import { useState } from "react";
++import type { Collaboration } from "./content";
++
++export function visibleCollaborations(entries: Collaboration[]): Collaboration[] {
++  return entries.filter((entry) => entry.visible && entry.name.trim().length > 0);
++}
++
++export function collaborationWebsite(value: string): string | null {
++  try {
++    const url = new URL(value.trim());
++    return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password ? url.href : null;
++  } catch { return null; }
++}
++
++function CollaborationLogo({ entry }: { entry: Collaboration }) {
++  const [failed, setFailed] = useState(false);
++  const plate = entry.logoBackground === "light" ? "bg-white" : entry.logoBackground === "dark" ? "bg-black" : "bg-white/[0.025]";
++  const initials = entry.name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
++  return (
++    <div className={`flex h-24 items-center justify-center rounded-xl border border-white/10 px-5 py-4 ${plate}`}>
++      {entry.logo.trim() && !failed ? (
++        <img alt="" className="h-full w-full object-contain" decoding="async" loading="lazy" onError={() => setFailed(true)} src={entry.logo.trim()} />
++      ) : (
++        <span aria-hidden="true" className={`text-2xl font-semibold tracking-tight ${entry.logoBackground === "light" ? "text-black" : "text-acid"}`}>{initials}</span>
++      )}
++    </div>
++  );
++}
++
++export function CollaborationGrid({ entries }: { entries: Collaboration[] }) {
++  const visible = visibleCollaborations(entries);
++  if (!visible.length) return null;
++  return (
++    <div className="mt-10 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:mt-14 md:gap-4">
++      {visible.map((entry, index) => {
++        const href = collaborationWebsite(entry.website);
++        return (
++          <article key={`${entry.name}-${index}`} className="group flex min-w-0 flex-col rounded-2xl border border-white/10 bg-panel/80 p-4 transition-colors hover:border-acid/50 md:p-5">
++            <CollaborationLogo entry={entry} key={entry.logo} />
++            <h3 className="mt-5 break-words text-lg font-semibold leading-tight">{entry.name}</h3>
++            {entry.relationship.trim() && <p className="mt-2 break-words font-mono text-[10px] uppercase tracking-widest text-acid">{entry.relationship}</p>}
++            {entry.description.trim() && <p className="mt-3 whitespace-pre-line break-words text-sm leading-relaxed text-white/65">{entry.description}</p>}
++            {href && <div className="mt-auto pt-5"><a aria-label={`Visit ${entry.name} website`} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/20 px-4 py-2 text-xs font-medium transition hover:border-acid hover:bg-acid hover:text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acid" href={href} target="_blank" rel="noopener noreferrer">Visit website <span aria-hidden="true">↗</span></a></div>}
++          </article>
++        );
++      })}
++    </div>
++  );
++}
+diff --git a/src/content.tsx b/src/content.tsx
+index fb56bcc..a22d57f 100644
+--- a/src/content.tsx
++++ b/src/content.tsx
+@@ -102,7 +102,18 @@ export type ShowreelSettings = {
+   captions: string;
+ };
+ 
++export type Collaboration = {
++  name: string;
++  relationship: string;
++  description: string;
++  logo: string;
++  logoBackground: "transparent" | "light" | "dark";
++  website: string;
++  visible: boolean;
++};
++
+ export type Content = {
++  collaborations: Collaboration[];
+   showreel: ShowreelSettings;
+   profile: {
+     available: boolean;
+@@ -188,6 +199,7 @@ export type Content = {
+ };
+ 
+ export const defaultContent: Content = {
++  collaborations: [],
+   showreel: {
+     enabled: false,
+     heroButton: true,
+@@ -291,6 +303,14 @@ export const defaultContent: Content = {
+   },
+   theme: { accent: "#c6ff3d", font: "studio", glassOpacity: 55, glassBlur: 16, videoDim: 25 },
+   sections: [
++    {
++      id: "clients",
++      label: "Clients & collaborations",
++      title: "Good work starts",
++      accent: "with good people.",
++      intro: "A selection of brands, teams and communities I have worked with across creative production and digital projects.",
++      show: true,
++    },
+     {
+       id: "featured",
+       label: "Featured work",
+@@ -840,6 +860,17 @@ function merge(saved: Partial<Content> | null): Content {
+   out.categories = out.categories.map((c) => ({ ...c, layout: c.layout ?? "bento" }));
+   out.hero = { ...defaultContent.hero, ...(saved.hero ?? {}) };
+   out.showreel = { ...defaultContent.showreel, ...(saved.showreel ?? {}) };
++  out.collaborations = Array.isArray(saved.collaborations)
++    ? saved.collaborations.map((entry) => ({
++        name: entry.name ?? "",
++        relationship: entry.relationship ?? "",
++        description: entry.description ?? "",
++        logo: entry.logo ?? "",
++        logoBackground: entry.logoBackground ?? "transparent",
++        website: entry.website ?? "",
++        visible: entry.visible ?? false,
++      }))
++    : [];
+   out.theme = { ...defaultContent.theme, ...(saved.theme ?? {}) };
+   out.contact = { ...defaultContent.contact, ...(saved.contact ?? {}) };
+   // Upgrade legacy toolkit entries without replacing saved tools or uploaded logos.

@@ -1,0 +1,217 @@
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index a327086..823293d 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -1,7 +1,7 @@
+ import { showreelSource } from "./Showreel";
+ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+ import PostsAdmin from "./PostsAdmin";
+-import { api, defaultContent, LAYOUTS, merge, normalizeWorkSlugs, TOOL_GROUPS, toolGroup, useContentCtx, type Collaboration, type Content, type Layout, type Work, type StudioTool } from "./content";
++import { api, defaultContent, LAYOUTS, merge, normalizeWorkSlugs, TOOL_GROUPS, toolGroup, useContentCtx, type Collaboration, type Testimonial, type Content, type Layout, type Work, type StudioTool } from "./content";
+ 
+ type Field = { key: string; label: string; type?: "text" | "textarea" | "number" | "image" | "video" | "gallery" | "bool" | "select"; options?: string[]; choices?: { value: string; label: string }[]; hint?: string; wide?: boolean };
+ type Msg = { id: string; name: string; email: string; service: string; message: string; createdAt: string; read: boolean };
+@@ -15,7 +15,7 @@ const btnPrimary = `${btn} bg-acid text-black hover:bg-white`;
+ const btnGhost = `${btn} border border-white/20 text-white hover:border-acid hover:text-acid`;
+ 
+ const NAV: [string, string][] = [
+-  ["overview", "Overview"], ["posts", "Blog posts"], ["films", "Films & AI"], ["works", "Works"], ["categories", "Categories"], ["site", "Hero & theme"], ["sections", "Sections & text"], ["ventures", "Ventures"], ["clients", "Clients & collaborations"], ["capabilities", "Capabilities"], ["services", "Pricing"], ["process", "Process"],
++  ["overview", "Overview"], ["posts", "Blog posts"], ["films", "Films & AI"], ["works", "Works"], ["categories", "Categories"], ["site", "Hero & theme"], ["sections", "Sections & text"], ["ventures", "Ventures"], ["clients", "Clients & collaborations"], ["testimonials", "Client testimonials"], ["capabilities", "Capabilities"], ["services", "Pricing"], ["process", "Process"],
+   ["faqs", "FAQ"], ["articles", "Writing links"], ["journey", "Journey"], ["tools", "Toolkit"], ["profile", "Profile & links"],
+   ["seo", "SEO"], ["messages", "Messages"], ["security", "Security"],
+ ];
+@@ -857,6 +857,25 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+             </Card>
+           </div>
+         );
++      case "testimonials":
++        return (
++          <Card title="Client testimonials">
++            <p className="mb-2 text-sm leading-relaxed text-white/70">Add authentic client feedback with permission to publish. Copy the original wording accurately. Use an agreed display name; avoid publishing private client details or photos without consent.</p>
++            <p className="mb-5 text-sm text-white/50">New entries start hidden. Ratings are optional: enter only a rating actually given by the client. Source links are optional and do not imply independent verification. Publish when the review is ready. Section order and headings are controlled in Sections &amp; text.</p>
++            <ListEditor<Testimonial> {...tk} items={draft.testimonials} onChange={p("testimonials")} noun="review" titleOf={(entry) => entry.name || "New review"} make={() => ({ name: "", role: "", country: "", project: "", quote: "", rating: "", photo: "", sourceLabel: "", sourceUrl: "", visible: false })} fields={[
++              { key: "name", label: "Client display name", hint: "Use the name or public handle approved for display" },
++              { key: "role", label: "Role / company (optional)" },
++              { key: "country", label: "Country (optional)" },
++              { key: "project", label: "Project / service (optional)" },
++              { key: "quote", label: "Original client feedback", type: "textarea", wide: true },
++              { key: "rating", label: "Rating (optional)", type: "select", choices: [{ value: "", label: "No rating" }, ...[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} / 5` }))] },
++              { key: "photo", label: "Client avatar (optional)", type: "image", hint: "Only upload with permission", wide: true },
++              { key: "sourceLabel", label: "Source (optional)", hint: "e.g. Fiverr, Direct client, LinkedIn" },
++              { key: "sourceUrl", label: "Original review URL (optional)", hint: "Public https:// link" },
++              { key: "visible", label: "Show on website", type: "bool" },
++            ]} />
++          </Card>
++        );
+       case "capabilities":
+         return <ListEditor {...tk} fields={[{ key: "title", label: "Title" }, { key: "description", label: "Description", type: "textarea" }, { key: "link", label: "Card link (optional)", hint: "empty = opens the contact form with this service filled in", wide: true }, { key: "linkLabel", label: "Button text", hint: "default: Request a quote" }, { key: "video", label: "Glass card background video (optional)", type: "video" }]} items={draft.capabilities} make={() => ({ title: "", description: "" })} noun="capability" onChange={p("capabilities")} titleOf={(x) => x.title} />;
+       case "process":
+diff --git a/src/App.tsx b/src/App.tsx
+index f106fcb..fd51cc3 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,3 +1,4 @@
++import { TestimonialGrid, visibleTestimonials } from "./Testimonials";
+ import { CollaborationGrid, visibleCollaborations } from "./Clients";
+ import CaseStudy from "./CaseStudy";
+ import { ShowreelPlayer, ShowreelSection, ShowreelTrigger, showreelSource } from "./Showreel";
+@@ -633,7 +634,9 @@ function Site() {
+     api("/track", { body: {} }).catch(() => {});
+   }, []);
+ 
+-  const sections = c.sections.filter((x) => x.show && (x.id !== "clients" || visibleCollaborations(c.collaborations).length > 0));
++  const sections = c.sections.filter((x) => x.show
++    && (x.id !== "clients" || visibleCollaborations(c.collaborations).length > 0)
++    && (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0));
+   const num = (id: string) => String(sections.findIndex((x) => x.id === id) + 1).padStart(2, "0");
+   const anchor: Record<string, string> = {
+     featured: "work",
+@@ -649,7 +652,7 @@ function Site() {
+     faq: "faq",
+     journey: "journey",
+   };
+-  const links = sections.filter((x) => x.id !== "clients").map((x) => [
++  const links = sections.filter((x) => x.id !== "clients" && x.id !== "testimonials").map((x) => [
+     x.label,
+     x.id === "blog" ? "/blog" : `#${anchor[x.id] ?? x.id}`,
+   ]);
+@@ -1014,6 +1017,12 @@ function Site() {
+         </div>
+       </section>
+     ),
++    testimonials: (s) => (
++      <section id="testimonials" key={s.id} className="mx-auto max-w-[1500px] scroll-mt-24 px-5 py-20 md:px-10 md:py-28">
++        <SectionHead n={num(s.id)} s={s} />
++        <TestimonialGrid entries={c.testimonials} />
++      </section>
++    ),
+     faq: (s) => (
+       <section className="mx-auto max-w-[1500px] px-5 py-28 md:px-10 md:py-40" id="faq" key={s.id}>
+         <div className="grid gap-12 md:grid-cols-[0.8fr_1.2fr]">
+diff --git a/src/Testimonials.tsx b/src/Testimonials.tsx
+new file mode 100644
+index 0000000..74133b8
+--- /dev/null
++++ b/src/Testimonials.tsx
+@@ -0,0 +1,49 @@
++import { useState } from "react";
++import type { Testimonial } from "./content";
++
++export function visibleTestimonials(entries: Testimonial[]) {
++  return entries.filter((entry) => entry.visible && entry.name.trim() && entry.quote.trim());
++}
++export function reviewSource(value: string): string | null {
++  try {
++    const url = new URL(value.trim());
++    return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password ? url.href : null;
++  } catch { return null; }
++}
++export function reviewRating(value: string): number | null {
++  if (!/^[1-5]$/.test(value)) return null;
++  return Number(value);
++}
++
++function Avatar({ name, photo }: { name: string; photo: string }) {
++  const [failed, setFailed] = useState(false);
++  const initials = name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
++  return <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-acid/30 bg-acid/10 font-semibold text-acid">
++    {photo.trim() && !failed ? <img alt="" className="h-full w-full object-cover" src={photo.trim()} loading="lazy" decoding="async" onError={() => setFailed(true)} /> : <span aria-hidden="true">{initials}</span>}
++  </div>;
++}
++
++export function TestimonialGrid({ entries }: { entries: Testimonial[] }) {
++  const visible = visibleTestimonials(entries);
++  if (!visible.length) return null;
++  return <div className="mt-10 grid gap-4 md:mt-14 sm:grid-cols-2 xl:grid-cols-3">
++    {visible.map((entry, index) => {
++      const source = reviewSource(entry.sourceUrl);
++      const rating = reviewRating(entry.rating);
++      const context = [entry.role, entry.country].filter((value) => value.trim()).join(" · ");
++      return <figure key={`${entry.name}-${index}`} className="relative flex min-w-0 flex-col overflow-hidden rounded-3xl border border-white/10 bg-panel/80 p-6 transition-colors hover:border-acid/50 md:p-8">
++        <div className="flex items-center justify-between gap-3">
++          <span aria-hidden="true" className="text-5xl font-semibold leading-none text-acid">“</span>
++          {rating !== null && <span className="flex items-center gap-2 text-sm" aria-label={`${rating} out of 5 stars`}><span aria-hidden="true" className="tracking-wider text-acid">{"★".repeat(rating)}<span className="text-white/25">{"★".repeat(5-rating)}</span></span><span aria-hidden="true" className="font-mono text-xs text-white/65">{rating}/5</span></span>}
++        </div>
++        {entry.project.trim() && <p className="mt-3 break-words font-mono text-[10px] uppercase tracking-widest text-acid">{entry.project}</p>}
++        <blockquote className="mt-4 flex-1 whitespace-pre-line break-words text-base leading-relaxed text-white/85 md:text-lg">{entry.quote}</blockquote>
++        <figcaption className="mt-7 flex items-center gap-3 border-t border-white/10 pt-5">
++          <Avatar key={`${entry.name}-${entry.photo}`} name={entry.name} photo={entry.photo} />
++          <div className="min-w-0"><p className="break-words font-semibold">{entry.name}</p>{context && <p className="mt-1 break-words text-xs text-white/55">{context}</p>}</div>
++        </figcaption>
++        {(source || entry.sourceLabel.trim()) && <div className="mt-5 text-xs text-white/55">{source ? <a className="inline-flex min-h-11 items-center gap-2 underline-offset-4 transition hover:text-acid hover:underline focus-visible:outline-2 focus-visible:outline-acid" href={source} target="_blank" rel="noopener noreferrer">{entry.sourceLabel.trim() ? `${entry.sourceLabel.trim()} — view source` : "View original review"} <span aria-hidden="true">↗</span></a> : <span>{entry.sourceLabel}</span>}</div>}
++      </figure>;
++    })}
++  </div>;
++}
+diff --git a/src/content.tsx b/src/content.tsx
+index a22d57f..b4ea07c 100644
+--- a/src/content.tsx
++++ b/src/content.tsx
+@@ -112,7 +112,21 @@ export type Collaboration = {
+   visible: boolean;
+ };
+ 
++export type Testimonial = {
++  name: string;
++  role: string;
++  country: string;
++  project: string;
++  quote: string;
++  rating: string;
++  photo: string;
++  sourceLabel: string;
++  sourceUrl: string;
++  visible: boolean;
++};
++
+ export type Content = {
++  testimonials: Testimonial[];
+   collaborations: Collaboration[];
+   showreel: ShowreelSettings;
+   profile: {
+@@ -199,6 +213,7 @@ export type Content = {
+ };
+ 
+ export const defaultContent: Content = {
++  testimonials: [],
+   collaborations: [],
+   showreel: {
+     enabled: false,
+@@ -389,6 +404,14 @@ export const defaultContent: Content = {
+       intro: "Articles on 3D, lighting, AI video and running a creative studio.",
+       show: true,
+     },
++    {
++      id: "testimonials",
++      label: "Client feedback",
++      title: "Good work.",
++      accent: "In their words.",
++      intro: "Feedback from people I have worked with across creative and digital projects.",
++      show: true,
++    },
+     {
+       id: "faq",
+       label: "FAQ",
+@@ -871,6 +894,22 @@ function merge(saved: Partial<Content> | null): Content {
+         visible: entry.visible ?? false,
+       }))
+     : [];
++  // Old published content and local drafts may not contain testimonials yet.
++  const reviewText = (value: unknown) => typeof value === "string" ? value : "";
++  out.testimonials = Array.isArray(saved.testimonials)
++    ? saved.testimonials.filter((entry) => entry && typeof entry === "object").map((entry) => ({
++        name: reviewText(entry.name),
++        role: reviewText(entry.role),
++        country: reviewText(entry.country),
++        project: reviewText(entry.project),
++        quote: reviewText(entry.quote),
++        rating: /^[1-5]$/.test(String(entry.rating)) ? String(entry.rating) : "",
++        photo: reviewText(entry.photo),
++        sourceLabel: reviewText(entry.sourceLabel),
++        sourceUrl: reviewText(entry.sourceUrl),
++        visible: entry.visible === true,
++      }))
++    : [];
+   out.theme = { ...defaultContent.theme, ...(saved.theme ?? {}) };
+   out.contact = { ...defaultContent.contact, ...(saved.contact ?? {}) };
+   // Upgrade legacy toolkit entries without replacing saved tools or uploaded logos.

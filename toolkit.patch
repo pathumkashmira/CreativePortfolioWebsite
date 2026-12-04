@@ -1,0 +1,281 @@
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index 9cfb084..1664d56 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -1,6 +1,6 @@
+ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+ import PostsAdmin from "./PostsAdmin";
+-import { api, defaultContent, LAYOUTS, merge, useContentCtx, type Content, type Layout, type Work } from "./content";
++import { api, defaultContent, LAYOUTS, merge, TOOL_GROUPS, toolGroup, useContentCtx, type Content, type Layout, type Work, type StudioTool } from "./content";
+ 
+ type Field = { key: string; label: string; type?: "text" | "textarea" | "number" | "image" | "video" | "gallery" | "bool" | "select"; options?: string[]; choices?: { value: string; label: string }[]; hint?: string; wide?: boolean };
+ type Msg = { id: string; name: string; email: string; service: string; message: string; createdAt: string; read: boolean };
+@@ -813,7 +813,27 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+       case "journey":
+         return <ListEditor {...tk} fields={[{ key: "period", label: "Period" }, { key: "role", label: "Role" }, { key: "org", label: "Organization" }, { key: "url", label: "Organization link (optional)", wide: true }]} items={draft.journey} make={() => ({ period: "", role: "", org: "" })} noun="entry" onChange={p("journey")} titleOf={(x) => `${x.role} · ${x.org}`} />;
+       case "tools":
+-        return <ListEditor {...tk} fields={[{ key: "name", label: "Tool" }, { key: "level", label: "Level", type: "select", options: ["Expert", "Core", "Advanced", "Proficient", "Learning"] }, { key: "value", label: "Skill score (0–100)", type: "number" }, { key: "use", label: "Production use", wide: true }]} items={draft.tools} make={() => ({ name: "", level: "Advanced", value: 70, use: "" })} noun="tool" onChange={p("tools")} titleOf={(x) => x.name} />;
++        return (
++          <div className="grid gap-6">
++            <Card title="Creative toolkit">
++              <p className="mb-4 text-sm leading-relaxed text-white/60">Manage software, production uses and brand logos. Tools are grouped on the public site by category; skill scores are no longer displayed.</p>
++              <ListEditor<StudioTool> {...tk} fields={[
++                { key: "name", label: "Software / technology" },
++                { key: "category", label: "Category", type: "select", options: [...TOOL_GROUPS] },
++                { key: "use", label: "Production use", type: "textarea", wide: true },
++                { key: "logo", label: "Software logo", type: "image", wide: true, hint: "Transparent PNG / WebP recommended; local image path or upload" },
++                { key: "logoBackground", label: "Logo background", type: "select", choices: [
++                  { value: "transparent", label: "Transparent" },
++                  { value: "light", label: "White (for dark logos)" },
++                  { value: "dark", label: "Black (for light logos)" },
++                ] },
++              ]} items={draft.tools.map((tool) => ({ ...tool, category: toolGroup(tool), logo: tool.logo ?? "", logoBackground: tool.logoBackground ?? "transparent" }))} make={() => ({ name: "New tool", category: "3D & CGI", use: "", logo: "", logoBackground: "transparent" })} noun="tool" onChange={p("tools")} titleOf={(x) => x.name} />
++            </Card>
++            <Card title="Academic & business foundation">
++              <ListEditor {...tk} fields={[{ key: "label", label: "Label" }, { key: "text", label: "Details", type: "textarea", wide: true }]} items={draft.education} make={() => ({ label: "Education", text: "" })} noun="entry" onChange={p("education")} titleOf={(x) => `${x.label}: ${x.text}`} />
++            </Card>
++          </div>
++        );
+       case "profile": {
+         const pr = draft.profile;
+         const u = (k: keyof Content["profile"], v: any) => setDraft({ ...draft, profile: { ...pr, [k]: v } });
+diff --git a/src/App.tsx b/src/App.tsx
+index c4098a8..afbd749 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -5,9 +5,9 @@ import Archive, { Detail } from "./Archive";
+ import Films from "./Films";
+ import { BlogIndex, BlogPost, LatestPosts, usePath } from "./Blog";
+ import { AutoVideo, Glass, VideoBg, isDirectVideo } from "./Video";
+-import { ContentProvider, api, useContent, useSeo, type Section } from "./content";
++import { ContentProvider, api, useContent, useSeo, TOOL_GROUPS, toolGroup, type StudioTool, type Section } from "./content";
+ import { Scramble, SplitTitle, Typewriter } from "./Text";
+-import { Cursor, CountUp, Kinetic, Reveal, ScrollBar, TiltCard, useInView } from "./Fx";
++import { Cursor, CountUp, Kinetic, Reveal, ScrollBar, TiltCard } from "./Fx";
+ import {
+   type IconType,
+   FaLinkedinIn,
+@@ -297,63 +297,38 @@ function Gallery({ n, s }: { n: string; s: Section }) {
+   );
+ }
+ 
+-function ToolTile({
+-  name,
+-  level,
+-  value,
+-  use,
+-  index,
+-}: {
+-  name: string;
+-  level: string;
+-  value: number;
+-  use: string;
+-  index: number;
+-}) {
+-  const [ref, seen] = useInView<HTMLDivElement>();
+-  const C = 2 * Math.PI * 26;
++function ToolLogo({ tool }: { tool: StudioTool }) {
++  const [failed, setFailed] = useState(false);
++  useEffect(() => setFailed(false), [tool.logo]);
++  const initials = tool.name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "?";
++  const background = tool.logoBackground === "light" ? "bg-white" : tool.logoBackground === "dark" ? "bg-black" : "bg-white/[0.04]";
++  return (
++    <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/10 p-2.5 ${background}`}>
++      {tool.logo && !failed ? (
++        <img alt="" className="h-full w-full object-contain" decoding="async" loading="lazy" onError={() => setFailed(true)} src={tool.logo} />
++      ) : (
++        <span aria-hidden="true" className={`font-mono text-base font-bold ${tool.logoBackground === "light" ? "text-black" : "text-acid"}`}>
++          {initials}
++        </span>
++      )}
++    </div>
++  );
++}
++
++function ToolTile({ tool }: { tool: StudioTool }) {
+   const move = (e: React.PointerEvent<HTMLDivElement>) => {
+     const r = e.currentTarget.getBoundingClientRect();
+     e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
+     e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
+   };
+   return (
+-    <div
+-      className="tool-tile group relative overflow-hidden rounded-2xl border border-white/10 bg-panel p-5 transition-all duration-300 hover:-translate-y-1 hover:border-acid/50"
+-      onPointerMove={move}
+-      ref={ref}
+-      style={{ transitionDelay: seen ? "0ms" : `${index * 60}ms` }}
+-    >
++    <div className="tool-tile group relative h-full overflow-hidden rounded-2xl border border-white/10 bg-panel/80 p-4 transition-all duration-300 hover:-translate-y-1 hover:border-acid/50 sm:p-5" onPointerMove={move}>
+       <div className="tool-glow pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+-      <div className="relative flex items-center gap-5">
+-        <div className="relative h-16 w-16 shrink-0">
+-          <svg className="h-full w-full -rotate-90" viewBox="0 0 64 64">
+-            <circle cx="32" cy="32" fill="none" r="26" stroke="#ffffff1a" strokeWidth="4" />
+-            <circle
+-              cx="32"
+-              cy="32"
+-              fill="none"
+-              r="26"
+-              strokeLinecap="round"
+-              strokeWidth="4"
+-              strokeDasharray={C}
+-              strokeDashoffset={seen ? C * (1 - value / 100) : C}
+-              style={{
+-                stroke: "var(--color-acid)",
+-                transition: `stroke-dashoffset 1.4s cubic-bezier(.2,.8,.2,1) ${index * 80}ms`,
+-              }}
+-            />
+-          </svg>
+-          <span className="absolute inset-0 flex items-center justify-center font-mono text-xs font-medium">
+-            {seen ? value : 0}
+-          </span>
+-        </div>
++      <div className="relative flex items-center gap-4">
++        <ToolLogo tool={tool} />
+         <div className="min-w-0">
+-          <h3 className="truncate text-lg font-semibold leading-tight">{name}</h3>
+-          <p className="mt-0.5 font-mono text-[10px] uppercase tracking-widest text-acid">
+-            {level}
+-          </p>
+-          <p className="mt-1 text-sm text-white/55">{use}</p>
++          <h3 className="break-words text-base font-semibold leading-tight sm:text-lg">{tool.name}</h3>
++          {tool.use && <p className="mt-1.5 break-words text-sm leading-relaxed text-white/60">{tool.use}</p>}
+         </div>
+       </div>
+     </div>
+@@ -951,28 +926,40 @@ function Site() {
+         id="toolkit"
+         key={s.id}
+       >
+-        <div className="grid gap-14 lg:grid-cols-[0.8fr_1.2fr]">
++        <div className="grid gap-12 lg:grid-cols-[0.7fr_1.3fr] lg:gap-16">
+           <div className="lg:sticky lg:top-28 lg:self-start">
+             <SectionHead n={num(s.id)} s={s} />
+-            <div className="mt-10 grid gap-3 border-t border-white/10 pt-8 text-sm text-white/60">
+-              {c.education.map((e, i) => (
+-                <p key={i}>
+-                  <span className="text-acid">{e.label}</span> · {e.text}
+-                </p>
+-              ))}
+-            </div>
++            {c.education.length > 0 && (
++              <div className="mt-10 border-t border-white/10 pt-8">
++                <h3 className="font-mono text-xs uppercase tracking-widest text-acid">Academic &amp; business foundation</h3>
++                <div className="mt-5 grid gap-4">
++                  {c.education.map((e, i) => (
++                    <div className="border-l border-acid/40 pl-4" key={i}>
++                      <p className="font-mono text-[10px] uppercase tracking-widest text-white/45">{e.label}</p>
++                      <p className="mt-1 text-sm leading-relaxed text-white/75">{e.text}</p>
++                    </div>
++                  ))}
++                </div>
++              </div>
++            )}
+           </div>
+-          <div className="grid gap-4 sm:grid-cols-2">
+-            {c.tools.map((t, i) => (
+-              <ToolTile
+-                index={i}
+-                key={t.name + i}
+-                level={t.level}
+-                name={t.name}
+-                use={t.use}
+-                value={t.value}
+-              />
+-            ))}
++          <div className="grid min-w-0 gap-8">
++            {TOOL_GROUPS.map((group) => {
++              const tools = c.tools.filter((tool) => toolGroup(tool) === group);
++              if (!tools.length) return null;
++              return (
++                <div key={group}>
++                  <h3 className="mb-4 flex items-center gap-3 font-mono text-xs uppercase tracking-widest text-acid">
++                    <span className="h-px w-6 shrink-0 bg-acid/60" />
++                    {group}
++                    <span className="ml-auto text-white/45">{String(tools.length).padStart(2, "0")}</span>
++                  </h3>
++                  <div className="grid gap-3 sm:grid-cols-2">
++                    {tools.map((tool, i) => <ToolTile key={`${tool.name}-${i}`} tool={tool} />)}
++                  </div>
++                </div>
++              );
++            })}
+           </div>
+         </div>
+       </section>
+diff --git a/src/content.tsx b/src/content.tsx
+index ea8e5f9..849a5b9 100644
+--- a/src/content.tsx
++++ b/src/content.tsx
+@@ -26,6 +26,32 @@ export type Film = {
+   featured: boolean;
+   visible: boolean;
+ };
++export const TOOL_GROUPS = [
++  "3D & CGI",
++  "Design & post-production",
++  "Creative development & AI",
++  "Other tools",
++] as const;
++export type ToolGroup = (typeof TOOL_GROUPS)[number];
++export type StudioTool = {
++  name: string;
++  use: string;
++  category?: ToolGroup;
++  logo?: string;
++  logoBackground?: "transparent" | "light" | "dark";
++  // Preserve legacy scores in saved content, but do not display them.
++  level?: string;
++  value?: number;
++};
++export function toolGroup(tool: StudioTool): ToolGroup {
++  if (tool.category && TOOL_GROUPS.includes(tool.category)) return tool.category;
++  const name = tool.name.toLowerCase();
++  if (/blender|cycles|eevee|geometry nodes|substance|zbrush|maya|houdini|cinema 4d|unreal/.test(name)) return "3D & CGI";
++  if (/photoshop|illustrator|coreldraw|figma|resolve|after effects|premiere|capcut|affinity/.test(name)) return "Design & post-production";
++  if (/three\.js|webgl|react|typescript|javascript|supabase|aws|chatgpt|google flow|veo|ai\b|python|node\.js/.test(name)) return "Creative development & AI";
++  return "Other tools";
++}
++
+ export type Section = {
+   id: string;
+   label: string;
+@@ -129,7 +155,7 @@ export type Content = {
+   faqs: { question: string; answer: string }[];
+   articles: { date: string; title: string; readTime: string; url: string }[];
+   journey: { period: string; role: string; org: string; url?: string }[];
+-  tools: { name: string; level: string; value: number; use: string }[];
++  tools: StudioTool[];
+   seo: { title: string; description: string; keywords: string; ogImage: string; siteUrl: string };
+ };
+ 
+@@ -271,11 +297,11 @@ export const defaultContent: Content = {
+     },
+     {
+       id: "toolkit",
+-      label: "Studio toolkit",
+-      title: "The craft behind",
+-      accent: "the mesh.",
++      label: "Creative toolkit",
++      title: "Powered by technology.",
++      accent: "Driven by creativity.",
+       intro:
+-        "Studying agribusiness and chartered accountancy shapes how I plan a production: estimating time and cost, choosing where mesh detail matters and which shapes can be procedural.",
++        "A multidisciplinary toolkit for 3D production, visual design, AI-assisted filmmaking and creative development. I combine creative tools and technical workflows to turn ideas into digital experiences.",
+       show: true,
+     },
+     {
+@@ -744,6 +770,13 @@ function merge(saved: Partial<Content> | null): Content {
+   out.hero = { ...defaultContent.hero, ...(saved.hero ?? {}) };
+   out.theme = { ...defaultContent.theme, ...(saved.theme ?? {}) };
+   out.contact = { ...defaultContent.contact, ...(saved.contact ?? {}) };
++  // Upgrade legacy toolkit entries without replacing saved tools or uploaded logos.
++  out.tools = (saved.tools ?? defaultContent.tools).map((tool) => ({
++    ...tool,
++    category: toolGroup(tool),
++    logo: tool.logo ?? "",
++    logoBackground: tool.logoBackground ?? "transparent",
++  }));
+   // keep any section added in a later version, preserving the saved order
+   const savedSecs = (saved.sections ?? []).map((x) => ({
+     ...(defaultContent.sections.find((d) => d.id === x.id) ?? x),

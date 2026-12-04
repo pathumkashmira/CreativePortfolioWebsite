@@ -1,0 +1,987 @@
+diff --git a/.figma/make/site.json b/.figma/make/site.json
+index 02bb668..348a6a4 100755
+--- a/.figma/make/site.json
++++ b/.figma/make/site.json
+@@ -1,10 +1,11 @@
+ {
+-  "description": "Explore a vibrant creative portfolio showcasing standout projects, designer services, and experience through expressive visuals and engaging motion.",
++  "description": "Pethum Kashmira is a Sri Lankan 3D artist and creative director working across CGI, product animation, creative advertising and digital experiences.",
+   "robots": {
+     "index": false
+   },
+   "accessibility": {
+     "addBypassLinks": false,
+     "ignoreReducedMotion": false
+-  }
+-}
+\ No newline at end of file
++  },
++  "title": "Pethum Kashmira | CGI & Creative Direction"
++}
+diff --git a/index.html b/index.html
+index 9d0615f..63e928c 100755
+--- a/index.html
++++ b/index.html
+@@ -5,34 +5,29 @@
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+     <title><!-- figma:title --></title>
+-    <meta name="description" content="Pethum Kashmira is a 3D modeler, visual artist and creative director in Sri Lanka. Hire him for Blender product animation, industrial 3D modeling, photorealistic CGI, virtual sets and game-ready assets through ORVEX Creative Studio." />
+-    <meta name="keywords" content="Pethum Kashmira, Pathum Kashmira, pethum.dev, 3D artist Sri Lanka, Blender freelancer, product animation, 3D product visualization, CGI studio, industrial 3D modeling, virtual sets, 3D modeling and texturing, game assets, hire 3D modeler, ORVEX Creative Studio, Pethum Kashmira" />
++    <meta name="keywords" content="Pethum Kashmira, pethum.dev, 3D artist Sri Lanka, CGI, product animation, creative direction, creative advertising, digital experiences" />
+     <meta name="author" content="Pethum Kashmira" />
+-    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+     <meta name="theme-color" content="#08080c" />
+     <link rel="canonical" href="https://pethum.dev/" />
+-    <link rel="icon" href="/favicon.png" />
+     <link rel="manifest" href="/site.webmanifest" />
+     <link rel="preconnect" href="https://fonts.googleapis.com" />
+     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+     <meta property="og:type" content="website" />
+     <meta property="og:site_name" content="Pethum Kashmira" />
+-    <meta property="og:title" content="Pethum Kashmira | 3D Artist, CGI & Product Animation" />
+-    <meta property="og:description" content="Blender product animation, industrial models, photorealistic CGI and virtual sets for brands. Available for commissions worldwide." />
+     <meta property="og:url" content="https://pethum.dev/" />
+     <meta property="og:image" content="https://pethum.dev/works/1.png" />
+-    <meta property="og:image:alt" content="Titan Visor MK-IV, a titanium and brass helmet 3D render by Pethum Kashmira" />
++    <meta property="og:image:alt" content="Selected portfolio work by Pethum Kashmira" />
+     <meta name="twitter:card" content="summary_large_image" />
+-    <meta name="twitter:title" content="Pethum Kashmira | 3D Artist, CGI & Product Animation" />
+-    <meta name="twitter:description" content="Blender product animation, industrial models, photorealistic CGI and virtual sets for brands." />
++    <meta name="twitter:title" content="Pethum Kashmira | CGI &amp; Creative Direction" />
++    <meta name="twitter:description" content="Pethum Kashmira is a Sri Lankan 3D artist and creative director working across CGI, product animation, creative advertising and digital experiences." />
+     <meta name="twitter:image" content="https://pethum.dev/works/1.png" />
+-    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://pethum.dev/#website","url":"https://pethum.dev/","name":"Pethum Kashmira | 3D Artist & CGI Creative Director","description":"Pethum Kashmira is a 3D modeler, visual artist and creative director in Sri Lanka. Hire him for Blender product animation, industrial 3D modeling, photorealistic CGI, virtual sets and game-ready assets through ORVEX Creative Studio.","inLanguage":"en","publisher":{"@id":"https://pethum.dev/#person"}},{"@type":"Person","@id":"https://pethum.dev/#person","name":"Pethum Kashmira","alternateName":["Pathum Kashmira","pethum_kashmira","pathumkashmira1"],"url":"https://pethum.dev/","image":"https://pethum.dev/works/1.png","email":"mailto:pethumkashmira@gmail.com","jobTitle":"3D Modeler, Visual Artist and Creative Director","description":"Pethum Kashmira is a 3D modeler, visual artist and creative director in Sri Lanka. Hire him for Blender product animation, industrial 3D modeling, photorealistic CGI, virtual sets and game-ready assets through ORVEX Creative Studio.","address":{"@type":"PostalAddress","addressCountry":"LK"},"alumniOf":[{"@type":"CollegeOrUniversity","name":"University of Ruhuna"}],"worksFor":{"@id":"https://pethum.dev/#orvex"},"knowsAbout":["Blender","3D modeling","Product animation","CGI","Geometry Nodes","Substance Painter","ZBrush","Three.js","WebGL","Virtual sets"],"sameAs":["https://www.linkedin.com/in/pethum_kashmira","https://www.facebook.com/pathumkashmira1","https://www.fiverr.com/pathumkashmira1"]},{"@type":"ProfessionalService","@id":"https://pethum.dev/#orvex","name":"ORVEX Creative Studio","url":"https://pethum.dev/","founder":{"@id":"https://pethum.dev/#person"},"areaServed":"Worldwide","description":"Commercial CGI studio producing photorealistic product images, CAD-accurate industrial models, atmospheric environments, virtual sets and animated brand campaigns.","hasOfferCatalog":{"@type":"OfferCatalog","name":"3D and CGI services","itemListElement":[{"@type":"Offer","priceCurrency":"USD","price":"100","itemOffered":{"@type":"Service","name":"Product animation in Blender"}},{"@type":"Offer","priceCurrency":"USD","price":"50","itemOffered":{"@type":"Service","name":"3D modeling and texturing"}},{"@type":"Offer","priceCurrency":"USD","price":"150","itemOffered":{"@type":"Service","name":"Commercial CGI and virtual sets"}}]}},{"@type":"ItemList","name":"Selected 3D work","itemListElement":[{"@type":"ListItem","position":1,"item":{"@type":"CreativeWork","name":"Titan Visor MK-IV","creator":{"@id":"https://pethum.dev/#person"},"image":"https://pethum.dev/works/1.png"}},{"@type":"ListItem","position":2,"item":{"@type":"CreativeWork","name":"Sector 04 - Wet Corridor","creator":{"@id":"https://pethum.dev/#person"},"image":"https://pethum.dev/works/2.png"}},{"@type":"ListItem","position":3,"item":{"@type":"CreativeWork","name":"Titanium Audio","creator":{"@id":"https://pethum.dev/#person"},"image":"https://pethum.dev/works/3.png"}},{"@type":"ListItem","position":4,"item":{"@type":"CreativeWork","name":"Liquid Artifact 07","creator":{"@id":"https://pethum.dev/#person"},"image":"https://pethum.dev/works/4.png"}},{"@type":"ListItem","position":5,"item":{"@type":"CreativeWork","name":"Vault Props Pack","creator":{"@id":"https://pethum.dev/#person"},"image":"https://pethum.dev/works/5.png"}},{"@type":"ListItem","position":6,"item":{"@type":"CreativeWork","name":"Warchief Bust","creator":{"@id":"https://pethum.dev/#person"},"image":"https://pethum.dev/works/6.png"}}]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is in the basic animation package?","acceptedAnswer":{"@type":"Answer","text":"A 15-second, 360-degree product loop in 1080p with studio lighting, textured materials, two revisions and commercial usage rights."}},{"@type":"Question","name":"Can you deliver above 1080p?","acceptedAnswer":{"@type":"Answer","text":"Yes. The wider animation listing advertises output up to 4K at 60 fps."}},{"@type":"Question","name":"What do I receive with 3D modeling work?","acceptedAnswer":{"@type":"Answer","text":"Subdivision-ready meshes, 4K/8K texture maps and the Blender source files."}},{"@type":"Question","name":"Do you handle motion and sound?","acceptedAnswer":{"@type":"Answer","text":"Motion commissions can include animated cameras, virtual sets and sound design."}},{"@type":"Question","name":"How long does a 3D project take?","acceptedAnswer":{"@type":"Answer","text":"Listed turnarounds are 2-3 days for modeling and texturing, 4 days for product animation and 3-5 days for commercial CGI and virtual sets."}}]}]}</script>
++    <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://pethum.dev/#website","url":"https://pethum.dev/","name":"Pethum Kashmira | CGI & Creative Direction","description":"Pethum Kashmira is a Sri Lankan 3D artist and creative director working across CGI, product animation, creative advertising and digital experiences.","inLanguage":"en","publisher":{"@id":"https://pethum.dev/#person"}},{"@type":"Person","@id":"https://pethum.dev/#person","name":"Pethum Kashmira","url":"https://pethum.dev/","jobTitle":"3D Artist and Creative Director"}]}</script>
+     <!-- figma:head-end -->
+   </head>
+   <body>
+     <!-- figma:body-start -->
+     <div id="root"></div>
+-    <noscript>Pethum Kashmira is a 3D modeler, visual artist and creative director offering Blender product animation, industrial 3D modeling, commercial CGI and virtual sets. Contact: pethumkashmira@gmail.com</noscript>
++    <noscript>Pethum Kashmira is a Sri Lankan 3D artist and creative director working across CGI, product animation, creative advertising and digital experiences. Enable JavaScript to explore the interactive portfolio.</noscript>
+     <script type="module" src="/src/main.tsx"></script>
+     <!-- figma:body-end -->
+   </body>
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index 63b7828..c21bc06 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -430,7 +430,7 @@ function SeoPanel({ draft, set, token, notify }: { draft: Content; set: (c: Cont
+         </Card>
+         <Card title="Included automatically">
+           <ul className="grid gap-2 text-sm text-white/65">
+-            {["Canonical URL and robots directives", "Open Graph and Twitter cards", "JSON-LD for Person, ORVEX service offers, works and FAQ (auto-built from your content)", "robots.txt, sitemap.xml and web manifest"].map((t) => <li key={t}>✓ {t}</li>)}
++            {["Canonical URL and robots directives", "Open Graph and Twitter cards", "JSON-LD for Person, visible works and enabled FAQ (auto-built from your content)", "Static robots.txt, sitemap.xml and web manifest — check publishing settings before indexing"].map((t) => <li key={t}>✓ {t}</li>)}
+           </ul>
+         </Card>
+       </div>
+diff --git a/src/App.tsx b/src/App.tsx
+index a269164..1126946 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,16 +1,19 @@
+ import { ResourceCards, ResourceFooterLinks } from "./Resources";
+-import Playground, { getLabModels } from "./Playground";
++import Playground from "./Playground";
++import { getLabModels } from "./LabModels";
+ import { TestimonialGrid, visibleTestimonials } from "./Testimonials";
+ import { CollaborationGrid, visibleCollaborations } from "./Clients";
+-import CaseStudy from "./CaseStudy";
++
+ import { ShowreelPlayer, ShowreelSection, ShowreelTrigger, showreelSource } from "./Showreel";
+-import { useEffect, useRef, useState, type ReactNode } from "react";
+-import Hero3D from "./Hero3D";
++import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
++import { DeferredHero, LoadBoundary, PageLoading, PageError } from "./Deferred";
++import { usePath } from "./router";
++import { robotsPolicy } from "./seoPolicy";
+ import ProjectInquiry from "./ProjectInquiry";
+-import Admin from "./Admin";
++
+ import Archive, { Detail } from "./Archive";
+ import Films from "./Films";
+-import { BlogIndex, BlogPost, LatestPosts, usePath } from "./Blog";
++
+ import { AutoVideo, Glass, VideoBg, isDirectVideo } from "./Video";
+ import { ContentProvider, api, useContent, useSeo, TOOL_GROUPS, toolGroup, type StudioTool, type Section } from "./content";
+ import { Scramble, SplitTitle, Typewriter } from "./Text";
+@@ -34,6 +37,12 @@ import {
+   SiFiverr,
+ } from "./SocialIcons";
+ 
++const Admin = lazy(() => import("./Admin"));
++const CaseStudy = lazy(() => import("./CaseStudy"));
++const BlogIndex = lazy(() => import("./Blog").then(m => ({ default: m.BlogIndex })));
++const BlogPost = lazy(() => import("./Blog").then(m => ({ default: m.BlogPost })));
++const LatestPosts = lazy(() => import("./Blog").then(m => ({ default: m.LatestPosts })));
++
+ const socialIcons: Record<string, IconType> = {
+   linkedin: FaLinkedinIn,
+   facebook: FaFacebookF,
+@@ -540,14 +549,14 @@ function Site() {
+     films: (s) => <Films key={s.id} n={num(s.id)} s={s} />,
+     archive: (s) => <Archive key={s.id} n={num(s.id)} s={s} />,
+     blog: (s) => (
+-      <LatestPosts
++      <LoadBoundary key={s.id} fallback={<section id="blog" className="mx-auto max-w-[1500px] px-5 py-24"><a className="text-acid underline" href="/blog">Read articles →</a></section>}><Suspense fallback={<section id="blog" className="mx-auto max-w-[1500px] px-5 py-24 text-white/60" role="status">Loading articles…</section>}><LatestPosts
+         accent={s.accent}
+         intro={s.intro}
+         key={s.id}
+         label={s.label}
+         n={num(s.id)}
+         title={s.title}
+-      />
++      /></Suspense></LoadBoundary>
+     ),
+ 
+     about: (s) => (
+@@ -1001,7 +1010,7 @@ function Site() {
+         id="top"
+       >
+         {c.hero.style !== "particle-cinema" && (
+-  <Hero3D
++  <DeferredHero
+     accent={c.theme.accent}
+     variant={c.hero.style}
+   />
+@@ -1201,7 +1210,7 @@ function PublicParticleShell({
+         className="particle-site-backdrop"
+         aria-hidden="true"
+       >
+-        <Hero3D
++        <DeferredHero
+           variant="particle-cinema"
+           accent={theme.accent}
+           ambient
+@@ -1215,6 +1224,17 @@ function PublicParticleShell({
+   );
+ }
+ 
++function AdminMeta({ children }: { children: ReactNode }) {
++  useEffect(() => {
++    const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
++    const previous = document.title;
++    if (robots) robots.content = robotsPolicy(true);
++    document.title = "Portfolio Admin";
++    return () => { if (robots) robots.content = robotsPolicy(); document.title = previous; };
++  }, []);
++  return children;
++}
++
+ const isAdminRoute = () => location.hash.startsWith("#/admin");
+ 
+ export default function App() {
+@@ -1226,10 +1246,12 @@ export default function App() {
+     return () => window.removeEventListener("hashchange", f);
+   }, []);
+   const pathname = path.split("?")[0].replace(/\/+$/, "");
+-  const slug = pathname.startsWith("/blog/") ? decodeURIComponent(pathname.slice(6)) : "";
++  let slug = "";
++  if (pathname.startsWith("/blog/")) { try { slug = decodeURIComponent(pathname.slice(6)); } catch { slug = pathname.slice(6); } }
+   const project = !pathname ? new URLSearchParams(path.includes("?") ? path.slice(path.indexOf("?")) : "").get("project") : null;
++  const home = !admin && project === null && !pathname;
+   const page = admin ? (
+-    <Admin />
++    <AdminMeta><Admin /></AdminMeta>
+   ) : project !== null ? (
+     <CaseStudy key={project} slug={project} />
+   ) : pathname === "/blog" ? (
+@@ -1243,12 +1265,10 @@ export default function App() {
+   <ContentProvider>
+     <ThemeApplier />
+ 
+-    {admin ? (
+-      page
+-    ) : (
+-      <PublicParticleShell>
+-        {page}
+-      </PublicParticleShell>
+-    )}
++    <LoadBoundary key={`${admin ? "admin" : path}`} fallback={<PageError />}>
++      <Suspense fallback={<PageLoading />}>
++        {home ? <PublicParticleShell>{page}</PublicParticleShell> : page}
++      </Suspense>
++    </LoadBoundary>
+   </ContentProvider>
+ );}
+diff --git a/src/Blog.tsx b/src/Blog.tsx
+index f157cb7..1c71a2a 100644
+--- a/src/Blog.tsx
++++ b/src/Blog.tsx
+@@ -1,38 +1,17 @@
+-import { useCallback, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
++import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+ import { api, useContent } from "./content";
+ import { Cursor, ScrollBar } from "./Fx";
+ import Markdown, { headingsOf } from "./Markdown";
+ import { fmtDate, usePosts, type Post } from "./posts";
+ import { SplitTitle } from "./Text";
+ 
+-/* ---------------- tiny router ---------------- */
+-export const navigate = (to: string) => {
+-  history.pushState({}, "", to);
+-  window.dispatchEvent(new Event("pk-nav"));
+-  window.scrollTo(0, 0);
+-};
+-export function usePath() {
+-  const [p, setP] = useState(location.pathname + location.search);
+-  useEffect(() => {
+-    const f = () => setP(location.pathname + location.search);
+-    window.addEventListener("popstate", f);
+-    window.addEventListener("pk-nav", f);
+-    return () => { window.removeEventListener("popstate", f); window.removeEventListener("pk-nav", f); };
+-  }, []);
+-  return p;
+-}
+-export function Link({ to, children, className, ...rest }: { to: string; children: ReactNode; className?: string; "aria-label"?: string }) {
+-  const click = (e: MouseEvent) => {
+-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+-    e.preventDefault();
+-    navigate(to);
+-  };
+-  return <a className={className} href={to} onClick={click} {...rest}>{children}</a>;
+-}
++import { Link } from "./router";
++import { robotsPolicy } from "./seoPolicy";
++export { Link, navigate, usePath } from "./router";
+ 
+ /* ---------------- page meta ---------------- */
+ type Meta = { title: string; description: string; canonical: string; image?: string; type?: "website" | "article"; noindex?: boolean; published?: string; modified?: string; ld?: object };
+-const DEFAULT_ROBOTS = "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
++
+ function usePageMeta(m: Meta | null) {
+   useEffect(() => {
+     if (!m) return;
+@@ -56,18 +35,20 @@ function usePageMeta(m: Meta | null) {
+     set('meta[name="twitter:title"]', "content", m.title);
+     set('meta[name="twitter:description"]', "content", m.description);
+     if (m.image) { set('meta[property="og:image"]', "content", m.image); set('meta[name="twitter:image"]', "content", m.image); }
+-    set('meta[name="robots"]', "content", m.noindex ? "noindex, nofollow" : DEFAULT_ROBOTS);
++    set('meta[name="robots"]', "content", robotsPolicy(!!m.noindex));
+     const extra: HTMLElement[] = [];
+     if (m.published) extra.push(set('meta[property="article:published_time"]', "content", m.published));
+     if (m.modified) extra.push(set('meta[property="article:modified_time"]', "content", m.modified));
+     const canon = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+     if (canon) canon.href = m.canonical;
+     const ld = document.head.querySelector('script[type="application/ld+json"]');
+-    if (ld && m.ld) ld.textContent = JSON.stringify(m.ld);
++    const previousLd = ld?.textContent;
++    if (ld) ld.textContent = m.ld ? JSON.stringify(m.ld) : "";
+     return () => {
+       extra.forEach((e) => e.remove());
++      if (ld) ld.textContent = previousLd ?? "";
+       set('meta[property="og:type"]', "content", "website");
+-      set('meta[name="robots"]', "content", DEFAULT_ROBOTS);
++      set('meta[name="robots"]', "content", robotsPolicy());
+     };
+   }, [m && JSON.stringify(m)]);
+ }
+diff --git a/src/CaseStudy.tsx b/src/CaseStudy.tsx
+index f4c663b..6c082c9 100644
+--- a/src/CaseStudy.tsx
++++ b/src/CaseStudy.tsx
+@@ -1,3 +1,4 @@
++import { robotsPolicy } from "./seoPolicy";
+ import { useEffect, useState } from "react";
+ import { projectHref, useContentCtx, type Work } from "./content";
+ import { embedUrl } from "./Video";
+@@ -57,7 +58,13 @@ function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, n
+       const abs = absolute(image);
+       set("property", "og:image", abs); set("name", "twitter:image", abs);
+     }
+-    if (!work) set("name", "robots", "noindex, nofollow");
++    set("name", "robots", robotsPolicy(!work));
++    const ld = document.head.querySelector('script[type="application/ld+json"]');
++    if (ld) {
++      const before = ld.textContent;
++      ld.textContent = work ? JSON.stringify({ "@context": "https://schema.org", "@type": "CreativeWork", name: work.title, description, url: canonical, ...(image ? { image: absolute(image) } : {}), creator: { "@type": "Person", name } }) : "";
++      cleanups.push(() => { ld.textContent = before; });
++    }
+     const link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+     if (link) { const old = link.getAttribute("href"); link.href = canonical; cleanups.push(() => old === null ? link.removeAttribute("href") : link.setAttribute("href", old)); }
+     return () => { document.title = previousTitle; cleanups.reverse().forEach(fn => fn()); };
+diff --git a/src/Deferred.tsx b/src/Deferred.tsx
+new file mode 100644
+index 0000000..e1f068e
+--- /dev/null
++++ b/src/Deferred.tsx
+@@ -0,0 +1,40 @@
++import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from "react";
++import type { ComponentProps } from "react";
++const Hero3D = lazy(() => import("./Hero3D"));
++
++// A failed optional chunk must not take down the rest of the portfolio.
++export class LoadBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
++  state = { failed: false };
++  static getDerivedStateFromError() { return { failed: true }; }
++  render() { return this.state.failed ? this.props.fallback : this.props.children; }
++}
++export function PageLoading() {
++  return <div role="status" className="grid min-h-[50vh] place-items-center p-8 font-mono text-sm text-white/70">Loading page…</div>;
++}
++export function PageError() {
++  return <div role="alert" className="grid min-h-[50vh] content-center justify-items-center gap-4 p-8 text-center"><p>Could not load this page. Refresh to try again.</p><a className="text-acid underline" href="/">Back to portfolio</a><button type="button" className="rounded-full border border-white/20 px-4 py-2" onClick={() => location.reload()}>Reload</button></div>;
++}
++export function DeferredHero(props: ComponentProps<typeof Hero3D>) {
++  const [ready, setReady] = useState(false);
++  useEffect(() => {
++    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
++    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
++    let timeout: number | undefined;
++    let idle: number | undefined;
++    const cancel = () => { if (timeout !== undefined) window.clearTimeout(timeout); if (idle !== undefined) window.cancelIdleCallback?.(idle); };
++    const schedule = () => {
++      cancel();
++      if (motion.matches || connection?.saveData) { setReady(false); return; }
++      // Paint the text and CTAs before downloading/initializing WebGL.
++      timeout = window.setTimeout(() => {
++        if (typeof window.requestIdleCallback === "function") idle = window.requestIdleCallback(() => setReady(true), { timeout: 1200 });
++        else setReady(true);
++      }, 200);
++    };
++    schedule(); motion.addEventListener("change", schedule);
++    return () => { cancel(); motion.removeEventListener("change", schedule); };
++  }, []);
++  return <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_70%_40%,rgba(140,160,110,.08),transparent_65%)]">
++    {ready && <LoadBoundary fallback={null}><Suspense fallback={null}><Hero3D {...props} /></Suspense></LoadBoundary>}
++  </div>;
++}
+diff --git a/src/Hero3D.tsx b/src/Hero3D.tsx
+index a4ad15b..c3c04a4 100644
+--- a/src/Hero3D.tsx
++++ b/src/Hero3D.tsx
+@@ -458,14 +458,15 @@ export default function Hero3D({ variant = "liquid", accent = "#c6ff3d", ambient
+     let renderer: THREE.WebGLRenderer;
+     try { renderer = new THREE.WebGLRenderer({ antialias: !ambient, alpha: true }); }
+     catch { return; } // The rest of the site still works without WebGL.
+-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, ambient ? 1.25 : 1.75));
++    const compact = el.clientWidth < 700 || (navigator.hardwareConcurrency || 8) <= 4;
++    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, compact ? 1 : ambient ? 1.25 : 1.75));
+     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+     el.appendChild(renderer.domElement);
+     const scene = new THREE.Scene();
+     const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+     camera.position.z = 8;
+     const col = new THREE.Color(accent).getHex();
+-    const mobile = el.clientWidth < 700;
++    const mobile = compact;
+     const rig = variant === "particle-cinema" ? particleCinema(scene,col,renderer,mobile,ambient)
+       : variant === "particles" ? particles(scene,col,renderer,mobile,()=>{if(reduce)draw();})
+       : variant === "knot" ? knot(scene,col,renderer) : liquid(scene,col);
+@@ -492,7 +493,7 @@ export default function Hero3D({ variant = "liquid", accent = "#c6ff3d", ambient
+       raf=0;
+       if(!visible||document.hidden||reduce)return;
+       const dt=prev?now-prev:0;
+-      if(!ambient||dt>=32||!prev){elapsed+=Math.min(dt,100)/1000;prev=now;draw();}
++      if((!ambient&&!compact)||dt>=32||!prev){elapsed+=Math.min(dt,100)/1000;prev=now;draw();}
+       raf=requestAnimationFrame(tick);
+     };
+     const sync=()=>{if(raf)cancelAnimationFrame(raf);raf=0;prev=0;if(visible&&!document.hidden&&!reduce)raf=requestAnimationFrame(tick);};
+diff --git a/src/LabModels.ts b/src/LabModels.ts
+new file mode 100644
+index 0000000..a3c35ae
+--- /dev/null
++++ b/src/LabModels.ts
+@@ -0,0 +1,24 @@
++import type { Content, LabModel } from "./content";
++
++const files = import.meta.glob<string>("./assets/models/**/*.glb", { eager: true, query: "?url", import: "default" });
++const posters = import.meta.glob<string>("./assets/model-previews/**/*.{webp,png,jpg,jpeg}", { eager: true, query: "?url", import: "default" });
++const bundledModels: LabModel[] = Object.entries(files).sort(([a], [b]) => a.localeCompare(b)).map(([path, url]) => {
++  const stem = path.replace("./assets/models/", "").replace(/\.glb$/i, "");
++  const poster = Object.entries(posters).find(([p]) => p.replace("./assets/model-previews/", "").replace(/\.(webp|png|jpg|jpeg)$/i, "") === stem)?.[1] ?? "";
++  return {
++    id: `bundled:${path}`, url, poster, visible: true,
++    name: path.split("/").pop()!.replace(/\.glb$/i, "").replace(/[-_]+/g, " ").replace(/^cam$/i, "Camera").replace(/\b\w/g, c => c.toUpperCase()),
++    category: "3D model", description: "Inspect the geometry, materials and surface structure in real time.",
++  };
++});
++function validModelUrl(value: string) {
++  try {
++    if (!/^https?:\/\//i.test(value) && !/^\/(?!\/)/.test(value)) return false;
++    const parsed = new URL(value, "https://local.invalid");
++    return /^https?:$/.test(parsed.protocol) && /\.glb$/i.test(parsed.pathname);
++  } catch { return false; }
++}
++export function getLabModels(content: Pick<Content, "labModels" | "labIncludeBundled">): LabModel[] {
++  const custom = (content.labModels ?? []).filter(m => m.visible && m.name.trim() && validModelUrl(m.url.trim())).map((m, i) => ({ ...m, id: `custom:${m.id || i}`, url: m.url.trim() }));
++  return [...custom, ...(content.labIncludeBundled !== false ? bundledModels : [])];
++}
+diff --git a/src/LabModes.ts b/src/LabModes.ts
+new file mode 100644
+index 0000000..eaa5b33
+--- /dev/null
++++ b/src/LabModes.ts
+@@ -0,0 +1,3 @@
++export const modes = ["Solid", "Clay", "Wireframe", "Particles"] as const;
++export type Mode = (typeof modes)[number];
++export type ViewerActions = { mode: (mode: Mode) => void; reset: () => void; zoom: (factor: number) => void; orbit: (direction: number) => void };
+diff --git a/src/LabViewer.tsx b/src/LabViewer.tsx
+new file mode 100644
+index 0000000..4ddf0e6
+--- /dev/null
++++ b/src/LabViewer.tsx
+@@ -0,0 +1,164 @@
++import { useEffect, useRef } from "react";
++import type { Mode, ViewerActions } from "./LabModes";
++import * as THREE from "three";
++import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
++import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
++import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
++import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
++
++function disposeSource(root: THREE.Object3D) {
++  const geometries = new Set<THREE.BufferGeometry>();
++  const materials = new Set<THREE.Material>();
++  const textures = new Set<THREE.Texture>();
++  root.traverse(o => {
++    if (!(o instanceof THREE.Mesh)) return;
++    geometries.add(o.geometry);
++    for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m);
++  });
++  for (const m of materials) {
++    for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
++    m.dispose();
++  }
++  for (const g of geometries) g.dispose();
++  for (const t of textures) t.dispose();
++}
++
++/** Sample the normalized static GLB surface, weighted by triangle area. */
++function makeParticles(root: THREE.Object3D, color: string, count: number) {
++  const entries: { geometry: THREE.BufferGeometry; area: number }[] = [];
++  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
++  const ab = new THREE.Vector3(), ac = new THREE.Vector3();
++  const instance = new THREE.Matrix4();
++  let total = 0;
++  const samplingMaterial = new THREE.MeshBasicMaterial();
++  root.updateMatrixWorld(true);
++  function add(mesh: THREE.Mesh, matrix: THREE.Matrix4) {
++    const geometry = mesh.geometry.clone().applyMatrix4(matrix);
++    const pos = geometry.getAttribute("position"), ix = geometry.getIndex();
++    if (!pos || pos.count < 3) { geometry.dispose(); return; }
++    let area = 0;
++    const n = ix ? ix.count : pos.count;
++    for (let i = 0; i + 2 < n; i += 3) {
++      a.fromBufferAttribute(pos, ix ? ix.getX(i) : i);
++      b.fromBufferAttribute(pos, ix ? ix.getX(i+1) : i+1);
++      c.fromBufferAttribute(pos, ix ? ix.getX(i+2) : i+2);
++      const value = ab.subVectors(b, a).cross(ac.subVectors(c, a)).length() / 2;
++      if (Number.isFinite(value)) area += value;
++    }
++    if (area > 0) { entries.push({ geometry, area }); total += area; }
++    else geometry.dispose();
++  }
++  try {
++    root.traverseVisible(o => {
++      if (!(o instanceof THREE.Mesh) || !o.geometry.getAttribute("position")) return;
++      if (o instanceof THREE.InstancedMesh) {
++        for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, instance); add(o, o.matrixWorld.clone().multiply(instance)); }
++      } else add(o, o.matrixWorld);
++    });
++    if (!total) throw new Error("No sampleable mesh surface.");
++    const positions = new Float32Array(count * 3);
++    const p = new THREE.Vector3(), normal = new THREE.Vector3();
++    let used = 0, cumulative = 0;
++    for (const entry of entries) {
++      cumulative += entry.area;
++      const end = Math.min(count, Math.round(cumulative / total * count));
++      if (end <= used) continue;
++      if (!entry.geometry.getAttribute("normal")) entry.geometry.computeVertexNormals();
++      const sampler = new MeshSurfaceSampler(new THREE.Mesh(entry.geometry, samplingMaterial)).build();
++      for (; used < end; used++) { sampler.sample(p, normal); p.addScaledVector(normal, .004); p.toArray(positions, used * 3); }
++    }
++    const geometry = new THREE.BufferGeometry();
++    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
++    const material = new THREE.PointsMaterial({ color, size: .014, sizeAttenuation: true, transparent: true, opacity: .94, depthTest: true, depthWrite: true });
++    material.onBeforeCompile = (shader) => {
++      shader.fragmentShader = shader.fragmentShader.replace("#include <alphatest_fragment>", "if (length(gl_PointCoord - vec2(0.5)) > 0.48) discard;\n#include <alphatest_fragment>");
++    };
++    return new THREE.Points(geometry, material);
++  } finally { for (const entry of entries) entry.geometry.dispose(); samplingMaterial.dispose(); }
++}
++
++export default function Viewer({ url, accent, mode, actions, onStatus }: { url: string; accent: string; mode: Mode; actions: React.MutableRefObject<ViewerActions | null>; onStatus: (status: string) => void }) {
++  const host = useRef<HTMLDivElement>(null);
++  const modeRef = useRef(mode);
++  useEffect(() => { modeRef.current = mode; actions.current?.mode(mode); }, [mode, actions]);
++  useEffect(() => {
++    const el = host.current;
++    if (!el) return;
++    let renderer: THREE.WebGLRenderer;
++    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
++    catch { onStatus("WebGL is unavailable on this device. Try another browser or device."); return; }
++    let disposed = false, root: THREE.Group | null = null;
++    let points: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
++    let ready = false;
++    const original = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
++    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, .01, 100);
++    const clay = new THREE.MeshStandardMaterial({ color: 0xb7bdc1, roughness: .85, metalness: 0 });
++    const wire = new THREE.MeshBasicMaterial({ color: accent, wireframe: true });
++    const depth = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
++    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
++    renderer.setClearColor(0x000000, 0);
++    renderer.toneMapping = THREE.ACESFilmicToneMapping;
++    el.appendChild(renderer.domElement);
++    renderer.domElement.setAttribute("role", "img");
++    renderer.domElement.setAttribute("aria-label", "Interactive 3D model; drag to rotate, pinch or scroll to zoom");
++    renderer.domElement.style.cssText = "display:block;width:100%;height:100%;touch-action:none";
++    const controls = new OrbitControls(camera, renderer.domElement);
++    controls.enableDamping = false; controls.enablePan = false; controls.minDistance = 1.4; controls.maxDistance = 16;
++    scene.add(new THREE.HemisphereLight(0xe9f5ff, 0x4c5058, 2.3));
++    const key = new THREE.DirectionalLight(0xffffff, 3); key.position.set(4, 5, 5); scene.add(key);
++    const rim = new THREE.DirectionalLight(0xd4e7ff, 2); rim.position.set(-4, 2, -4); scene.add(rim);
++    const pmrem = new THREE.PMREMGenerator(renderer);
++    const environment = new RoomEnvironment();
++    const envTarget = pmrem.fromScene(environment, .04); environment.dispose(); pmrem.dispose();
++    scene.environment = envTarget.texture;
++    const draw = () => { if (!disposed) renderer.render(scene, camera); };
++    const reset = () => {
++      const vFov = THREE.MathUtils.degToRad(camera.fov / 2);
++      const half = Math.min(vFov, Math.atan(Math.tan(vFov) * camera.aspect));
++      const distance = Math.max(4.6, 1.95 / Math.sin(half));
++      controls.target.set(0, 0, 0); controls.maxDistance = Math.max(16, distance * 2);
++      camera.position.set(3, 1.9, 5).normalize().multiplyScalar(distance);
++      controls.update(); draw();
++    };
++    const resize = () => { const w = Math.max(el.clientWidth, 1), h = Math.max(el.clientHeight, 1); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (!ready) reset(); else draw(); };
++    const observer = new ResizeObserver(resize); observer.observe(el); resize();
++    controls.addEventListener("change", draw);
++    const applyMode = (next: Mode) => {
++      if (!root || disposed) return;
++      try {
++        if (next === "Particles" && !points) { points = makeParticles(root, accent, el.clientWidth < 700 ? 8000 : 22000); points.frustumCulled = false; points.renderOrder = 1; scene.add(points); }
++        for (const [mesh, material] of original) mesh.material = next === "Clay" ? clay : next === "Wireframe" ? wire : next === "Particles" ? depth : material;
++        if (points) points.visible = next === "Particles";
++        onStatus(""); draw();
++      } catch { onStatus("Particle sampling failed for this model. Try Solid, Clay or Wireframe."); }
++    };
++    const zoom = (factor: number) => { const offset = camera.position.clone().sub(controls.target); offset.setLength(THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance)); camera.position.copy(controls.target).add(offset); controls.update(); draw(); };
++    const orbit = (direction: number) => { const offset = camera.position.clone().sub(controls.target); offset.applyAxisAngle(new THREE.Vector3(0,1,0), direction * Math.PI / 12); camera.position.copy(controls.target).add(offset); controls.update(); draw(); };
++    actions.current = { mode: applyMode, reset, zoom, orbit };
++    const lost = (e: Event) => { e.preventDefault(); onStatus("Graphics context lost. Close and reopen the lab to retry."); };
++    renderer.domElement.addEventListener("webglcontextlost", lost);
++    onStatus("Loading 3D model…");
++    new GLTFLoader().loadAsync(url).then(gltf => {
++      if (disposed) { disposeSource(gltf.scene); return; }
++      const source = gltf.scene;
++      source.updateMatrixWorld(true);
++      const bounds = new THREE.Box3().setFromObject(source), size = bounds.getSize(new THREE.Vector3());
++      const max = Math.max(size.x, size.y, size.z);
++      if (bounds.isEmpty() || !Number.isFinite(max) || max <= 0) { disposeSource(source); throw new Error("Empty model"); }
++      const center = bounds.getCenter(new THREE.Vector3());
++      root = new THREE.Group(); root.scale.setScalar(3 / max); root.position.copy(center).multiplyScalar(-3 / max); root.add(source); scene.add(root);
++      root.traverse(o => { if (o instanceof THREE.Mesh) original.set(o, o.material); });
++      if (!original.size) throw new Error("No mesh found");
++      ready = true; reset(); applyMode(modeRef.current);
++    }).catch(error => { if (!disposed) { console.warn("3D Lab model skipped", error); onStatus("Could not load this GLB. Use a static, uncompressed model and try again."); } });
++    return () => {
++      disposed = true; actions.current = null; observer.disconnect(); controls.removeEventListener("change", draw); controls.dispose();
++      renderer.domElement.removeEventListener("webglcontextlost", lost);
++      for (const [mesh, material] of original) mesh.material = material;
++      if (root) disposeSource(root);
++      if (points) { points.geometry.dispose(); points.material.dispose(); }
++      clay.dispose(); wire.dispose(); depth.dispose(); envTarget.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
++    };
++  }, [url, accent, actions, onStatus]);
++  return <div className="absolute inset-0" ref={host} />;
++}
+diff --git a/src/Playground.tsx b/src/Playground.tsx
+index ac52d79..fe9f35c 100644
+--- a/src/Playground.tsx
++++ b/src/Playground.tsx
+@@ -1,193 +1,8 @@
+-import { useEffect, useRef, useState } from "react";
+-import type { Content, LabModel } from "./content";
+-import * as THREE from "three";
+-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+-import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
+-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+-
+-const files = import.meta.glob<string>("./assets/models/**/*.glb", { eager: true, query: "?url", import: "default" });
+-const posters = import.meta.glob<string>("./assets/model-previews/**/*.{webp,png,jpg,jpeg}", { eager: true, query: "?url", import: "default" });
+-const bundledModels: LabModel[] = Object.entries(files).sort(([a], [b]) => a.localeCompare(b)).map(([path, url]) => {
+-  const stem = path.replace("./assets/models/", "").replace(/\.glb$/i, "");
+-  const poster = Object.entries(posters).find(([p]) => p.replace("./assets/model-previews/", "").replace(/\.(webp|png|jpg|jpeg)$/i, "") === stem)?.[1] ?? "";
+-  return {
+-    id: `bundled:${path}`, url, poster, visible: true,
+-    name: path.split("/").pop()!.replace(/\.glb$/i, "").replace(/[-_]+/g, " ").replace(/^cam$/i, "Camera").replace(/\b\w/g, c => c.toUpperCase()),
+-    category: "3D model", description: "Inspect the geometry, materials and surface structure in real time.",
+-  };
+-});
+-function validModelUrl(value: string) {
+-  try {
+-    if (!/^https?:\/\//i.test(value) && !/^\/(?!\/)/.test(value)) return false;
+-    const parsed = new URL(value, "https://local.invalid");
+-    return /^https?:$/.test(parsed.protocol) && /\.glb$/i.test(parsed.pathname);
+-  } catch { return false; }
+-}
+-export function getLabModels(content: Pick<Content, "labModels" | "labIncludeBundled">): LabModel[] {
+-  const custom = (content.labModels ?? []).filter(m => m.visible && m.name.trim() && validModelUrl(m.url.trim())).map((m, i) => ({ ...m, id: `custom:${m.id || i}`, url: m.url.trim() }));
+-  return [...custom, ...(content.labIncludeBundled !== false ? bundledModels : [])];
+-}
+-const modes = ["Solid", "Clay", "Wireframe", "Particles"] as const;
+-type Mode = (typeof modes)[number];
+-type ViewerActions = { mode: (mode: Mode) => void; reset: () => void; zoom: (factor: number) => void; orbit: (direction: number) => void };
+-
+-function disposeSource(root: THREE.Object3D) {
+-  const geometries = new Set<THREE.BufferGeometry>();
+-  const materials = new Set<THREE.Material>();
+-  const textures = new Set<THREE.Texture>();
+-  root.traverse(o => {
+-    if (!(o instanceof THREE.Mesh)) return;
+-    geometries.add(o.geometry);
+-    for (const m of Array.isArray(o.material) ? o.material : [o.material]) materials.add(m);
+-  });
+-  for (const m of materials) {
+-    for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v);
+-    m.dispose();
+-  }
+-  for (const g of geometries) g.dispose();
+-  for (const t of textures) t.dispose();
+-}
+-
+-/** Sample the normalized static GLB surface, weighted by triangle area. */
+-function makeParticles(root: THREE.Object3D, color: string, count: number) {
+-  const entries: { geometry: THREE.BufferGeometry; area: number }[] = [];
+-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+-  const ab = new THREE.Vector3(), ac = new THREE.Vector3();
+-  const instance = new THREE.Matrix4();
+-  let total = 0;
+-  const samplingMaterial = new THREE.MeshBasicMaterial();
+-  root.updateMatrixWorld(true);
+-  function add(mesh: THREE.Mesh, matrix: THREE.Matrix4) {
+-    const geometry = mesh.geometry.clone().applyMatrix4(matrix);
+-    const pos = geometry.getAttribute("position"), ix = geometry.getIndex();
+-    if (!pos || pos.count < 3) { geometry.dispose(); return; }
+-    let area = 0;
+-    const n = ix ? ix.count : pos.count;
+-    for (let i = 0; i + 2 < n; i += 3) {
+-      a.fromBufferAttribute(pos, ix ? ix.getX(i) : i);
+-      b.fromBufferAttribute(pos, ix ? ix.getX(i+1) : i+1);
+-      c.fromBufferAttribute(pos, ix ? ix.getX(i+2) : i+2);
+-      const value = ab.subVectors(b, a).cross(ac.subVectors(c, a)).length() / 2;
+-      if (Number.isFinite(value)) area += value;
+-    }
+-    if (area > 0) { entries.push({ geometry, area }); total += area; }
+-    else geometry.dispose();
+-  }
+-  try {
+-    root.traverseVisible(o => {
+-      if (!(o instanceof THREE.Mesh) || !o.geometry.getAttribute("position")) return;
+-      if (o instanceof THREE.InstancedMesh) {
+-        for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, instance); add(o, o.matrixWorld.clone().multiply(instance)); }
+-      } else add(o, o.matrixWorld);
+-    });
+-    if (!total) throw new Error("No sampleable mesh surface.");
+-    const positions = new Float32Array(count * 3);
+-    const p = new THREE.Vector3(), normal = new THREE.Vector3();
+-    let used = 0, cumulative = 0;
+-    for (const entry of entries) {
+-      cumulative += entry.area;
+-      const end = Math.min(count, Math.round(cumulative / total * count));
+-      if (end <= used) continue;
+-      if (!entry.geometry.getAttribute("normal")) entry.geometry.computeVertexNormals();
+-      const sampler = new MeshSurfaceSampler(new THREE.Mesh(entry.geometry, samplingMaterial)).build();
+-      for (; used < end; used++) { sampler.sample(p, normal); p.addScaledVector(normal, .004); p.toArray(positions, used * 3); }
+-    }
+-    const geometry = new THREE.BufferGeometry();
+-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+-    const material = new THREE.PointsMaterial({ color, size: .014, sizeAttenuation: true, transparent: true, opacity: .94, depthTest: true, depthWrite: true });
+-    material.onBeforeCompile = (shader) => {
+-      shader.fragmentShader = shader.fragmentShader.replace("#include <alphatest_fragment>", "if (length(gl_PointCoord - vec2(0.5)) > 0.48) discard;\n#include <alphatest_fragment>");
+-    };
+-    return new THREE.Points(geometry, material);
+-  } finally { for (const entry of entries) entry.geometry.dispose(); samplingMaterial.dispose(); }
+-}
+-
+-function Viewer({ url, accent, mode, actions, onStatus }: { url: string; accent: string; mode: Mode; actions: React.MutableRefObject<ViewerActions | null>; onStatus: (status: string) => void }) {
+-  const host = useRef<HTMLDivElement>(null);
+-  const modeRef = useRef(mode);
+-  useEffect(() => { modeRef.current = mode; actions.current?.mode(mode); }, [mode, actions]);
+-  useEffect(() => {
+-    const el = host.current;
+-    if (!el) return;
+-    let renderer: THREE.WebGLRenderer;
+-    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
+-    catch { onStatus("WebGL is unavailable on this device. Try another browser or device."); return; }
+-    let disposed = false, root: THREE.Group | null = null;
+-    let points: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
+-    let ready = false;
+-    const original = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+-    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, .01, 100);
+-    const clay = new THREE.MeshStandardMaterial({ color: 0xb7bdc1, roughness: .85, metalness: 0 });
+-    const wire = new THREE.MeshBasicMaterial({ color: accent, wireframe: true });
+-    const depth = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+-    renderer.setClearColor(0x000000, 0);
+-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+-    el.appendChild(renderer.domElement);
+-    renderer.domElement.setAttribute("role", "img");
+-    renderer.domElement.setAttribute("aria-label", "Interactive 3D model; drag to rotate, pinch or scroll to zoom");
+-    renderer.domElement.style.cssText = "display:block;width:100%;height:100%;touch-action:none";
+-    const controls = new OrbitControls(camera, renderer.domElement);
+-    controls.enableDamping = false; controls.enablePan = false; controls.minDistance = 1.4; controls.maxDistance = 16;
+-    scene.add(new THREE.HemisphereLight(0xe9f5ff, 0x4c5058, 2.3));
+-    const key = new THREE.DirectionalLight(0xffffff, 3); key.position.set(4, 5, 5); scene.add(key);
+-    const rim = new THREE.DirectionalLight(0xd4e7ff, 2); rim.position.set(-4, 2, -4); scene.add(rim);
+-    const pmrem = new THREE.PMREMGenerator(renderer);
+-    const environment = new RoomEnvironment();
+-    const envTarget = pmrem.fromScene(environment, .04); environment.dispose(); pmrem.dispose();
+-    scene.environment = envTarget.texture;
+-    const draw = () => { if (!disposed) renderer.render(scene, camera); };
+-    const reset = () => {
+-      const vFov = THREE.MathUtils.degToRad(camera.fov / 2);
+-      const half = Math.min(vFov, Math.atan(Math.tan(vFov) * camera.aspect));
+-      const distance = Math.max(4.6, 1.95 / Math.sin(half));
+-      controls.target.set(0, 0, 0); controls.maxDistance = Math.max(16, distance * 2);
+-      camera.position.set(3, 1.9, 5).normalize().multiplyScalar(distance);
+-      controls.update(); draw();
+-    };
+-    const resize = () => { const w = Math.max(el.clientWidth, 1), h = Math.max(el.clientHeight, 1); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (!ready) reset(); else draw(); };
+-    const observer = new ResizeObserver(resize); observer.observe(el); resize();
+-    controls.addEventListener("change", draw);
+-    const applyMode = (next: Mode) => {
+-      if (!root || disposed) return;
+-      try {
+-        if (next === "Particles" && !points) { points = makeParticles(root, accent, el.clientWidth < 700 ? 8000 : 22000); points.frustumCulled = false; points.renderOrder = 1; scene.add(points); }
+-        for (const [mesh, material] of original) mesh.material = next === "Clay" ? clay : next === "Wireframe" ? wire : next === "Particles" ? depth : material;
+-        if (points) points.visible = next === "Particles";
+-        onStatus(""); draw();
+-      } catch { onStatus("Particle sampling failed for this model. Try Solid, Clay or Wireframe."); }
+-    };
+-    const zoom = (factor: number) => { const offset = camera.position.clone().sub(controls.target); offset.setLength(THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance)); camera.position.copy(controls.target).add(offset); controls.update(); draw(); };
+-    const orbit = (direction: number) => { const offset = camera.position.clone().sub(controls.target); offset.applyAxisAngle(new THREE.Vector3(0,1,0), direction * Math.PI / 12); camera.position.copy(controls.target).add(offset); controls.update(); draw(); };
+-    actions.current = { mode: applyMode, reset, zoom, orbit };
+-    const lost = (e: Event) => { e.preventDefault(); onStatus("Graphics context lost. Close and reopen the lab to retry."); };
+-    renderer.domElement.addEventListener("webglcontextlost", lost);
+-    onStatus("Loading 3D model…");
+-    new GLTFLoader().loadAsync(url).then(gltf => {
+-      if (disposed) { disposeSource(gltf.scene); return; }
+-      const source = gltf.scene;
+-      source.updateMatrixWorld(true);
+-      const bounds = new THREE.Box3().setFromObject(source), size = bounds.getSize(new THREE.Vector3());
+-      const max = Math.max(size.x, size.y, size.z);
+-      if (bounds.isEmpty() || !Number.isFinite(max) || max <= 0) { disposeSource(source); throw new Error("Empty model"); }
+-      const center = bounds.getCenter(new THREE.Vector3());
+-      root = new THREE.Group(); root.scale.setScalar(3 / max); root.position.copy(center).multiplyScalar(-3 / max); root.add(source); scene.add(root);
+-      root.traverse(o => { if (o instanceof THREE.Mesh) original.set(o, o.material); });
+-      if (!original.size) throw new Error("No mesh found");
+-      ready = true; reset(); applyMode(modeRef.current);
+-    }).catch(error => { if (!disposed) { console.warn("3D Lab model skipped", error); onStatus("Could not load this GLB. Use a static, uncompressed model and try again."); } });
+-    return () => {
+-      disposed = true; actions.current = null; observer.disconnect(); controls.removeEventListener("change", draw); controls.dispose();
+-      renderer.domElement.removeEventListener("webglcontextlost", lost);
+-      for (const [mesh, material] of original) mesh.material = material;
+-      if (root) disposeSource(root);
+-      if (points) { points.geometry.dispose(); points.material.dispose(); }
+-      clay.dispose(); wire.dispose(); depth.dispose(); envTarget.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
+-    };
+-  }, [url, accent, actions, onStatus]);
+-  return <div className="absolute inset-0" ref={host} />;
+-}
++import { lazy, Suspense, useEffect, useRef, useState } from "react";
++import type { LabModel } from "./content";
++import { modes, type Mode, type ViewerActions } from "./LabModes";
++import { LoadBoundary } from "./Deferred";
++const Viewer = lazy(() => import("./LabViewer"));
+ 
+ function ModelPoster({ model, className = "" }: { model: LabModel; className?: string }) {
+   const [failed, setFailed] = useState(false);
+@@ -247,7 +62,9 @@ export default function Playground({ accent, models }: { accent: string; models:
+       </div>
+       <div className="relative h-[300px] overflow-hidden bg-[#101416] sm:h-[400px] lg:h-[500px]" style={{backgroundImage:"radial-gradient(ellipse at 50% 48%, rgba(160,180,170,.12), transparent 65%)"}}>
+         {status && <ModelPoster model={model} className="absolute inset-0 opacity-35" />}
+-        <Viewer key={model.id} url={model.url} accent={accent} mode={mode} actions={actions} onStatus={setStatus} />
++        <LoadBoundary key={model.id} fallback={<p role="alert" className="absolute inset-x-4 top-16 rounded-lg bg-black/85 p-3 text-center text-sm">The viewer module could not load. Refresh this page and try again.</p>}>
++          <Suspense fallback={null}><Viewer key={model.id} url={model.url} accent={accent} mode={mode} actions={actions} onStatus={setStatus} /></Suspense>
++        </LoadBoundary>
+         {status && <p role="status" className="pointer-events-none absolute inset-x-4 top-4 rounded-lg border border-white/15 bg-black/80 p-3 text-center text-sm text-white">{status}</p>}
+         <span className="pointer-events-none absolute bottom-3 left-4 font-mono text-[10px] uppercase tracking-widest text-white/60">Drag to orbit · Pinch / scroll to zoom</span>
+       </div>
+diff --git a/src/content.tsx b/src/content.tsx
+index a796eab..e5aafb5 100644
+--- a/src/content.tsx
++++ b/src/content.tsx
+@@ -1,3 +1,4 @@
++import { robotsPolicy } from "./seoPolicy";
+ import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+ import { projectId, publicAnonKey } from "../utils/supabase/info";
+ 
+@@ -881,11 +882,11 @@ export const defaultContent: Content = {
+     { name: "Illustrator / CorelDRAW", level: "Proficient", value: 66, use: "Vector graphics" },
+   ],
+   seo: {
+-    title: "Pethum Kashmira | 3D Artist, CGI & Product Animation",
++    title: "Pethum Kashmira | CGI & Creative Direction",
+     description:
+-      "Pethum Kashmira is a 3D modeler, visual artist and creative director in Sri Lanka. Hire him for Blender product animation, industrial 3D modeling, photorealistic CGI, virtual sets and game-ready assets through ORVEX Creative Studio.",
++      "Pethum Kashmira is a Sri Lankan 3D artist and creative director working across CGI, product animation, creative advertising and digital experiences.",
+     keywords:
+-      "Pethum Kashmira, Pathum Kashmira, pethum.dev, Pethum Kashmira Blender, 3D artist Sri Lanka, Blender freelancer, product animation, 3D product visualization, CGI studio, industrial 3D modeling, virtual sets, game assets, hire 3D modeler, ORVEX Creative Studio",
++      "Pethum Kashmira, Pathum Kashmira, pethum.dev, 3D artist Sri Lanka, CGI, product animation, creative direction, creative advertising, digital experiences",
+     ogImage: "/works/1.png",
+     siteUrl: "https://pethum.dev",
+   },
+@@ -1078,7 +1079,9 @@ export { merge };
+ /** Keep title, meta tags and JSON-LD in sync with dashboard content */
+ export function useSeo(c: Content) {
+   useEffect(() => {
+-    const abs = (u: string) => (u.startsWith("http") ? u : `${c.seo.siteUrl}${u}`);
++    let site = location.origin;
++    try { const candidate = new URL(c.seo.siteUrl); if (/^https?:$/.test(candidate.protocol)) site = candidate.origin; } catch { /* Use current origin for invalid settings. */ }
++    const abs = (u: string) => { try { return new URL(u, site + "/").href; } catch { return site + "/"; } };
+     const setMeta = (sel: string, attr: string, val: string) => {
+       let el = document.head.querySelector<HTMLMetaElement>(sel);
+       if (!el) {
+@@ -1090,6 +1093,9 @@ export function useSeo(c: Content) {
+       el.setAttribute(attr, val);
+     };
+     document.title = c.seo.title;
++    setMeta('meta[name="robots"]', "content", robotsPolicy());
++    setMeta('meta[property="og:type"]', "content", "website");
++    setMeta('meta[property="og:url"]', "content", site + "/");
+     setMeta('meta[name="description"]', "content", c.seo.description);
+     setMeta('meta[name="keywords"]', "content", c.seo.keywords);
+     setMeta('meta[property="og:title"]', "content", c.seo.title);
+@@ -1099,9 +1105,7 @@ export function useSeo(c: Content) {
+     setMeta('meta[name="twitter:description"]', "content", c.seo.description);
+     setMeta('meta[name="twitter:image"]', "content", abs(c.seo.ogImage));
+     const canon = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+-    if (canon) canon.href = `${c.seo.siteUrl}/`;
+-
+-    const site = c.seo.siteUrl;
++    if (canon) canon.href = `${site}/`;
+     const graph = {
+       "@context": "https://schema.org",
+       "@graph": [
+@@ -1125,35 +1129,18 @@ export function useSeo(c: Content) {
+           jobTitle: c.profile.role,
+           sameAs: c.links.filter((l) => l.url).map((l) => l.url),
+         },
+-        {
+-          "@type": "ProfessionalService",
+-          "@id": `${site}/#orvex`,
+-          name: "ORVEX Creative Studio",
+-          url: `${site}/`,
+-          founder: { "@id": `${site}/#person` },
+-          areaServed: "Worldwide",
+-          hasOfferCatalog: {
+-            "@type": "OfferCatalog",
+-            name: "3D and CGI services",
+-            itemListElement: c.services.map((s) => ({
+-              "@type": "Offer",
+-              priceCurrency: "USD",
+-              price: s.price.replace(/[^0-9.]/g, ""),
+-              itemOffered: { "@type": "Service", name: s.name },
+-            })),
+-          },
+-        },
+-        {
++        ...(c.sections.some(s => (s.id === "archive" || s.id === "featured") && s.show) ? [{
+           "@type": "ItemList",
+           name: "Portfolio works",
+           itemListElement: c.works
+-            .filter((w) => w.visible)
++            .filter((w) => w.visible && (c.sections.some(s => s.id === "archive" && s.show) || w.featured))
+             .map((w, i) => ({
+               "@type": "ListItem",
+               position: i + 1,
+               item: {
+                 "@type": "CreativeWork",
+                 name: w.title,
++                ...(w.caseStudyEnabled !== false ? { url: abs(projectHref(w)) } : {}),
+                 description: w.description,
+                 image: abs(w.image),
+                 genre: c.categories.find((x) => x.id === w.category)?.name,
+@@ -1162,27 +1149,15 @@ export function useSeo(c: Content) {
+                 creator: { "@id": `${site}/#person` },
+               },
+             })),
+-        },
+-        ...c.works
+-          .filter((w) => w.visible && w.video)
+-          .map((w) => ({
+-            "@type": "VideoObject",
+-            name: w.title,
+-            description: w.description,
+-            thumbnailUrl: abs(w.image),
+-            uploadDate: `${/^\d{4}$/.test(w.year) ? w.year : new Date().getFullYear()}-01-01`,
+-            ...(w.video!.match(/youtu|vimeo/)
+-              ? { embedUrl: w.video }
+-              : { contentUrl: abs(w.video!) }),
+-          })),
+-        {
++        }] : []),
++        ...(c.sections.some(s => s.id === "faq" && s.show) ? [{
+           "@type": "FAQPage",
+           mainEntity: c.faqs.map((f) => ({
+             "@type": "Question",
+             name: f.question,
+             acceptedAnswer: { "@type": "Answer", text: f.answer },
+           })),
+-        },
++        }] : []),
+       ],
+     };
+     const ld = document.head.querySelector('script[type="application/ld+json"]');
+diff --git a/src/router.tsx b/src/router.tsx
+new file mode 100644
+index 0000000..32667b0
+--- /dev/null
++++ b/src/router.tsx
+@@ -0,0 +1,26 @@
++import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
++
++/* ---------------- tiny router ---------------- */
++export const navigate = (to: string) => {
++  history.pushState({}, "", to);
++  window.dispatchEvent(new Event("pk-nav"));
++  window.scrollTo(0, 0);
++};
++export function usePath() {
++  const [p, setP] = useState(location.pathname + location.search);
++  useEffect(() => {
++    const f = () => setP(location.pathname + location.search);
++    window.addEventListener("popstate", f);
++    window.addEventListener("pk-nav", f);
++    return () => { window.removeEventListener("popstate", f); window.removeEventListener("pk-nav", f); };
++  }, []);
++  return p;
++}
++export function Link({ to, children, className, ...rest }: { to: string; children: ReactNode; className?: string; "aria-label"?: string }) {
++  const click = (e: MouseEvent) => {
++    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
++    e.preventDefault();
++    navigate(to);
++  };
++  return <a className={className} href={to} onClick={click} {...rest}>{children}</a>;
++}
+diff --git a/src/seoPolicy.ts b/src/seoPolicy.ts
+new file mode 100644
+index 0000000..cb54d85
+--- /dev/null
++++ b/src/seoPolicy.ts
+@@ -0,0 +1,5 @@
++const initialRobots = Array.from(document.head.querySelectorAll<HTMLMetaElement>('meta[name="robots"]')).map(m => m.content).join(",");
++const blockedAtBuild = /(?:^|[\s,])(?:noindex|none)(?:$|[\s,])/i.test(initialRobots);
++export function robotsPolicy(noindex = false) {
++  return blockedAtBuild || noindex ? "noindex, nofollow" : "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
++}
+diff --git a/vite.config.ts b/vite.config.ts
+index de1cd49..ec362e1 100755
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -137,9 +137,7 @@ function figmaSiteConfiguration(config: FigmaSiteConfiguration): Plugin {
+         if (description) {
+           tags.push({ tag: 'meta', attrs: { name: 'description', content: description }, injectTo: 'head' })
+         }
+-        if (config.robots?.index === false) {
+-          tags.push({ tag: 'meta', attrs: { name: 'robots', content: 'noindex, nofollow' }, injectTo: 'head' })
+-        }
++        tags.push({ tag: 'meta', attrs: { name: 'robots', content: config.robots?.index === false ? 'noindex, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1' }, injectTo: 'head' })
+         if (favicon) {
+           tags.push({ tag: 'link', attrs: { rel: 'icon', href: favicon }, injectTo: 'head' })
+         }
