@@ -5,7 +5,8 @@ export type CameraView = (typeof cameraViews)[number];
 export type LabStats = { meshes: number; vertices: number; triangles: number; materials: number };
 export type ViewerSettings = { rotating: boolean; exposure: number; grid: boolean };
 export const defaultViewerSettings: ViewerSettings = { rotating: false, exposure: 1, grid: false };
-export type ViewerActions = { mode: (mode: Mode) => void; reset: () => void; zoom: (factor: number) => void; orbit: (direction: number) => void; view: (view: CameraView) => void; settings: (settings: ViewerSettings) => void };
+export type LabPart = { id: string; name: string; triangles: number };
+export type ViewerActions = { selectPart: (id: string) => void; isolatePart: (id: string) => void; focusPart: (id: string) => void; mode: (mode: Mode) => void; reset: () => void; zoom: (factor: number) => void; orbit: (direction: number) => void; view: (view: CameraView) => void; settings: (settings: ViewerSettings) => void };
 
 export type MaterialChoice = { id: string; name: string };
 export type MaterialSettings = { target: string; color: string | null; metalness: number | null; roughness: number | null };

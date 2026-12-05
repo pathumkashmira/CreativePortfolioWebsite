@@ -1,7 +1,7 @@
 import { useReducedMotion } from "./Motion";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { LabModel } from "./content";
-import { modes, cameraViews, defaultViewerSettings, defaultMaterialSettings, type MaterialSettings, type MaterialChoice, type LabStats, type Mode, type ViewerActions } from "./LabModes";
+import { modes, cameraViews, defaultViewerSettings, defaultMaterialSettings, type MaterialSettings, type MaterialChoice, type LabStats, type LabPart, type Mode, type ViewerActions } from "./LabModes";
 import MaterialStudio from "./MaterialStudio";
 import { LoadBoundary } from "./Deferred";
 const Viewer = lazy(() => import("./LabViewer"));
@@ -24,6 +24,10 @@ export default function Playground({ accent, models }: { accent: string; models:
   const [mode, setMode] = useState<Mode>("Solid");
   const [status, setStatus] = useState("");
   const [stats, setStats] = useState<LabStats | null>(null);
+  const [parts, setParts] = useState<LabPart[]>([]);
+  const [part, setPart] = useState("");
+  const [isolated, setIsolated] = useState("");
+  const [partSearch, setPartSearch] = useState("");
   const [materials, setMaterials] = useState<MaterialChoice[]>([]);
   const [materialSettings, setMaterialSettings] = useState<MaterialSettings>({ ...defaultMaterialSettings });
   const [rotating, setRotating] = useState(false);
@@ -37,6 +41,12 @@ export default function Playground({ accent, models }: { accent: string; models:
   const lastTrigger = useRef<HTMLButtonElement | null>(null);
   const model = models.find(m => m.id === selected);
   useEffect(() => { if (reduced) setRotating(false); }, [reduced]);
+  useEffect(() => {
+    if (!model) return;
+    document.documentElement.dataset.labActive = "true";
+    window.dispatchEvent(new Event("pk-lab-activity"));
+    return () => { delete document.documentElement.dataset.labActive; window.dispatchEvent(new Event("pk-lab-activity")); };
+  }, [!!model]);
   useEffect(() => {
     const sync = () => setFullscreen(document.fullscreenElement === viewport.current && !!viewport.current);
     document.addEventListener("fullscreenchange", sync);
@@ -53,6 +63,7 @@ export default function Playground({ accent, models }: { accent: string; models:
   const resetStudio = () => {
     setMode("Solid"); setRotating(defaultViewerSettings.rotating); setExposure(defaultViewerSettings.exposure); setGrid(defaultViewerSettings.grid);
     setMaterialSettings({ ...defaultMaterialSettings });
+    setPart(""); setIsolated(""); setPartSearch(""); actions.current?.isolatePart(""); actions.current?.selectPart("");
     actions.current?.reset();
   };
   useEffect(() => {
@@ -63,12 +74,12 @@ export default function Playground({ accent, models }: { accent: string; models:
   }, [selected, model?.id]);
   const open = (m: LabModel, e: React.MouseEvent<HTMLButtonElement>) => {
     lastTrigger.current = e.currentTarget;
-    if (selected !== m.id) { setStatus("Loading 3D model…"); setStats(null); setMaterials([]); setFullscreenError(""); setSelected(m.id); resetStudio(); }
+    if (selected !== m.id) { setStatus("Loading 3D model…"); setStats(null); setMaterials([]); setParts([]); setPart(""); setIsolated(""); setPartSearch(""); setFullscreenError(""); setSelected(m.id); resetStudio(); }
     else viewport.current?.scrollIntoView({ block: "start" });
   };
   const close = () => {
     if (document.fullscreenElement === viewport.current && viewport.current) void document.exitFullscreen().catch(() => {});
-    setSelected(null); setStatus(""); setStats(null); setMaterials([]); setMaterialSettings({ ...defaultMaterialSettings }); setRotating(false); setFullscreenError(""); lastTrigger.current?.focus();
+    setSelected(null); setStatus(""); setStats(null); setMaterials([]); setParts([]); setPart(""); setIsolated(""); setPartSearch(""); setMaterialSettings({ ...defaultMaterialSettings }); setRotating(false); setFullscreenError(""); lastTrigger.current?.focus();
   };
   if (!models.length) return null;
   const control = "min-h-11 rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-white/80 transition hover:border-acid hover:text-acid focus-visible:outline-2 focus-visible:outline-acid disabled:opacity-35";
@@ -98,13 +109,20 @@ export default function Playground({ accent, models }: { accent: string; models:
         </div>
       </div>
       {fullscreenError && <p role="status" className="px-4 pt-3 text-xs text-white/70">{fullscreenError}</p>}
-      <div className={`relative overflow-hidden bg-[#101416] ${fullscreen ? "h-[58dvh] min-h-48" : "h-[300px] sm:h-[400px] lg:h-[500px]"}`} style={{backgroundImage:"radial-gradient(ellipse at 50% 48%, rgba(160,180,170,.12), transparent 65%)"}}>
+      <div className={`grid ${stats && !model.disableParts && parts.length > 1 ? "lg:grid-cols-[minmax(0,1fr)_290px]" : ""}`}>
+      <div className={`relative min-w-0 overflow-hidden bg-[#101416] ${fullscreen ? "h-[58dvh] min-h-48" : "h-[340px] sm:h-[480px] lg:h-[min(64vh,720px)]"}`} style={{backgroundImage:"radial-gradient(ellipse at 50% 48%, rgba(160,180,170,.12), transparent 65%)"}}>
         {status && <ModelPoster model={model} className="absolute inset-0 opacity-35" />}
         <LoadBoundary key={model.id} fallback={<p role="alert" className="absolute inset-x-4 top-16 rounded-lg bg-black/85 p-3 text-center text-sm">The viewer module could not load. Refresh this page and try again.</p>}>
-          <Suspense fallback={null}><Viewer key={model.id} url={model.url} accent={accent} mode={mode} settings={settings} materialSettings={materialSettings} actions={actions} onStatus={setStatus} onStats={setStats} onMaterials={setMaterials} /></Suspense>
+          <Suspense fallback={null}><Viewer key={model.id} url={model.url} accent={accent} mode={mode} settings={settings} materialSettings={materialSettings} actions={actions} onStatus={setStatus} onStats={setStats} onMaterials={setMaterials} onParts={setParts} onSelection={setPart} allowParts={!model.disableParts} /></Suspense>
         </LoadBoundary>
         {status && <p role="status" className="pointer-events-none absolute inset-x-4 top-4 rounded-lg border border-white/15 bg-black/80 p-3 text-center text-sm text-white">{status}</p>}
-        <span className="pointer-events-none absolute bottom-3 left-4 font-mono text-[10px] uppercase tracking-widest text-white/60">Drag to orbit · Pinch / scroll to zoom</span>
+        <span className="pointer-events-none absolute bottom-3 left-4 font-mono text-[10px] uppercase tracking-widest text-white/60">Drag: orbit · Right drag / two-finger drag: pan · Scroll: zoom</span>
+      </div>
+      {stats && !model.disableParts && parts.length > 1 && <section className="grid min-w-0 content-start gap-3 border-t border-white/10 bg-ink/80 p-4 lg:border-l lg:border-t-0" aria-label="Model outliner">
+        <div><p className="font-mono text-[10px] uppercase tracking-widest text-acid">Scene outliner</p><h4 className="mt-1 font-semibold">{parts.length} scene objects</h4><p className="mt-2 text-xs text-white/55">Click a part in the viewport or select it from the list. Isolate or frame individual meshes.</p></div>
+        <div className="min-w-0 grid gap-2"><input aria-label="Search model parts" placeholder="Find object…" className="min-h-11 rounded-lg border border-white/15 bg-ink px-3 text-sm" value={partSearch} onChange={e=>setPartSearch(e.target.value)} /><div className="max-h-44 overflow-auto rounded-lg border border-white/10 lg:max-h-72">{parts.filter(p=>p.name.toLowerCase().includes(partSearch.toLowerCase())).map(p=><button type="button" key={p.id} aria-pressed={part===p.id} className={`flex w-full items-center justify-between gap-2 border-b border-white/5 px-3 py-2.5 text-left text-xs ${part===p.id?"bg-acid/10 text-acid":"hover:bg-white/5"}`} onClick={()=>{if(isolated&&isolated!==p.id){actions.current?.isolatePart("");setIsolated("");}actions.current?.selectPart(p.id);}}><span className="min-w-0 break-words">{p.name}</span><span className="shrink-0 text-white/50">{p.triangles.toLocaleString()} tris</span></button>)}</div>
+        <div className="flex flex-wrap gap-2"><button type="button" className={control} disabled={!part} onClick={()=>{setRotating(false);actions.current?.focusPart(part)}}>Frame selected</button><button type="button" className={control} disabled={!part} onClick={()=>{setRotating(false);setIsolated(part);actions.current?.isolatePart(part)}}>Isolate selected</button><button type="button" className={control} disabled={!isolated} onClick={()=>{setIsolated("");actions.current?.isolatePart("")}}>Show all</button><button type="button" className={control} disabled={!part} onClick={()=>actions.current?.selectPart("")}>Deselect</button></div></div>
+      </section>}
       </div>
       {stats && <div className="grid grid-cols-2 gap-3 border-t border-white/10 px-4 py-4 sm:grid-cols-4 sm:px-5" aria-label="Model geometry statistics">
         {([["Mesh objects", stats.meshes], ["Vertex entries", stats.vertices], ["Triangles", stats.triangles], ["Materials", stats.materials]] as const).map(([label, value]) => <div key={label}><p className="font-mono text-[10px] uppercase tracking-wider text-white/50">{label}</p><p className="mt-1 text-lg font-semibold tabular-nums text-acid">{value.toLocaleString()}</p></div>)}
@@ -120,7 +138,7 @@ export default function Playground({ accent, models }: { accent: string; models:
           <button type="button" disabled={!stats} className={control} onClick={resetStudio}>Reset studio</button>
           <label className="flex min-h-11 flex-1 items-center gap-3 text-xs text-white/75 sm:min-w-48">Exposure <input disabled={!stats} className="min-w-0 flex-1 accent-[var(--color-acid)]" type="range" min="0.4" max="2" step="0.1" value={exposure} onChange={e => setExposure(Number(e.target.value))} /><span className="w-8 tabular-nums">{exposure.toFixed(1)}</span></label>
         </div>
-        <MaterialStudio materials={materials} settings={materialSettings} onChange={setMaterialSettings} enabled={mode === "Solid" && !!stats} />
+        {!model.disableMaterials && materials.length > 0 && mode === "Solid" && !!stats && <details className="rounded-xl border border-white/10"><summary className="cursor-pointer p-4 text-sm font-medium text-acid">Material Studio · {materials.length} editable {materials.length === 1 ? "material" : "materials"}</summary><MaterialStudio materials={materials} settings={materialSettings} onChange={setMaterialSettings} enabled /></details>}
         {reduced && <p className="text-xs text-white/50">Auto rotation is disabled by your motion preference. Manual controls are available.</p>}
       </div>
     </div>}

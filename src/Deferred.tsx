@@ -18,8 +18,14 @@ export function PageError() {
 export function DeferredHero(props: ComponentProps<typeof Hero3D>) {
   const reduced = useReducedMotion();
   const [ready, setReady] = useState(false);
+  const [labActive, setLabActive] = useState(() => document.documentElement.dataset.labActive === "true");
   useEffect(() => {
-    if (reduced) { setReady(false); return; }
+    const sync = () => setLabActive(document.documentElement.dataset.labActive === "true");
+    window.addEventListener("pk-lab-activity", sync); sync();
+    return () => window.removeEventListener("pk-lab-activity", sync);
+  }, []);
+  useEffect(() => {
+    if (reduced || (props.ambient && labActive)) { setReady(false); return; }
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     let timeout: number | undefined;
@@ -36,8 +42,8 @@ export function DeferredHero(props: ComponentProps<typeof Hero3D>) {
     };
     schedule(); motion.addEventListener("change", schedule);
     return () => { cancel(); motion.removeEventListener("change", schedule); };
-  }, [reduced]);
+  }, [reduced, props.ambient, labActive]);
   return <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_70%_40%,rgba(140,160,110,.08),transparent_65%)]">
-    {!reduced && ready && <LoadBoundary fallback={null}><Suspense fallback={null}><Hero3D {...props} /></Suspense></LoadBoundary>}
+    {!reduced && !(props.ambient && labActive) && ready && <LoadBoundary fallback={null}><Suspense fallback={null}><Hero3D {...props} /></Suspense></LoadBoundary>}
   </div>;
 }

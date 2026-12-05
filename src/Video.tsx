@@ -13,6 +13,17 @@ export function embedUrl(url: string): string | null {
 }
 export const isDirectVideo = (url?: string) => !!url && !embedUrl(url);
 
+// One decorative video at a time, with the most visible candidate winning.
+// Explicit playback in a lightbox/showreel is not managed by this scheduler.
+const previews = new Map<HTMLVideoElement, { src: string; ratio: number }>();
+function syncPreviews() {
+  const active = document.hidden ? undefined : [...previews].filter(([, v]) => v.ratio >= .35).sort((a,b) => b[1].ratio - a[1].ratio)[0];
+  for (const [video, item] of previews) {
+    if (active?.[0] !== video) { video.pause(); if (item.ratio === 0 && video.hasAttribute("src")) { video.removeAttribute("src"); video.load(); } continue; }
+    if (video.getAttribute("src") !== item.src) video.setAttribute("src", item.src);
+    void video.play().catch(() => {});
+  }
+}
 /** Muted looping video that only plays while on screen */
 export function AutoVideo({ src, poster, className = "", refCb }: { src: string; poster?: string; className?: string; refCb?: (el: HTMLVideoElement | null) => void }) {
   const reduced = useReducedMotion();
@@ -20,29 +31,22 @@ export function AutoVideo({ src, poster, className = "", refCb }: { src: string;
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
-    let inView = false;
-    let alive = true;
-    // No network source until a decorative video is actually visible.
-    const sync = () => {
-      if (!alive || reduced || !inView || document.hidden) { v.pause(); return; }
-      if (v.getAttribute("src") !== src) v.setAttribute("src", src);
-      void v.play().catch(() => {});
-    };
-    const io = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(([e]) => {
-      inView = e.isIntersecting && e.intersectionRatio >= 0.1;
-      sync();
-    }, { threshold: 0.1 }) : null;
-    if (!reduced) {
-      if (io) io.observe(v);
-      else { inView = true; sync(); }
-      document.addEventListener("visibilitychange", sync);
-    } else v.pause();
+    if (reduced) { v.pause(); return; }
+    previews.set(v, { src, ratio: 0 });
+    const io = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(([entry]) => {
+      const item = previews.get(v);
+      if (item) item.ratio = entry.isIntersecting ? entry.intersectionRatio : 0;
+      syncPreviews();
+    }, { threshold: [0, .35, .6, .85, 1] }) : null;
+    if (io) io.observe(v);
+    else { previews.get(v)!.ratio = 1; syncPreviews(); }
+    const visibility = () => syncPreviews();
+    document.addEventListener("visibilitychange", visibility);
     return () => {
-      alive = false;
-      io?.disconnect();
-      document.removeEventListener("visibilitychange", sync);
-      v.pause();
+      io?.disconnect(); document.removeEventListener("visibilitychange", visibility);
+      previews.delete(v); v.pause();
       if (v.hasAttribute("src")) { v.removeAttribute("src"); v.load(); }
+      syncPreviews();
     };
   }, [src, reduced]);
   return (

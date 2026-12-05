@@ -145,7 +145,7 @@ type ModelShape = { pos: Float32Array; normal: Float32Array; shell: THREE.Group;
 
 /** Sample actual GLB mesh surfaces and morph between models, not approximations. */
 function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRenderer, mobile: boolean, onReady: () => void): Rig {
-  const N = mobile ? 8000 : 32000;
+  const N = mobile ? 24000 : 80000;
   let seed = 7189, disposed = false;
   const rand = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
   const group = new THREE.Group(); scene.add(group);
@@ -226,6 +226,9 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
       const parts: THREE.BufferGeometry[] = [];
       let retained = false;
       try {
+        // Avoid downloading a queue of decorative models while the visitor is elsewhere.
+        while (!disposed && (document.hidden || renderer.domElement.getBoundingClientRect().bottom <= 0 || renderer.domElement.getBoundingClientRect().top >= window.innerHeight)) await new Promise<void>(resolve => setTimeout(resolve, 750));
+        if (disposed) return;
         const gltf = await loader.loadAsync(source.url); root = gltf.scene;
         if (disposed) continue;
         root.updateMatrixWorld(true);
@@ -239,11 +242,12 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
           } else parts.push(o.geometry.clone().applyMatrix4(correction.clone().multiply(o.matrixWorld)));
         });
         loaded.push(makeShape(parts)); retained = true;
+        if (loaded.length === 1) { current.shell.visible = false; current = next = loaded[0]; syncAttributes(); }
         onReady();
       } catch (error) { console.warn("Particle model skipped:", source.url, error); }
       finally { if (!retained) parts.forEach(g=>g.dispose()); if(root) releaseSource(root); }
       // Yield between models so the UI can paint.
-      await new Promise<void>(resolve=>setTimeout(resolve,0));
+      await new Promise<void>(resolve=>setTimeout(resolve,1250));
     }
     if (!disposed && !loaded.length) console.warn("No GLB particle models loaded. Check src/assets/models or PUBLIC_MODELS in Hero3D.tsx.");
   }
@@ -253,15 +257,15 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
   const uniforms={uMix:{value:0},uDpr:{value:renderer.getPixelRatio()},uAccent:{value:new THREE.Color(accent)}};
   const mat=new THREE.ShaderMaterial({uniforms,transparent:true,depthTest:true,depthWrite:true,blending:THREE.NormalBlending,toneMapped:false,
     vertexShader:`attribute vec3 aNext,aNormal,aNextNormal;attribute float aSeed;uniform float uMix,uDpr;varying float vLight,vSeed,vMorph,vFacing;
-    void main(){vec3 p=mix(position,aNext,uMix);float burst=sin(uMix*3.14159265);p+=normalize(p+vec3(.001))*burst*(.055+aSeed*.11);vec3 n=normalize(normalMatrix*normalize(mix(aNormal,aNextNormal,uMix)+vec3(.00001)));vec4 mv=modelViewMatrix*vec4(p,1.0);vec3 view=normalize(-mv.xyz);vFacing=dot(n,view);vLight=.24+.76*max(0.0,dot(n,normalize(vec3(-.5,.7,1.0))));vSeed=aSeed;vMorph=burst;gl_Position=projectionMatrix*mv;gl_PointSize=clamp((1.25+aSeed*.95)*8.0/max(-mv.z,1.0),.85,3.0)*uDpr;}`,
-    fragmentShader:`uniform vec3 uAccent;varying float vLight,vSeed,vMorph,vFacing;void main(){float r=length(gl_PointCoord-.5)*2.0;if(r>.91)discard;float facing=smoothstep(-.30,.10,vFacing);if(facing<.02 && vMorph<.03)discard;float alpha=(1.0-smoothstep(.50,.91,r))*mix(.15+.80*facing,.85,vMorph);if(alpha<.10)discard;vec3 col=mix(uAccent,vec3(1.0),.15+vSeed*.22)*mix(.30,1.0,vLight);gl_FragColor=vec4(col,alpha);
+    void main(){vec3 p=mix(position,aNext,uMix);float burst=sin(uMix*3.14159265);p+=normalize(p+vec3(.001))*burst*(.055+aSeed*.11);vec3 n=normalize(normalMatrix*normalize(mix(aNormal,aNextNormal,uMix)+vec3(.00001)));vec4 mv=modelViewMatrix*vec4(p,1.0);vec3 view=normalize(-mv.xyz);vFacing=dot(n,view);vLight=.24+.76*max(0.0,dot(n,normalize(vec3(-.5,.7,1.0))));vSeed=aSeed;vMorph=burst;gl_Position=projectionMatrix*mv;gl_PointSize=clamp((1.65+aSeed*.80)*8.0/max(-mv.z,1.0),1.1,3.4)*uDpr;}`,
+    fragmentShader:`uniform vec3 uAccent;varying float vLight,vSeed,vMorph,vFacing;void main(){float r=length(gl_PointCoord-.5)*2.0;if(r>.91)discard;float facing=smoothstep(-.30,.10,vFacing);if(facing<.02 && vMorph<.03)discard;float alpha=(1.0-smoothstep(.50,.91,r))*mix(.15+.80*facing,.85,vMorph);if(alpha<.10)discard;vec3 col=mix(uAccent,vec3(1.0),.15+vSeed*.22)*mix(.48,1.0,vLight);gl_FragColor=vec4(col,alpha);
     #include <colorspace_fragment>
     }`});
   const pts=new THREE.Points(g,mat);pts.frustumCulled=false;pts.renderOrder=1;group.add(pts);
   const dust=stars(scene,accent);(dust.material as THREE.PointsMaterial).opacity=.22;
 
   let lastStep = -1;
-  const duration = 2.8, transition = .70;
+  const duration = 4.5, transition = .85;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function syncAttributes() {
     fromAttr.array.set(current.pos); toAttr.array.set(next.pos);

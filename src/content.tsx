@@ -141,6 +141,8 @@ export type LabModel = {
   url: string;
   poster: string;
   visible: boolean;
+  disableMaterials?: boolean;
+  disableParts?: boolean;
 };
 
 export type PortfolioDocument = {
@@ -987,6 +989,8 @@ function merge(saved: Partial<Content> | null): Content {
         url: reviewText(m.url),
         poster: reviewText(m.poster),
         visible: m.visible === true,
+        disableMaterials: m.disableMaterials === true,
+        disableParts: m.disableParts === true,
       })) : [];
   out.theme = { ...defaultContent.theme, ...(saved.theme ?? {}) };
   out.contact = { ...defaultContent.contact, ...(saved.contact ?? {}) };

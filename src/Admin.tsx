@@ -1,3 +1,4 @@
+import { optimizePublicImage } from "./optimizeUpload";
 import {normalizeCreative} from "./creativeConfig";
 import CreativeAdmin from "./CreativeAdmin";
 import ClientPortalAdmin from "./ClientPortalAdmin";
@@ -115,6 +116,7 @@ function Label({ children, hint }: { children: ReactNode; hint?: string }) {
 
 function ImageInput({ value, onChange, token, notify, kind = "image" }: { value: string; onChange: (v: string) => void; token: string; notify: (m: string, k?: "ok" | "err") => void; kind?: "image" | "video" }) {
   const [busy, setBusy] = useState(false);
+  const [optimize, setOptimize] = useState(true);
   const ref = useRef<HTMLInputElement>(null);
   const isVideo = kind === "video";
   const upload = async (file: File) => {
@@ -122,7 +124,7 @@ function ImageInput({ value, onChange, token, notify, kind = "image" }: { value:
     setBusy(true);
     try {
       const form = new FormData();
-      form.append("file", file);
+      form.append("file", !isVideo && optimize ? await optimizePublicImage(file) : file);
       const r = await api<{ url: string }>("/admin/upload", { form, token });
       onChange(r.url);
       notify(isVideo ? "Video uploaded" : "Image uploaded");
@@ -139,9 +141,9 @@ function ImageInput({ value, onChange, token, notify, kind = "image" }: { value:
         {!value ? (
           <div className="flex h-full items-center justify-center text-xs text-white/30">{isVideo ? "No video" : "No image"}</div>
         ) : isVideo ? (
-          isEmbed ? <div className="flex h-full items-center justify-center text-xs text-white/60">▶ Embed</div> : <video className="h-full w-full object-cover" muted playsInline preload="metadata" src={value} />
+          isEmbed ? <div className="flex h-full items-center justify-center text-xs text-white/60">▶ Embed</div> : <video className="h-full w-full object-cover" muted playsInline preload="none" src={value} />
         ) : (
-          <img alt="" className="h-full w-full object-cover" src={value} />
+          <img alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" src={value} />
         )}
       </div>
       <div className="grid flex-1 gap-2">
@@ -150,6 +152,7 @@ function ImageInput({ value, onChange, token, notify, kind = "image" }: { value:
           <input accept={isVideo ? "video/mp4,video/webm,video/quicktime" : "image/png,image/jpeg,image/webp,image/gif,image/avif"} className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} ref={ref} type="file" />
           <button className={`${btnGhost} !px-3 !py-1.5 text-xs`} disabled={busy} onClick={() => ref.current?.click()} type="button">{busy ? "Uploading..." : isVideo ? "Upload video" : "Upload image"}</button>
           {value && <button className={`${btnGhost} !px-3 !py-1.5 text-xs`} onClick={() => onChange("")} type="button">Remove</button>}
+          {!isVideo && <label className="flex items-center gap-2 text-[11px] text-white/55"><input type="checkbox" checked={optimize} onChange={e=>setOptimize(e.target.checked)} disabled={busy} /> Optimize large PNG/JPEG to WebP</label>}
           {isVideo && <span className="text-[11px] text-white/40">MP4/WebM under 50 MB. Short loops (5–15 s) work best.</span>}
         </div>
       </div>
@@ -159,6 +162,7 @@ function ImageInput({ value, onChange, token, notify, kind = "image" }: { value:
 
 function GalleryInput({ value, onChange, token, notify }: { value: string[]; onChange: (v: string[]) => void; token: string; notify: (m: string, k?: "ok" | "err") => void }) {
   const [busy, setBusy] = useState(false);
+  const [optimize, setOptimize] = useState(true);
   const ref = useRef<HTMLInputElement>(null);
   const add = async (files: FileList) => {
     setBusy(true);
@@ -166,7 +170,7 @@ function GalleryInput({ value, onChange, token, notify }: { value: string[]; onC
     for (const file of Array.from(files)) {
       try {
         const form = new FormData();
-        form.append("file", file);
+        form.append("file", optimize ? await optimizePublicImage(file) : file);
         urls.push((await api<{ url: string }>("/admin/upload", { form, token })).url);
       } catch (e) {
         notify(`${file.name}: ${(e as Error).message}`, "err");
@@ -180,13 +184,14 @@ function GalleryInput({ value, onChange, token, notify }: { value: string[]; onC
       <div className="flex flex-wrap gap-3">
         {value.map((u, i) => (
           <div className="group relative h-20 w-28 overflow-hidden rounded-lg border border-white/15" key={u + i}>
-            <img alt="" className="h-full w-full object-cover" src={u} />
+            <img alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" src={u} />
             <button aria-label="Remove photo" className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-full bg-black/80 text-xs text-white" onClick={() => onChange(value.filter((_, x) => x !== i))} type="button">✕</button>
           </div>
         ))}
         <input accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className="hidden" multiple onChange={(e) => e.target.files?.length && add(e.target.files)} ref={ref} type="file" />
         <button className="flex h-20 w-28 items-center justify-center rounded-lg border border-dashed border-white/30 text-xs text-white/60 transition hover:border-acid hover:text-acid" disabled={busy} onClick={() => ref.current?.click()} type="button">{busy ? "Uploading..." : "+ Add photos"}</button>
       </div>
+      <label className="mt-2 flex items-center gap-2 text-xs text-white/55"><input type="checkbox" checked={optimize} disabled={busy} onChange={e=>setOptimize(e.target.checked)} /> Optimize large PNG/JPEG to WebP</label>
       <p className="mt-2 text-[11px] text-white/40">Select several photos at once. They appear as a carousel in the work's detail view.</p>
     </div>
   );
@@ -1012,6 +1017,8 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
               { key:"url", label:"GLB model file", type:"model", wide:true },
               { key:"poster", label:"Preview image (recommended)", type:"image", hint:"16:10 WebP or PNG, e.g. 800 × 500" },
               { key:"visible", label:"Show on website", type:"bool" },
+              { key:"disableMaterials", label:"Hide Material Studio for this model", type:"bool" },
+              { key:"disableParts", label:"Hide part inspection for this model", type:"bool" },
             ]} />
           </Card>
           <Card title="Bundled models">

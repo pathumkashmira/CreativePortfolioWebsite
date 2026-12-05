@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { appliesMaterialOverride, type CameraView, type LabStats, type Mode, type ViewerActions, type ViewerSettings, type MaterialChoice, type MaterialSettings } from "./LabModes";
+import { appliesMaterialOverride, type CameraView, type LabStats, type Mode, type ViewerActions, type ViewerSettings, type MaterialChoice, type MaterialSettings, type LabPart } from "./LabModes";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -69,7 +69,7 @@ function makeParticles(root: THREE.Object3D, color: string, count: number) {
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    const material = new THREE.PointsMaterial({ color, size: .014, sizeAttenuation: true, transparent: true, opacity: .94, depthTest: true, depthWrite: true });
+    const material = new THREE.PointsMaterial({ color, size: .019, sizeAttenuation: true, transparent: true, opacity: .94, depthTest: true, depthWrite: true });
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace("#include <alphatest_fragment>", "if (length(gl_PointCoord - vec2(0.5)) > 0.48) discard;\n#include <alphatest_fragment>");
     };
@@ -77,7 +77,7 @@ function makeParticles(root: THREE.Object3D, color: string, count: number) {
   } finally { for (const entry of entries) entry.geometry.dispose(); samplingMaterial.dispose(); }
 }
 
-export default function Viewer({ url, accent, mode, settings, materialSettings, actions, onStatus, onStats, onMaterials }: { url: string; accent: string; mode: Mode; settings: ViewerSettings; materialSettings: MaterialSettings; actions: React.MutableRefObject<ViewerActions | null>; onStatus: (status: string) => void; onStats: (stats: LabStats | null) => void; onMaterials: (materials: MaterialChoice[]) => void }) {
+export default function Viewer({ url, accent, mode, settings, materialSettings, actions, onStatus, onStats, onMaterials, onParts, onSelection, allowParts }: { url: string; accent: string; mode: Mode; settings: ViewerSettings; materialSettings: MaterialSettings; actions: React.MutableRefObject<ViewerActions | null>; onStatus: (status: string) => void; onStats: (stats: LabStats | null) => void; onMaterials: (materials: MaterialChoice[]) => void; onParts: (parts: LabPart[]) => void; onSelection: (id: string) => void; allowParts: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const modeRef = useRef(mode);
   const settingsRef = useRef(settings);
@@ -102,6 +102,11 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
     let previousTime = 0;
     let dragging = false;
     const original = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+    const parts = new Map<string, { name: string; meshes: THREE.Mesh[]; triangles: number }>();
+    const initialVisibility = new Map<THREE.Mesh, boolean>();
+    let selectedPart = "";
+    let isolatedPart = "";
+    let outline: THREE.Box3Helper | null = null;
     const editable = new Map<THREE.MeshStandardMaterial, { id: string; clone?: THREE.MeshStandardMaterial }>();
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, .01, 100);
     const clay = new THREE.MeshStandardMaterial({ color: 0xb7bdc1, roughness: .85, metalness: 0 });
@@ -115,7 +120,7 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
     renderer.domElement.setAttribute("aria-label", "Interactive 3D model; drag to rotate, pinch or scroll to zoom");
     renderer.domElement.style.cssText = "display:block;width:100%;height:100%;touch-action:none";
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = false; controls.enablePan = false; controls.minDistance = 1.4; controls.maxDistance = 16;
+    controls.enableDamping = false; controls.enablePan = true; controls.minDistance = 1.4; controls.maxDistance = 16;
     scene.add(new THREE.HemisphereLight(0xe9f5ff, 0x4c5058, 2.3));
     const key = new THREE.DirectionalLight(0xffffff, 3); key.position.set(4, 5, 5); scene.add(key);
     const rim = new THREE.DirectionalLight(0xd4e7ff, 2); rim.position.set(-4, 2, -4); scene.add(rim);
@@ -131,13 +136,33 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
       const vFov = THREE.MathUtils.degToRad(camera.fov / 2);
       const half = Math.min(vFov, Math.atan(Math.tan(vFov) * camera.aspect));
       const distance = Math.max(4.6, radius * 1.08 / Math.sin(half));
-      controls.target.set(0, 0, 0); controls.maxDistance = Math.max(16, distance * 2);
+      controls.target.set(0, 0, 0); controls.minDistance = 1.4; controls.maxDistance = Math.max(16, distance * 2);
       // These presets refer to the GLB world axes, not inferred product orientation.
       const direction = preset === "Front" ? [0, 0, 1] : preset === "Side" ? [1, 0, 0] : preset === "Top" ? [0, 1, .0001] : [3, 1.9, 5];
       camera.position.set(direction[0], direction[1], direction[2]).normalize().multiplyScalar(distance);
       controls.update(); draw();
     };
     const reset = () => view("Perspective");
+    const clearOutline = () => { if (outline) { scene.remove(outline); outline.geometry.dispose(); (outline.material as THREE.Material).dispose(); outline = null; } };
+    const partBounds = (id: string) => {
+      const box = new THREE.Box3();
+      for (const mesh of parts.get(id)?.meshes ?? []) if (mesh.visible) box.union(new THREE.Box3().setFromObject(mesh));
+      return box;
+    };
+    const selectPart = (id: string) => {
+      clearOutline(); selectedPart = parts.has(id) ? id : "";
+      const box = partBounds(selectedPart);
+      if (parts.size > 1 && !box.isEmpty() && modeRef.current !== "Particles") { outline = new THREE.Box3Helper(box, new THREE.Color(accent)); scene.add(outline); }
+      onSelection(selectedPart); draw();
+    };
+    const focusPart = (id: string) => {
+      const box = partBounds(id); if (box.isEmpty()) return;
+      const center = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
+      const half = Math.min(THREE.MathUtils.degToRad(camera.fov / 2), Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
+      const distance = Math.max(.12, r * 1.2 / Math.sin(half));
+      const direction = camera.position.clone().sub(controls.target).normalize();
+      controls.minDistance = Math.min(1.4, distance * .2); controls.target.copy(center); camera.position.copy(center).addScaledVector(direction, distance); controls.update(); draw();
+    };
     const resize = () => { const w = Math.max(el.clientWidth, 1), h = Math.max(el.clientHeight, 1); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (!ready) reset(); else draw(); };
     const observer = new ResizeObserver(resize); observer.observe(el); resize();
     controls.addEventListener("change", draw);
@@ -163,13 +188,34 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
     const applyMode = (next: Mode) => {
       if (!root || disposed || contextLost) return;
       try {
-        if (next === "Particles" && !points) { points = makeParticles(root, accent, el.clientWidth < 700 ? 8000 : 22000); points.frustumCulled = false; points.renderOrder = 1; scene.add(points); }
+        if (next === "Particles" && !points) { points = makeParticles(root, accent, el.clientWidth < 700 ? 30000 : 100000); points.frustumCulled = false; points.renderOrder = 1; scene.add(points); }
         for (const [mesh, material] of original) mesh.material = next === "Clay" ? clay : next === "Wireframe" ? wire : next === "Particles" ? depth : material;
         if (points) points.visible = next === "Particles";
         if (next === "Solid") applySolidMaterials();
+        if (selectedPart) selectPart(selectedPart);
         onStatus(""); draw();
       } catch { onStatus("Particle sampling failed for this model. Try Solid, Clay or Wireframe."); }
     };
+    const isolatePart = (id: string) => {
+      if (!ready) return;
+      const next = parts.has(id) ? id : "";
+      if (next === isolatedPart) return;
+      isolatedPart = next;
+      for (const [key, entry] of parts) for (const mesh of entry.meshes) mesh.visible = isolatedPart ? key === isolatedPart : (initialVisibility.get(mesh) ?? true);
+      if (points) { scene.remove(points); points.geometry.dispose(); points.material.dispose(); points = null; }
+      applyMode(modeRef.current); selectPart(isolatedPart); if (isolatedPart) focusPart(isolatedPart); else reset();
+    };
+    const ray = new THREE.Raycaster();
+    let down: {x:number;y:number} | null = null;
+    const pointerDown = (e: PointerEvent) => { down = e.isPrimary && e.button === 0 ? {x:e.clientX,y:e.clientY} : null; };
+    const pointerUp = (e: PointerEvent) => {
+      if (!down || !e.isPrimary || Math.hypot(e.clientX-down.x,e.clientY-down.y)>5 || !ready || !allowParts || parts.size < 2) { down=null; return; }
+      down=null; const r=renderer.domElement.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1, -(e.clientY-r.top)/r.height*2+1),camera);
+      const hit=ray.intersectObjects([...parts.values()].flatMap(p=>p.meshes).filter(o=>o.visible),false)[0];
+      selectPart(hit ? [...parts].find(([,p])=>p.meshes.some(o=>o===hit.object))?.[0] ?? "" : "");
+    };
+    renderer.domElement.addEventListener("pointerdown",pointerDown); renderer.domElement.addEventListener("pointerup",pointerUp);
     const zoom = (factor: number) => { const offset = camera.position.clone().sub(controls.target); offset.setLength(THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance)); camera.position.copy(controls.target).add(offset); controls.update(); draw(); };
     const orbit = (direction: number) => { const offset = camera.position.clone().sub(controls.target); offset.applyAxisAngle(new THREE.Vector3(0,1,0), direction * Math.PI / 12); camera.position.copy(controls.target).add(offset); controls.update(); draw(); };
     const stopRotation = () => { if (frame) cancelAnimationFrame(frame); frame = 0; previousTime = 0; };
@@ -202,13 +248,14 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
     const startDrag = () => { dragging = true; syncRotation(); };
     const endDrag = () => { dragging = false; syncRotation(); };
     controls.addEventListener("start", startDrag); controls.addEventListener("end", endDrag);
-    actions.current = { mode: applyMode, reset, zoom, orbit, view, settings: applySettings };
-    const lost = (e: Event) => { e.preventDefault(); contextLost = true; stopRotation(); onStats(null); onMaterials([]); onStatus("Graphics context lost. Close and reopen the lab to retry."); };
+    actions.current = { mode: applyMode, reset, zoom, orbit, view, settings: applySettings, selectPart, isolatePart, focusPart };
+    const lost = (e: Event) => { e.preventDefault(); contextLost = true; stopRotation(); onStats(null); onMaterials([]); onParts([]); onStatus("Graphics context lost. Close and reopen the lab to retry."); };
     renderer.domElement.addEventListener("webglcontextlost", lost);
     onStats(null);
     onMaterials([]);
+    onParts([]); onSelection("");
     onStatus("Loading 3D model…");
-    new GLTFLoader().loadAsync(url).then(gltf => {
+    new GLTFLoader().loadAsync(url, event => { if (!disposed && !contextLost && event.total > 0) onStatus(`Loading 3D model… ${Math.min(99, Math.round(event.loaded / event.total * 100))}%`); }).then(gltf => {
       if (disposed || contextLost) { disposeSource(gltf.scene); return; }
       const source = gltf.scene;
       source.updateMatrixWorld(true);
@@ -228,12 +275,31 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
         const elements = o.geometry.getIndex()?.count ?? positions;
         meshes += 1;
         vertices += positions * count;
-        triangles += Math.floor(elements / 3) * count;
+        const tris = Math.floor(elements / 3) * count;
+        triangles += tris;
+        if (allowParts) {
+          // A glTF node may contain several material primitives. Treat it as one authored object.
+          let owner: THREE.Object3D | null = o;
+          while (owner && gltf.parser.associations.get(owner)?.nodes === undefined) owner = owner.parent;
+          const nodeIndex = owner ? gltf.parser.associations.get(owner)?.nodes : undefined;
+          const id = nodeIndex === undefined ? `mesh-${o.uuid}` : `node-${nodeIndex}`;
+          const entry: { name: string; meshes: THREE.Mesh[]; triangles: number } = parts.get(id) ?? { name: owner?.name || o.name || `Object ${parts.size + 1}`, meshes: [], triangles: 0 };
+          entry.meshes.push(o); entry.triangles += tris; parts.set(id, entry); initialVisibility.set(o, o.visible);
+        }
         for (const material of Array.isArray(o.material) ? o.material : [o.material]) uniqueMaterials.add(material);
       });
+      onParts([...parts].map(([id, entry]) => ({ id, name: entry.name, triangles: entry.triangles })));
+      // GLTFLoader synthesizes a default PBR material for unassigned primitives.
+      // Offer editing only for material definitions explicitly authored in the GLB.
+      const authored = new Set<THREE.Material>();
+      const definitions = gltf.parser.json.materials ?? [];
+      for (const material of uniqueMaterials) {
+        const mapping = gltf.parser.associations.get(material);
+        if (mapping?.materials !== undefined && definitions[mapping.materials]) authored.add(material);
+      }
       const choices: MaterialChoice[] = [];
       for (const material of uniqueMaterials) {
-        if (!(material instanceof THREE.MeshStandardMaterial)) continue;
+        if (!(material instanceof THREE.MeshStandardMaterial) || !authored.has(material)) continue;
         const id = `material-${choices.length + 1}`;
         editable.set(material, { id });
         choices.push({ id, name: `${String(choices.length + 1).padStart(2, "0")} · ${material.name || "Unnamed material"}` });
@@ -245,7 +311,7 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
       onStats({ meshes, vertices, triangles, materials: uniqueMaterials.size });
     }).catch(error => { if (!disposed && !contextLost) { console.warn("3D Lab model skipped", error); onStatus("Could not load this GLB. Use a static, uncompressed model and try again."); } });
     return () => {
-      disposed = true; stopRotation(); actions.current = null; refreshMaterial.current = null; observer.disconnect(); intersection.disconnect();
+      disposed = true; stopRotation(); clearOutline(); renderer.domElement.removeEventListener("pointerdown",pointerDown); renderer.domElement.removeEventListener("pointerup",pointerUp); actions.current = null; refreshMaterial.current = null; observer.disconnect(); intersection.disconnect();
       document.removeEventListener("visibilitychange", visibility);
       controls.removeEventListener("start", startDrag); controls.removeEventListener("end", endDrag); controls.removeEventListener("change", draw); controls.dispose();
       grid.geometry.dispose(); for (const material of Array.isArray(grid.material) ? grid.material : [grid.material]) material.dispose();
@@ -257,6 +323,6 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
       if (points) { points.geometry.dispose(); points.material.dispose(); }
       clay.dispose(); wire.dispose(); depth.dispose(); envTarget.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
     };
-  }, [url, accent, actions, onStatus, onStats, onMaterials]);
+  }, [url, accent, actions, onStatus, onStats, onMaterials, onParts, onSelection, allowParts]);
   return <div className="absolute inset-0" ref={host} />;
 }

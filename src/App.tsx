@@ -1204,8 +1204,7 @@ export default function App() {
   <ContentProvider>
     <ThemeApplier />
     {!admin && pathname !== "/client-portal" && <AnalyticsTracker path={path} />}
-    <MotionProvider enabled={!admin && pathname !== "/client-portal"}>
-    <CreativeThemeControl enabled={!admin && pathname !== "/client-portal"} />
+    <MotionProvider enabled={!admin && pathname !== "/client-portal"} displayOptions={<CreativeThemeControl enabled={!admin && pathname !== "/client-portal"} />}>
     <LoadBoundary key={`${admin ? "admin" : path}`} fallback={<PageError />}>
       <Suspense fallback={<PageLoading />}>
         {home ? <PublicParticleShell>{page}</PublicParticleShell> : page}
