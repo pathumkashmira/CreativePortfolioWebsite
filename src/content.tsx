@@ -1,3 +1,4 @@
+import { normalizeCreative, type CreativeSettings } from "./creativeConfig";
 import { defaultNavigation, normalizeNavigation, type NavigationSettings } from "./navConfig";
 import { robotsPolicy, setCanonical } from "./seoPolicy";
 import { absoluteUrl, siteOrigin } from "./seoUrls";
@@ -66,6 +67,10 @@ export type Section = {
 export type Work = {
   slug?: string;
   caseStudyEnabled?: boolean;
+  compareBefore?: string;
+  compareAfter?: string;
+  compareBeforeLabel?: string;
+  compareAfterLabel?: string;
   caseClient?: string;
   caseRole?: string;
   caseBrief?: string;
@@ -146,6 +151,7 @@ export type PortfolioDocument = {
 };
 
 export type Content = {
+  creative?: CreativeSettings;
   navigation: NavigationSettings;
   resources: {
     cv: PortfolioDocument;
@@ -237,7 +243,7 @@ export type Content = {
   servicesNote: string;
   faqs: { question: string; answer: string }[];
   articles: { date: string; title: string; readTime: string; url: string }[];
-  journey: { period: string; role: string; org: string; url?: string }[];
+  journey: { period: string; role: string; org: string; url?: string; details?: string }[];
   tools: StudioTool[];
   seo: { title: string; description: string; keywords: string; ogImage: string; siteUrl: string };
 };
@@ -924,6 +930,7 @@ defaultContent.works = normalizeWorkSlugs(defaultContent.works);
 function merge(saved: Partial<Content> | null): Content {
   if (!saved) return defaultContent;
   const out = { ...defaultContent, ...saved } as Content;
+  out.creative = normalizeCreative(saved.creative);
   out.navigation = normalizeNavigation(saved.navigation);
   out.profile = { ...defaultContent.profile, ...(saved.profile ?? {}) };
   const normalizeDocument = (entry: Partial<PortfolioDocument> | undefined, fallback: PortfolioDocument): PortfolioDocument => ({

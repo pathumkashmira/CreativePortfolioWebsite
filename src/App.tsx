@@ -1,3 +1,5 @@
+import {creativeTargets, CreativeLinks, CreativeThemeControl, JourneyExplorer, ExhibitionPage, CollectionsPage, AssetLibraryPage, SinhalaPage, PresentationPage} from "./CreativeExperiences";
+import ClientPortal from "./ClientPortal";
 import QuickSearch from "./QuickSearch";
 import FitHeroName from "./FitHeroName";
 import { coverImageProps } from "./coverImages";
@@ -485,7 +487,7 @@ function Site() {
     && (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0)
     && (x.id !== "playground" || labModels.length > 0));
   const num = (id: string) => String(sections.findIndex((x) => x.id === id) + 1).padStart(2, "0");
-  const navigationTargets = [...sections.filter((s) => s.id !== "featured" || c.works.some((w) => w.visible && w.featured)).map((s) => s.id), ...(hasShowreel && reel.showSection ? ["showreel"] : [])];
+  const navigationTargets = [...sections.filter((s) => s.id !== "featured" || c.works.some((w) => w.visible && w.featured)).map((s) => s.id), ...(hasShowreel && reel.showSection ? ["showreel"] : []), ...creativeTargets(c)];
 
   const render: Record<string, (s: Section) => ReactNode> = {
     clients: (s) => (
@@ -880,28 +882,7 @@ function Site() {
           <Reveal>
             <Label n={num(s.id)}>{s.label}</Label>
           </Reveal>
-          <div className="relative border-l border-white/15 pl-8">
-            {c.journey.map(({ period: d, role: r, org: o, url }, i) => (
-              <Reveal delay={i * 60} key={r + d + i}>
-                <div className="relative pb-9">
-                  <span className="absolute -left-[37px] top-1.5 h-2.5 w-2.5 rounded-full bg-acid" />
-                  <p className="font-mono text-xs text-acid">{d}</p>
-                  <p className="mt-1 text-lg font-semibold">{r}</p>
-                  {url ? (
-                    <a
-                      className="text-white/50 underline-offset-4 transition hover:text-acid hover:underline"
-                      href={url}
-                      {...(isExternal(url) ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                    >
-                      {o} ↗
-                    </a>
-                  ) : (
-                    <p className="text-white/50">{o}</p>
-                  )}
-                </div>
-              </Reveal>
-            ))}
-          </div>
+          <JourneyExplorer entries={c.journey} />
         </div>
         <div>
           <Reveal>
@@ -1102,6 +1083,7 @@ function Site() {
               ))}
           </div>
           <ResourceFooterLinks resources={c.resources} />
+          <CreativeLinks />
         </div>
         <div className="mt-20 border-y border-white/10 py-4 text-white/15">
           <Marquee
@@ -1205,7 +1187,13 @@ export default function App() {
     <BlogIndex />
   ) : slug ? (
     <BlogPost key={slug} slug={slug} />
-  ) : pathname === "/privacy" ? (
+  ) : pathname === "/exhibition" ? <ExhibitionPage />
+    : pathname === "/collections" ? <CollectionsPage />
+    : pathname === "/assets-library" ? <AssetLibraryPage />
+    : pathname === "/si" ? <SinhalaPage />
+    : pathname === "/presentation" ? <PresentationPage />
+    : pathname === "/client-portal" ? <ClientPortal />
+    : pathname === "/privacy" ? (
     <PrivacyPage />
   ) : !pathname ? (
     <Site />
@@ -1215,8 +1203,9 @@ export default function App() {
   return (
   <ContentProvider>
     <ThemeApplier />
-    {!admin && <AnalyticsTracker path={path} />}
-    <MotionProvider enabled={!admin}>
+    {!admin && pathname !== "/client-portal" && <AnalyticsTracker path={path} />}
+    <MotionProvider enabled={!admin && pathname !== "/client-portal"}>
+    <CreativeThemeControl enabled={!admin && pathname !== "/client-portal"} />
     <LoadBoundary key={`${admin ? "admin" : path}`} fallback={<PageError />}>
       <Suspense fallback={<PageLoading />}>
         {home ? <PublicParticleShell>{page}</PublicParticleShell> : page}

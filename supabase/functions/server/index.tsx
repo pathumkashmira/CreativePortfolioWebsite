@@ -1,3 +1,4 @@
+import { registerPortal } from "./portal.ts";
 import { analyticsDays, recordAnalytics, events, type EventName } from "./analytics.ts";
 import { Hono } from "npm:hono";
 import { cors } from "npm:hono/cors";
@@ -510,4 +511,5 @@ app.post(`${P}/admin/upload`, limit(51 * MiB), async (c) => {
   } catch (e) { console.log("upload exception", e); return c.json({ error: "Upload failed" }, 500); }
 });
 
+registerPortal(app, P);
 Deno.serve(app.fetch);

@@ -20,6 +20,12 @@ export const NAV_TARGETS: readonly { target: string; label: string; group: NavGr
   { target: "playground", label: "3D Lab", group: "Explore", anchor: "playground" },
   { target: "toolkit", label: "Creative toolkit", group: "Explore", anchor: "toolkit" },
   { target: "blog", label: "Insights & articles", group: "Explore", anchor: "blog", href: "/blog" },
+  { target: "exhibition", label: "Virtual exhibition", group: "Explore", anchor: "exhibition", href: "/exhibition" },
+  { target: "collections", label: "Curated collections", group: "Work", anchor: "collections", href: "/collections" },
+  { target: "assets-library", label: "Asset library", group: "Explore", anchor: "assets-library", href: "/assets-library" },
+  { target: "presentation", label: "Presentation mode", group: "Work", anchor: "presentation", href: "/presentation" },
+  { target: "si", label: "සිංහල", group: "Explore", anchor: "si", href: "/si" },
+  { target: "client-portal", label: "Client portal", group: "Services", anchor: "client-portal", href: "/client-portal" },
 ];
 export const defaultNavigation = (): NavigationSettings => ({
   cta: "Let's talk",

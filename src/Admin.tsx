@@ -1,3 +1,6 @@
+import {normalizeCreative} from "./creativeConfig";
+import CreativeAdmin from "./CreativeAdmin";
+import ClientPortalAdmin from "./ClientPortalAdmin";
 import { buildSitemap, type SitemapPost } from "./sitemap";
 import { indexingBlockedAtBuild } from "./seoPolicy";
 import { validCanonicalOrigin } from "./seoUrls";
@@ -23,8 +26,8 @@ const btnPrimary = `${btn} bg-acid text-black hover:bg-white`;
 const btnGhost = `${btn} border border-white/20 text-white hover:border-acid hover:text-acid`;
 
 const ADMIN_NAV_GROUPS: { label: string; items: [string, string][] }[] = [
-  { label: "Workspace", items: [["overview", "Overview"], ["analytics", "Visitor analytics"], ["messages", "Client inquiries"]] },
-  { label: "Portfolio", items: [["works", "Works"], ["categories", "Categories"], ["films", "Films & AI"], ["posts", "Blog posts"], ["lab", "3D Lab models"]] },
+  { label: "Workspace", items: [["overview", "Overview"], ["analytics", "Visitor analytics"], ["messages", "Client inquiries"], ["clientportal", "Private client portal"]] },
+  { label: "Portfolio", items: [["works", "Works"], ["categories", "Categories"], ["films", "Films & AI"], ["posts", "Blog posts"], ["lab", "3D Lab models"], ["creative", "Creative experiences"]] },
   { label: "Brand & website", items: [["site", "Hero & theme"], ["sections", "Sections & text"], ["navigation", "Navigation"], ["profile", "Profile & links"], ["ventures", "Ventures"], ["clients", "Clients & collaborations"], ["testimonials", "Client testimonials"], ["resources", "CV & media kit"]] },
   { label: "Services & expertise", items: [["capabilities", "Capabilities"], ["services", "Pricing"], ["process", "Process"], ["tools", "Toolkit"], ["faqs", "FAQ"], ["journey", "Journey"], ["articles", "Writing links"]] },
   { label: "Settings", items: [["workspace", "Backup & drafts"], ["seo", "SEO"], ["security", "Security"]] },
@@ -601,6 +604,9 @@ function WorksPanel({ draft, setDraft, token, notify }: { draft: Content; setDra
           { key: "caseProcess", label: "Case study — production process", type: "textarea", wide: true },
           { key: "caseDeliverables", label: "Deliverables", hint: "Only actual delivered work", wide: true },
           { key: "caseOutcome", label: "Case study — final outcome", type: "textarea", wide: true, hint: "Include only confirmed results" },
+          { key: "compareBefore", label: "Comparison — before / wireframe", type: "image" },
+          { key: "compareAfter", label: "Comparison — final render", type: "image" },
+          { key: "compareBeforeLabel", label: "Before label" }, { key: "compareAfterLabel", label: "After label" },
           { key: "caseProcessImages", label: "Behind-the-scenes images / wireframes", type: "gallery", wide: true },
           { key: "image", label: "Cover image", type: "image" },
           { key: "gallery", label: "More photos (carousel)", type: "gallery" },
@@ -696,7 +702,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
     if (loadError) return notify("Reload the dashboard first: your saved content could not be loaded, so publishing now would overwrite it.", "err");
     setSaving(true);
     try {
-      const next = { ...draft, works: normalizeWorkSlugs(draft.works) };
+      const next = { ...draft, creative: normalizeCreative(draft.creative), works: normalizeWorkSlugs(draft.works) };
       const result = await api<{updatedAt:string}>("/admin/content", { method: "PUT", body: { content: next, expectedUpdatedAt: publishedAt }, token });
       setPublishedAt(result.updatedAt);
       setDraft(next);
@@ -734,6 +740,8 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
 
   const panel = () => {
     switch (tab) {
+      case "creative": return <CreativeAdmin draft={draft} setDraft={setDraft} />;
+      case "clientportal": return <ClientPortalAdmin token={token} />;
       case "overview": return <Overview draft={draft} go={go} stats={stats} />;
       case "analytics": return <AnalyticsDashboard token={token} />;
       case "workspace": return <ContentWorkspace draft={draft} published={JSON.parse(saved)} updatedAt={publishedAt} token={token} notify={notify} disabled={loadError||saving} onRestore={setDraft} />;
@@ -1045,7 +1053,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
       case "articles":
         return <ListEditor {...tk} fields={[{ key: "title", label: "Title", wide: true }, { key: "date", label: "Date" }, { key: "readTime", label: "Read time" }, { key: "url", label: "Link URL", wide: true }]} items={draft.articles} make={() => ({ date: "", title: "", readTime: "5 min", url: "" })} noun="article" onChange={p("articles")} titleOf={(x) => x.title} />;
       case "journey":
-        return <ListEditor {...tk} fields={[{ key: "period", label: "Period" }, { key: "role", label: "Role" }, { key: "org", label: "Organization" }, { key: "url", label: "Organization link (optional)", wide: true }]} items={draft.journey} make={() => ({ period: "", role: "", org: "" })} noun="entry" onChange={p("journey")} titleOf={(x) => `${x.role} · ${x.org}`} />;
+        return <ListEditor {...tk} fields={[{ key: "period", label: "Period" }, { key: "role", label: "Role" }, { key: "org", label: "Organization" }, { key: "details", label: "Milestone details", type: "textarea", wide: true }, { key: "url", label: "Organization link (optional)", wide: true }]} items={draft.journey} make={() => ({ period: "", role: "", org: "" })} noun="entry" onChange={p("journey")} titleOf={(x) => `${x.role} · ${x.org}`} />;
       case "tools":
         return (
           <div className="grid gap-6">

@@ -1,3 +1,4 @@
+import RenderCompare from "./RenderCompare";
 import { coverImageProps, optimizedCover } from "./coverImages";
 import { trackEvent } from "./analytics";
 import { robotsPolicy, setCanonical } from "./seoPolicy";
@@ -114,6 +115,7 @@ export default function CaseStudy({ slug }: { slug: string }) {
             <div className="flex flex-col items-start gap-2 md:items-end"><button className={button} onClick={copy} type="button">Copy project link ↗</button>{share && <p className="text-xs text-acid" role="status">{share}</p>}{share.startsWith("Copy") && <input aria-label="Project URL" className="w-full max-w-xs rounded-lg border border-white/15 bg-panel p-2 text-xs" readOnly value={shareLink} onFocus={e=>e.target.select()} />}</div>
           </div>
           <CaseMedia key={work.slug} work={work} />
+          <RenderCompare key={`compare-${work.slug}`} before={work.compareBefore} after={work.compareAfter} beforeLabel={work.compareBeforeLabel || "Before"} afterLabel={work.compareAfterLabel || "After"} />
           {details.length > 0 && <dl className="mt-8 grid gap-5 rounded-2xl border border-white/10 bg-panel/70 p-5 sm:grid-cols-2 lg:grid-cols-4 md:p-8">{details.map(([key,val]) => <div key={key} className="min-w-0"><dt className="font-mono text-[10px] uppercase tracking-widest text-white/45">{key}</dt><dd className="mt-2 break-words text-sm font-medium">{val}</dd></div>)}</dl>}
           <div className="mx-auto mt-16 max-w-5xl space-y-12 md:mt-24">{blocks.map(([heading,body],i) => <section className="grid gap-4 border-t border-white/10 pt-8 md:grid-cols-[0.7fr_1.3fr]" key={heading}><h2 className="text-2xl font-semibold tracking-tight"><span className={`${label} mr-3`}>{String(i+1).padStart(2,"0")}</span>{heading}</h2><p className="whitespace-pre-line break-words leading-relaxed text-white/70 md:text-lg">{body}</p></section>)}</div>
           {[{ title:"Behind the scenes", images:work.caseProcessImages }, { title:"Project gallery", images:work.gallery }].map(group => {

@@ -417,3 +417,7 @@ html[data-site-motion="reduced"] :is(.slide:hover .slide-img,.film-frame:hover,.
 .site-skip-link:focus { transform: none; }
 .project-detail-dialog, .project-detail-dialog * { cursor: auto; }
 .project-detail-dialog :is(a, button) { cursor: pointer; }
+
+/* Standalone creative routes must retain a native cursor (no custom cursor component). */
+body:has(main[data-creative-page]), body:has(main[data-creative-page]) a, body:has(main[data-creative-page]) button { cursor: auto; }
+body:has(main[data-creative-page]) button, body:has(main[data-creative-page]) a { cursor: pointer; }
