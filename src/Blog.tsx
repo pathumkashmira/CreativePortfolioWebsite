@@ -7,7 +7,8 @@ import { fmtDate, usePosts, type Post } from "./posts";
 import { SplitTitle } from "./Text";
 
 import { Link } from "./router";
-import { robotsPolicy } from "./seoPolicy";
+import { robotsPolicy, setCanonical } from "./seoPolicy";
+import { absoluteUrl, canonicalUrl, siteOrigin } from "./seoUrls";
 export { Link, navigate, usePath } from "./router";
 
 /* ---------------- page meta ---------------- */
@@ -35,13 +36,12 @@ function usePageMeta(m: Meta | null) {
     set('meta[property="og:url"]', "content", m.canonical);
     set('meta[name="twitter:title"]', "content", m.title);
     set('meta[name="twitter:description"]', "content", m.description);
-    if (m.image) { set('meta[property="og:image"]', "content", m.image); set('meta[name="twitter:image"]', "content", m.image); }
+    if (m.image) { set('meta[property="og:image"]', "content", m.image); set('meta[name="twitter:image"]', "content", m.image); set('meta[property="og:image:alt"]', "content", m.title); }
     set('meta[name="robots"]', "content", robotsPolicy(!!m.noindex));
     const extra: HTMLElement[] = [];
     if (m.published) extra.push(set('meta[property="article:published_time"]', "content", m.published));
     if (m.modified) extra.push(set('meta[property="article:modified_time"]', "content", m.modified));
-    const canon = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (canon) canon.href = m.canonical;
+    setCanonical(m.canonical);
     const ld = document.head.querySelector('script[type="application/ld+json"]');
     const previousLd = ld?.textContent;
     if (ld) ld.textContent = m.ld ? JSON.stringify(m.ld) : "";
@@ -54,7 +54,7 @@ function usePageMeta(m: Meta | null) {
   }, [m && JSON.stringify(m)]);
 }
 
-const abs = (site: string, u: string) => (u.startsWith("http") ? u : `${site}${u}`);
+const abs = (site: string, u: string) => absoluteUrl(u, site);
 
 /* ---------------- shell ---------------- */
 function Shell({ children }: { children: ReactNode }) {
@@ -145,13 +145,13 @@ export function BlogIndex() {
   const [cat, setCat] = useState(() => new URLSearchParams(location.search).get("cat") ?? "all");
   const [tag, setTag] = useState(() => new URLSearchParams(location.search).get("tag") ?? "");
   const [q, setQ] = useState("");
-  const site = c.seo.siteUrl;
+  const site = siteOrigin(c.seo.siteUrl, location.origin);
 
   usePageMeta({
     title: `Blog | ${c.hero.first} ${c.hero.last}`,
     description: c.blog.intro,
     canonical: `${site}/blog`,
-    image: abs(site, c.seo.ogImage),
+    image: abs(site, c.seo.ogImage) || abs(site, "/works/1.png"),
     ld: {
       "@context": "https://schema.org",
       "@graph": [
@@ -212,7 +212,7 @@ export function BlogPost({ slug }: { slug: string }) {
   const all = usePosts();
   const [post, setPost] = useState<Post | null | undefined>(undefined);
   const [copied, setCopied] = useState(false);
-  const site = c.seo.siteUrl;
+  const site = siteOrigin(c.seo.siteUrl, location.origin);
 
   useEffect(() => {
     setPost(undefined);
@@ -221,12 +221,12 @@ export function BlogPost({ slug }: { slug: string }) {
     if (analyticsAllowed() && !sessionStorage.getItem(k)) { sessionStorage.setItem(k, "1"); api(`/posts/${slug}/view`, { body: {} }).catch(() => {}); }
   }, [slug]);
 
-  const url = `${site}/blog/${slug}`;
-  const img = post ? abs(site, post.ogImage || post.cover) : undefined;
+  const url = `${site}/blog/${encodeURIComponent(slug)}`;
+  const img = post ? abs(site, post.ogImage || post.cover) || abs(site, c.seo.ogImage) || abs(site, "/works/1.png") : undefined;
   usePageMeta(
     post
       ? {
-          title: post.seoTitle || post.title, description: post.seoDescription || post.excerpt, canonical: post.canonical || url, image: img,
+          title: post.seoTitle || post.title, description: post.seoDescription || post.excerpt, canonical: canonicalUrl(post.canonical, site) || url, image: img,
           type: "article", noindex: post.noindex, published: post.publishedAt, modified: post.updatedAt,
           ld: {
             "@context": "https://schema.org",
@@ -236,7 +236,7 @@ export function BlogPost({ slug }: { slug: string }) {
             ],
           },
         }
-      : post === null ? { title: `Article not found | ${c.hero.first} ${c.hero.last}`, description: "This article could not be found.", canonical: `${site}/blog`, noindex: true } : null,
+      : post === null ? { title: `Article not found | ${c.hero.first} ${c.hero.last}`, description: "This article could not be found.", canonical: url, image: abs(site, c.seo.ogImage) || abs(site, "/works/1.png"), noindex: true } : null,
   );
 
   const toc = useMemo(() => (post ? headingsOf(post.content) : []), [post]);

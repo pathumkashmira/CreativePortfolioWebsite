@@ -1,0 +1,452 @@
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index 3c983ea..4bb4571 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -141,7 +141,7 @@ function ImageInput({ value, onChange, token, notify, kind = "image" }: { value:
+       <div className="grid flex-1 gap-2">
+         <input className={inputCls} onChange={(e) => onChange(e.target.value)} placeholder={isVideo ? "Video URL (MP4/WebM, YouTube or Vimeo) or upload" : "Image URL or upload"} value={value} />
+         <div className="flex flex-wrap items-center gap-2">
+-          <input accept={isVideo ? "video/mp4,video/webm,video/*" : "image/*"} className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} ref={ref} type="file" />
++          <input accept={isVideo ? "video/mp4,video/webm,video/quicktime" : "image/png,image/jpeg,image/webp,image/gif,image/avif"} className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} ref={ref} type="file" />
+           <button className={`${btnGhost} !px-3 !py-1.5 text-xs`} disabled={busy} onClick={() => ref.current?.click()} type="button">{busy ? "Uploading..." : isVideo ? "Upload video" : "Upload image"}</button>
+           {value && <button className={`${btnGhost} !px-3 !py-1.5 text-xs`} onClick={() => onChange("")} type="button">Remove</button>}
+           {isVideo && <span className="text-[11px] text-white/40">MP4/WebM under 50 MB. Short loops (5–15 s) work best.</span>}
+@@ -175,10 +175,10 @@ function GalleryInput({ value, onChange, token, notify }: { value: string[]; onC
+         {value.map((u, i) => (
+           <div className="group relative h-20 w-28 overflow-hidden rounded-lg border border-white/15" key={u + i}>
+             <img alt="" className="h-full w-full object-cover" src={u} />
+-            <button aria-label="Remove photo" className="absolute right-1 top-1 hidden h-6 w-6 rounded-full bg-black/80 text-xs text-white group-hover:block" onClick={() => onChange(value.filter((_, x) => x !== i))} type="button">✕</button>
++            <button aria-label="Remove photo" className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-full bg-black/80 text-xs text-white" onClick={() => onChange(value.filter((_, x) => x !== i))} type="button">✕</button>
+           </div>
+         ))}
+-        <input accept="image/*" className="hidden" multiple onChange={(e) => e.target.files?.length && add(e.target.files)} ref={ref} type="file" />
++        <input accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className="hidden" multiple onChange={(e) => e.target.files?.length && add(e.target.files)} ref={ref} type="file" />
+         <button className="flex h-20 w-28 items-center justify-center rounded-lg border border-dashed border-white/30 text-xs text-white/60 transition hover:border-acid hover:text-acid" disabled={busy} onClick={() => ref.current?.click()} type="button">{busy ? "Uploading..." : "+ Add photos"}</button>
+       </div>
+       <p className="mt-2 text-[11px] text-white/40">Select several photos at once. They appear as a carousel in the work's detail view.</p>
+@@ -347,6 +347,7 @@ function AuthScreen({ onAuth }: { onAuth: (t: string) => void }) {
+   const [offline, setOffline] = useState(false);
+   const [pw, setPw] = useState("");
+   const [pw2, setPw2] = useState("");
++  const [setupSecret, setSetupSecret] = useState("");
+   const [err, setErr] = useState("");
+   const [busy, setBusy] = useState(false);
+ 
+@@ -360,7 +361,7 @@ function AuthScreen({ onAuth }: { onAuth: (t: string) => void }) {
+     if (!configured && pw !== pw2) return setErr("Passwords do not match.");
+     setBusy(true);
+     try {
+-      const r = await api<{ token: string }>(configured ? "/admin/login" : "/admin/setup", { body: { password: pw } });
++      const r = await api<{ token: string }>(configured ? "/admin/login" : "/admin/setup", { body: { password: pw, ...(configured ? {} : { setupSecret }) } });
+       onAuth(r.token);
+     } catch (e) {
+       setErr((e as Error).message);
+@@ -375,7 +376,7 @@ function AuthScreen({ onAuth }: { onAuth: (t: string) => void }) {
+         <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-full bg-acid font-bold text-black">PK</div>
+         <h1 className="text-3xl font-semibold tracking-tight">{configured === false ? "Create admin password" : "Dashboard sign in"}</h1>
+         <p className="mt-2 text-sm text-white/55">
+-          {configured === false ? "First-time setup. Choose a strong password now. It protects your whole dashboard." : "Manage your portfolio content, SEO and messages."}
++          {configured === false ? "First-time setup requires the private ADMIN_SETUP_SECRET configured in Supabase. Choose a password of at least 12 characters." : "Manage your portfolio content, SEO and messages."}
+         </p>
+         {offline ? (
+           <p className="mt-6 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300">
+@@ -385,8 +386,9 @@ function AuthScreen({ onAuth }: { onAuth: (t: string) => void }) {
+           <p className="mt-6 text-sm text-white/50">Connecting...</p>
+         ) : (
+           <div className="mt-6 grid gap-4">
+-            <label><Label>Password</Label><input autoFocus className={inputCls} minLength={configured ? 1 : 8} onChange={(e) => setPw(e.target.value)} required type="password" value={pw} /></label>
+-            {!configured && <label><Label>Confirm password</Label><input className={inputCls} onChange={(e) => setPw2(e.target.value)} required type="password" value={pw2} /></label>}
++            <label><Label>Password</Label><input autoFocus className={inputCls} minLength={configured ? 1 : 12} maxLength={configured ? 1024 : 256} autoComplete={configured ? "current-password" : "new-password"} onChange={(e) => setPw(e.target.value)} required type="password" value={pw} /></label>
++            {!configured && <label><Label>Setup secret</Label><input className={inputCls} type="password" autoComplete="off" required minLength={32} maxLength={256} value={setupSecret} onChange={e=>setSetupSecret(e.target.value)} /></label>}
++            {!configured && <label><Label>Confirm password</Label><input className={inputCls} onChange={(e) => setPw2(e.target.value)} required type="password" autoComplete="new-password" maxLength={256} value={pw2} /></label>}
+             {err && <p className="text-sm text-red-400" role="alert">{err}</p>}
+             <button className={btnPrimary} disabled={busy} type="submit">{busy ? "Please wait..." : configured ? "Sign in" : "Create password & enter"}</button>
+           </div>
+@@ -511,15 +513,17 @@ function Security({ token, notify, onLogout }: { token: string; notify: (m: stri
+   const [next, setNext] = useState("");
+   const change = async (e: React.FormEvent) => {
+     e.preventDefault();
+-    try { await api("/admin/password", { body: { current: cur, next }, token }); notify("Password updated"); setCur(""); setNext(""); }
++    if (!window.confirm("Changing your password signs out all sessions. Continue?")) return;
++    try { await api("/admin/password", { body: { current: cur, next }, token }); onLogout(); }
+     catch (er) { notify((er as Error).message, "err"); }
+   };
+   return (
+     <div className="grid max-w-xl gap-6">
+       <Card title="Change password">
++        <p className="mb-4 text-sm text-white/65">Changing your password revokes all previous sessions. Save or export unfinished drafts before proceeding.</p>
+         <form className="grid gap-4" onSubmit={change}>
+-          <label><Label>Current password</Label><input className={inputCls} onChange={(e) => setCur(e.target.value)} required type="password" value={cur} /></label>
+-          <label><Label hint="min 8 characters">New password</Label><input className={inputCls} minLength={8} onChange={(e) => setNext(e.target.value)} required type="password" value={next} /></label>
++          <label><Label>Current password</Label><input className={inputCls} onChange={(e) => setCur(e.target.value)} required autoComplete="current-password" maxLength={1024} type="password" value={cur} /></label>
++          <label><Label hint="12–256 characters">New password</Label><input className={inputCls} minLength={12} maxLength={256} autoComplete="new-password" onChange={(e) => setNext(e.target.value)} required type="password" value={next} /></label>
+           <button className={`${btnPrimary} w-fit`} type="submit">Update password</button>
+         </form>
+       </Card>
+diff --git a/src/App.tsx b/src/App.tsx
+index b713cad..05791fb 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -948,6 +948,7 @@ function Site() {
+ 
+   return (
+     <main className="relative overflow-x-clip">
++      <a href="#top" className="site-skip-link" onClick={e => { e.preventDefault(); const target = document.getElementById("top"); target?.focus({ preventScroll: true }); target?.scrollIntoView({ behavior: "instant" }); }}>Skip to main content</a>
+       <Cursor />
+       <ScrollBar />
+       <Navigation available={navigationTargets} onSearch={openSearch} />
+@@ -959,6 +960,7 @@ function Site() {
+       <header
+         className="relative flex min-h-[100svh] flex-col justify-end overflow-hidden px-4 pb-8 pt-24 sm:px-5 md:px-10 md:pb-10 md:pt-28"
+         id="top"
++        tabIndex={-1}
+       >
+         {c.hero.style !== "particle-cinema" && (
+   <DeferredHero
+diff --git a/src/Archive.tsx b/src/Archive.tsx
+index e20fa0e..676133b 100644
+--- a/src/Archive.tsx
++++ b/src/Archive.tsx
+@@ -33,28 +33,34 @@ export function Detail({ items, index, onIndex, onClose, catName }: { items: Wor
+   const [m, setM] = useState(0);
+   useEffect(() => setM(0), [index]);
+   const go = useCallback((d: number) => onIndex((index + d + items.length) % items.length), [index, items.length, onIndex]);
++  const dialog = useRef<HTMLDialogElement>(null);
+   useEffect(() => {
+-    const k = (e: KeyboardEvent) => {
+-      if (e.key === "Escape") onClose();
+-      if (e.key === "ArrowRight") go(1);
+-      if (e.key === "ArrowLeft") go(-1);
+-    };
+-    window.addEventListener("keydown", k);
+-    const prev = document.body.style.overflow;
++    const el = dialog.current;
++    if (!el) return;
++    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
++    const overflow = document.body.style.overflow;
++    el.showModal();
+     document.body.style.overflow = "hidden";
+-    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = prev; };
+-  }, [go, onClose]);
++    return () => {
++      if (el.open) el.close();
++      document.body.style.overflow = overflow;
++      if (previous?.isConnected) previous.focus({ preventScroll: true });
++    };
++  }, []);
+ 
+-  const cur = media[m];
++  const cur = media[Math.min(m, Math.max(0, media.length - 1))];
+   const embed = cur?.type === "video" ? embedUrl(cur.src) : null;
+   const tags = (w.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+   const meta = [w.year, w.location].filter(Boolean).join(" · ");
+ 
+   return createPortal(
+-    <div aria-label={w.title} aria-modal="true" className="fixed inset-0 z-[95] overflow-y-auto bg-black/90 backdrop-blur-md" onClick={onClose} role="dialog">
++    <dialog ref={dialog} aria-label={w.title} className="fixed inset-0 m-0 h-[100dvh] max-h-none w-full max-w-none overflow-y-auto bg-black/90 text-white backdrop:bg-black/90 backdrop-blur-md project-detail-dialog" onClick={onClose} onCancel={e => { e.preventDefault(); onClose(); }} onKeyDown={e => {
++      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (e.target instanceof Element && e.target.closest("video,iframe,input,select,textarea,[contenteditable]"))) return;
++      if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); go(e.key === "ArrowRight" ? 1 : -1); }
++    }}>
+       <div className="mx-auto flex min-h-full max-w-7xl items-center px-4 py-16 md:px-10">
+         <div className={`grid w-full gap-6 ${media.length ? "lg:grid-cols-[1.6fr_1fr]" : "mx-auto max-w-2xl"}`} onClick={(e) => e.stopPropagation()}>
+-          {media.length > 0 && (
++          {cur && (
+             <div>
+               <div className="overflow-hidden rounded-2xl border border-white/15 bg-black">
+                 {cur.type === "image" ? (
+@@ -116,8 +122,8 @@ export function Detail({ items, index, onIndex, onClose, catName }: { items: Wor
+           </div>
+         </div>
+       </div>
+-      <button aria-label="Close" className="fixed right-5 top-5 z-10 flex h-12 w-12 items-center justify-center rounded-full border border-white/30 bg-black/50 text-xl transition hover:bg-acid hover:text-black" onClick={onClose} type="button">✕</button>
+-    </div>,
++      <button autoFocus aria-label="Close project details" className="fixed right-5 top-5 z-10 flex h-12 w-12 items-center justify-center rounded-full border border-white/30 bg-black/50 text-xl transition hover:bg-acid hover:text-black" onClick={e => { e.stopPropagation(); onClose(); }} type="button">✕</button>
++    </dialog>,
+     document.body,
+   );
+ }
+diff --git a/src/index.css b/src/index.css
+index 9731758..6a57fe2 100644
+--- a/src/index.css
++++ b/src/index.css
+@@ -395,3 +395,25 @@ html[data-site-motion="reduced"] :is(.slide:hover .slide-img,.film-frame:hover,.
+ .quick-search button { cursor: pointer !important; }
+ .quick-search input { cursor: text !important; }
+ @media (min-width: 640px) { .hero-fit-name { font-size: clamp(3.2rem, 9vw, 9rem); } }
++
++/* Keyboard access: retain the design while exposing a high-contrast focus cue. */
++:where(a, button, input, select, textarea, [tabindex]):focus-visible {
++  outline: 2px solid var(--color-acid);
++  outline-offset: 3px;
++  box-shadow: 0 0 0 2px #08080c;
++}
++.site-skip-link {
++  position: fixed;
++  z-index: 200;
++  top: 0.75rem;
++  left: 0.75rem;
++  padding: 0.75rem 1rem;
++  background: var(--color-acid);
++  color: #08080c;
++  font-weight: 700;
++  border-radius: 0.5rem;
++  transform: translateY(-200%);
++}
++.site-skip-link:focus { transform: none; }
++.project-detail-dialog, .project-detail-dialog * { cursor: auto; }
++.project-detail-dialog :is(a, button) { cursor: pointer; }
+diff --git a/supabase/functions/server/index.tsx b/supabase/functions/server/index.tsx
+index 2d263c7..a509fa8 100644
+--- a/supabase/functions/server/index.tsx
++++ b/supabase/functions/server/index.tsx
+@@ -2,6 +2,8 @@ import { analyticsDays, recordAnalytics, events, type EventName } from "./analyt
+ import { Hono } from "npm:hono";
+ import { cors } from "npm:hono/cors";
+ import { logger } from "npm:hono/logger";
++import { bodyLimit } from "npm:hono/body-limit";
++import { passwordOK, sessionOK, mediaType } from "./security.ts";
+ import * as kv from "./kv_store.tsx";
+ import { createClient } from "jsr:@supabase/supabase-js@2.49.8";
+ const app = new Hono();
+@@ -23,6 +25,13 @@ app.use(
+ 
+ const P = "/make-server-49d7236d";
+ const BUCKET = "make-49d7236d-portfolio";
++const MiB = 1024 * 1024;
++const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ error: "Request too large" }, 413) });
++app.use(`${P}/*`, async (c, next) => {
++  c.header("X-Content-Type-Options", "nosniff");
++  if (new URL(c.req.url).pathname.startsWith(`${P}/admin/`)) c.header("Cache-Control", "no-store");
++  await next();
++});
+ 
+ // ---------- helpers ----------
+ const enc = new TextEncoder();
+@@ -35,9 +44,9 @@ const rand = (n = 24) => toHex(crypto.getRandomValues(new Uint8Array(n)));
+ const clip = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
+ const today = () => new Date().toISOString().slice(0, 10);
+ 
+-async function newSession() {
++async function newSession(version: string) {
+   const token = rand(32);
+-  await kv.set(`session:${token}`, { exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
++  await kv.set(`session:${token}`, { exp: Date.now() + 1000 * 60 * 60 * 24 * 7, version });
+   return token;
+ }
+ 
+@@ -119,10 +128,12 @@ app.get(`${P}/content`, async (c) => {
+   }
+ });
+ 
+-app.post(`${P}/contact`, async (c) => {
++app.post(`${P}/contact`, limit(64 * 1024), async (c) => {
+   try {
+-    const b = await c.req.json();
++    const b = await c.req.json().catch(() => null);
++    if (!b || typeof b !== "object" || Array.isArray(b)) return c.json({ error: "Invalid request" }, 400);
+     if (b.hp_check) return c.json({ ok: true }); // honeypot (a field real visitors never see or fill)
++    if ([b.name, b.email, b.message, b.service].some(v => v !== undefined && typeof v !== "string")) return c.json({ error: "Invalid contact fields" }, 400);
+     const name = clip(b.name, 120), email = clip(b.email, 200), message = clip(b.message, 5000);
+     if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || message.length < 5) return c.json({ error: "Please fill in name, a valid email and a message." }, 400);
+     const day = `rate:contact:${today()}`;
+@@ -153,7 +164,7 @@ app.post(`${P}/contact`, async (c) => {
+   }
+ });
+ 
+-app.post(`${P}/track`, async (c) => {
++app.post(`${P}/track`, limit(1024), async (c) => {
+   try {
+     const b = await c.req.json().catch(() => ({}));
+     const k = `stat:day:${today()}`;
+@@ -165,7 +176,7 @@ app.post(`${P}/track`, async (c) => {
+ });
+ 
+ // Public aggregate analytics. No caller-controlled dates, raw URLs or visitor identifiers.
+-app.post(`${P}/analytics/event`, async (c) => {
++app.post(`${P}/analytics/event`, limit(1024), async (c) => {
+   if (c.req.header("DNT") === "1" || c.req.header("Sec-GPC") === "1") return c.json({ok:true});
+   try {
+     const raw = await c.req.text();
+@@ -180,41 +191,51 @@ app.post(`${P}/analytics/event`, async (c) => {
+ // ---------- admin auth ----------
+ app.get(`${P}/admin/status`, async (c) => c.json({ configured: !!(await kv.get("admin:cred")) }));
+ 
+-app.post(`${P}/admin/setup`, async (c) => {
++app.post(`${P}/admin/setup`, limit(4096), async (c) => {
+   try {
+     if (await kv.get("admin:cred")) return c.json({ error: "Admin is already set up." }, 403);
+-    const { password } = await c.req.json();
+-    if (typeof password !== "string" || password.length < 8) return c.json({ error: "Password must be at least 8 characters." }, 400);
+-    const salt = rand(16);
+-    await kv.set("admin:cred", { salt, hash: await hash(password, salt) });
+-    return c.json({ token: await newSession() });
++    const secret = Deno.env.get("ADMIN_SETUP_SECRET") ?? "";
++    if (secret.length < 32 || secret.length > 256) return c.json({ error: "First-time setup is disabled. Configure ADMIN_SETUP_SECRET on the server." }, 403);
++    const b = await c.req.json().catch(() => null);
++    if (!b || typeof b.setupSecret !== "string" || b.setupSecret !== secret) return c.json({ error: "Invalid setup secret." }, 403);
++    if (!passwordOK(b.password)) return c.json({ error: "Password must contain 12–256 characters." }, 400);
++    const salt = rand(16), sessionVersion = rand(16);
++    const cred = { salt, hash: await hash(b.password, salt), sessionVersion };
++    // Insert rather than upsert: concurrent first-time requests cannot overwrite the owner.
++    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
++    const { error } = await db.from("kv_store_49d7236d").insert({ key: "admin:cred", value: cred });
++    if (error?.code === "23505") return c.json({ error: "Admin is already set up." }, 403);
++    if (error) throw error;
++    return c.json({ token: await newSession(sessionVersion) });
+   } catch (e) { console.log("setup error", e); return c.json({ error: "Setup failed" }, 500); }
+ });
+ 
+-app.post(`${P}/admin/login`, async (c) => {
++app.post(`${P}/admin/login`, limit(8192), async (c) => {
+   try {
+     const ip = ipOf(c);
+     if (await throttled(ip)) return c.json({ error: "Too many attempts. Try again in 10 minutes." }, 429);
+     const cred = await kv.get("admin:cred");
+     if (!cred) return c.json({ error: "Admin is not set up yet." }, 400);
+-    const { password } = await c.req.json();
+-    if (typeof password !== "string" || (await hash(password, cred.salt)) !== cred.hash) {
++    const b = await c.req.json().catch(() => null);
++    const password = b?.password;
++    // Permit legacy passwords on login; the stronger policy applies when creating/changing one.
++    if (typeof password !== "string" || password.length > 1024 || (await hash(password, cred.salt)) !== cred.hash) {
+       await recordFail(ip);
+       return c.json({ error: "Incorrect password." }, 401);
+     }
+     await kv.del(`login:${ip}`);
+-    return c.json({ token: await newSession() });
++    return c.json({ token: await newSession(cred.sessionVersion ?? "legacy") });
+   } catch (e) { console.log("login error", e); return c.json({ error: "Login failed" }, 500); }
+ });
+ 
+ // everything below requires a valid admin session
+ app.use(`${P}/admin/*`, async (c, next) => {
+   const path = new URL(c.req.url).pathname;
+-  if (/\/admin\/(status|setup|login)$/.test(path)) return next();
++  if ([`${P}/admin/status`, `${P}/admin/setup`, `${P}/admin/login`].includes(path)) return next();
+   const token = c.req.header("X-Admin-Token");
+-  if (!token) return c.json({ error: "Unauthorized" }, 401);
+-  const sess = await kv.get(`session:${token}`);
+-  if (!sess || sess.exp < Date.now()) {
++  if (!token || !/^[a-f0-9]{64}$/.test(token)) return c.json({ error: "Unauthorized" }, 401);
++  const [sess, cred] = await Promise.all([kv.get(`session:${token}`), kv.get("admin:cred")]);
++  if (!sessionOK(sess, cred, Date.now())) {
+     if (sess) await kv.del(`session:${token}`);
+     return c.json({ error: "Session expired. Please sign in again." }, 401);
+   }
+@@ -226,16 +247,17 @@ app.post(`${P}/admin/logout`, async (c) => {
+   return c.json({ ok: true });
+ });
+ 
+-app.post(`${P}/admin/password`, async (c) => {
++app.post(`${P}/admin/password`, limit(8192), async (c) => {
+   try {
+-    const { current, next } = await c.req.json();
++    const b = await c.req.json().catch(() => null);
+     const cred = await kv.get("admin:cred");
+-    if ((await hash(String(current), cred.salt)) !== cred.hash) return c.json({ error: "Current password is incorrect." }, 400);
+-    if (typeof next !== "string" || next.length < 8) return c.json({ error: "New password must be at least 8 characters." }, 400);
++    if (!cred || typeof b?.current !== "string" || b.current.length > 1024 || (await hash(b.current, cred.salt)) !== cred.hash) return c.json({ error: "Current password is incorrect." }, 400);
++    if (!passwordOK(b.next)) return c.json({ error: "New password must contain 12–256 characters." }, 400);
++    if (b.next === b.current) return c.json({ error: "Choose a different password." }, 400);
+     const salt = rand(16);
+-    await kv.set("admin:cred", { salt, hash: await hash(next, salt) });
+-    const old = await kv.getByPrefix("session:");
+-    return c.json({ ok: true, note: old.length ? "Other sessions remain until they expire." : "" });
++    // All previous sessions become invalid immediately on their next authenticated request.
++    await kv.set("admin:cred", { salt, hash: await hash(b.next, salt), sessionVersion: rand(16) });
++    return c.json({ ok: true, note: "All previous sessions revoked. Sign in again." });
+   } catch (e) { console.log("password error", e); return c.json({ error: "Could not change password" }, 500); }
+ });
+ 
+@@ -250,13 +272,13 @@ app.get(`${P}/admin/workspace`, async (c) => {
+   const [draft, previous] = await Promise.all([kv.get("site:workspace:draft"),kv.get("site:workspace:previous")]);
+   c.header("Cache-Control","no-store");return c.json({draft:draft??null,previous:previous??null});
+ });
+-app.put(`${P}/admin/workspace/draft`, async (c) => {
++app.put(`${P}/admin/workspace/draft`, limit(3 * MiB), async (c) => {
+   const {content,base}=await c.req.json();
+   if(!validSiteContent(content)||!(base===null||typeof base==="string"))return c.json({error:"Invalid draft or content exceeds size limit"},400);
+   await kv.set("site:workspace:draft",{content,base,at:new Date().toISOString()});return c.json({ok:true});
+ });
+ app.delete(`${P}/admin/workspace/draft`, async (c) => {await kv.del("site:workspace:draft");return c.json({ok:true});});
+-app.put(`${P}/admin/content`, async (c) => {
++app.put(`${P}/admin/content`, limit(3 * MiB), async (c) => {
+   try {
+     const { content, expectedUpdatedAt } = await c.req.json();
+     if (!validSiteContent(content)) return c.json({ error: "Invalid content or content exceeds size limit" }, 400);
+@@ -291,7 +313,7 @@ app.get(`${P}/admin/messages`, async (c) => {
+   list.sort((a: any, b: any) => (a.createdAt < b.createdAt ? 1 : -1));
+   return c.json({ messages: list });
+ });
+-app.patch(`${P}/admin/messages/:id`, async (c) => {
++app.patch(`${P}/admin/messages/:id`, limit(64 * 1024), async (c) => {
+   const id = c.req.param("id");
+   const m = await kv.get(`msg:${id}`);
+   if (!m) return c.json({ error: "Not found" }, 404);
+@@ -430,7 +452,7 @@ app.get(`${P}/admin/posts/:id`, async (c) => {
+   const post = await kv.get(`post:${c.req.param("id")}`);
+   return post ? c.json({ post }) : c.json({ error: "Not found" }, 404);
+ });
+-app.put(`${P}/admin/posts/:id`, async (c) => {
++app.put(`${P}/admin/posts/:id`, limit(2 * MiB), async (c) => {
+   try {
+     const id = c.req.param("id");
+     if (!/^[a-z0-9-]{6,40}$/.test(id)) return c.json({ error: "Invalid id" }, 400);
+@@ -454,7 +476,7 @@ app.delete(`${P}/admin/posts/:id`, async (c) => {
+ });
+ 
+ // ---------- image upload (public bucket so the site can display images) ----------
+-app.post(`${P}/admin/upload`, async (c) => {
++app.post(`${P}/admin/upload`, limit(51 * MiB), async (c) => {
+   try {
+     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+     const { data: buckets } = await supabase.storage.listBuckets();
+@@ -462,6 +484,7 @@ app.post(`${P}/admin/upload`, async (c) => {
+     const form = await c.req.parseBody();
+     const file = form["file"];
+     if (!(file instanceof File)) return c.json({ error: "Choose a file to upload." }, 400);
++    if (!file.size) return c.json({ error: "Empty file." }, 400);
+     const isModel = /\.glb$/i.test(file.name);
+     const isPdf = /\.pdf$/i.test(file.name);
+     const isVideo = !isModel && !isPdf && file.type.startsWith("video/");
+@@ -476,10 +499,12 @@ app.post(`${P}/admin/upload`, async (c) => {
+       const header = new DataView(bytes);
+       if (header.getUint32(0, true) !== 0x46546c67 || header.getUint32(4, true) !== 2 || header.getUint32(8, true) !== bytes.byteLength || header.getUint32(16,true)!==0x4e4f534a || header.getUint32(12,true)>bytes.byteLength-20) return c.json({ error: "Invalid GLB 2.0 file." }, 400);
+     }
++    const detected = isModel ? "model/gltf-binary" : isPdf ? "application/pdf" : mediaType(new Uint8Array(bytes), file.type);
++    if (!detected) return c.json({ error: "Unsupported or invalid media. Use PNG, JPEG, WebP, GIF, AVIF, MP4, MOV or WebM. SVG uploads are disabled." }, 400);
+     const safe = file.name.toLowerCase().replace(/[^a-z0-9.]+/g, "-").slice(-60);
+     const path = isModel ? `models/${Date.now()}-${crypto.randomUUID()}-${safe}` : isPdf ? `documents/${Date.now()}-${crypto.randomUUID()}-${safe}` : `${Date.now()}-${safe}`;
+-    const { error } = await supabase.storage.from(BUCKET).upload(path, bytes, { contentType: isModel ? "model/gltf-binary" : isPdf ? "application/pdf" : file.type, cacheControl: "31536000" });
+-    if (error) { console.log("upload error", error); return c.json({ error: error.message }, 500); }
++    const { error } = await supabase.storage.from(BUCKET).upload(path, bytes, { contentType: detected, cacheControl: "31536000" });
++    if (error) { console.log("upload error", error); return c.json({ error: "Upload failed" }, 500); }
+     const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
+     return c.json({ url: data.publicUrl });
+   } catch (e) { console.log("upload exception", e); return c.json({ error: "Upload failed" }, 500); }
+diff --git a/supabase/functions/server/security.ts b/supabase/functions/server/security.ts
+new file mode 100644
+index 0000000..c49b163
+--- /dev/null
++++ b/supabase/functions/server/security.ts
+@@ -0,0 +1,20 @@
++export function passwordOK(value: unknown): value is string {
++  return typeof value === "string" && value.length >= 12 && value.length <= 256;
++}
++export function sessionOK(session: any, credential: any, now: number): boolean {
++  return !!credential && !!session && typeof session.exp === "number" && Number.isFinite(session.exp)
++    && session.exp > now && (session.version ?? "legacy") === (credential.sessionVersion ?? "legacy");
++}
++// Coarse signature checks, not a full decoder or malware scanner.
++export function mediaType(bytes: Uint8Array, declared: string): string | null {
++  const ascii = (offset: number, value: string) => value.split("").every((ch, i) => bytes[offset + i] === ch.charCodeAt(0));
++  const match = (...head: number[]) => head.every((v, i) => bytes[i] === v);
++  if (declared === "image/png" && match(137,80,78,71,13,10,26,10)) return declared;
++  if (declared === "image/jpeg" && match(255,216,255)) return declared;
++  if (declared === "image/webp" && ascii(0,"RIFF") && ascii(8,"WEBP")) return declared;
++  if (declared === "image/gif" && (ascii(0,"GIF87a") || ascii(0,"GIF89a"))) return declared;
++  if (declared === "image/avif" && ascii(4,"ftyp") && (ascii(8,"avif") || ascii(8,"avis"))) return declared;
++  if (declared === "video/webm" && match(26,69,223,163)) return declared;
++  if (["video/mp4", "video/quicktime"].includes(declared) && ascii(4,"ftyp")) return declared;
++  return null;
++}

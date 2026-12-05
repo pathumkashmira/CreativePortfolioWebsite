@@ -1,5 +1,6 @@
 import { defaultNavigation, normalizeNavigation, type NavigationSettings } from "./navConfig";
-import { robotsPolicy } from "./seoPolicy";
+import { robotsPolicy, setCanonical } from "./seoPolicy";
+import { absoluteUrl, siteOrigin } from "./seoUrls";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { projectId, publicAnonKey } from "../utils/supabase/info";
 
@@ -1084,9 +1085,8 @@ export { merge };
 /** Keep title, meta tags and JSON-LD in sync with dashboard content */
 export function useSeo(c: Content) {
   useEffect(() => {
-    let site = location.origin;
-    try { const candidate = new URL(c.seo.siteUrl); if (/^https?:$/.test(candidate.protocol)) site = candidate.origin; } catch { /* Use current origin for invalid settings. */ }
-    const abs = (u: string) => { try { return new URL(u, site + "/").href; } catch { return site + "/"; } };
+    const site = siteOrigin(c.seo.siteUrl, location.origin);
+    const abs = (u: string) => absoluteUrl(u, site);
     const setMeta = (sel: string, attr: string, val: string) => {
       let el = document.head.querySelector<HTMLMetaElement>(sel);
       if (!el) {
@@ -1102,15 +1102,16 @@ export function useSeo(c: Content) {
     setMeta('meta[property="og:type"]', "content", "website");
     setMeta('meta[property="og:url"]', "content", site + "/");
     setMeta('meta[name="description"]', "content", c.seo.description);
-    setMeta('meta[name="keywords"]', "content", c.seo.keywords);
+    setMeta('meta[name="keywords"]', "content", [...new Map(c.seo.keywords.split(",").map(v => v.trim()).filter(Boolean).map(v => [v.toLowerCase(), v])).values()].join(", "));
     setMeta('meta[property="og:title"]', "content", c.seo.title);
     setMeta('meta[property="og:description"]', "content", c.seo.description);
-    setMeta('meta[property="og:image"]', "content", abs(c.seo.ogImage));
+    const shareImage = abs(c.seo.ogImage) || abs("/works/1.png");
+    setMeta('meta[property="og:image"]', "content", shareImage);
+    setMeta('meta[property="og:image:alt"]', "content", `Selected portfolio work by ${c.hero.first} ${c.hero.last}`);
     setMeta('meta[name="twitter:title"]', "content", c.seo.title);
     setMeta('meta[name="twitter:description"]', "content", c.seo.description);
-    setMeta('meta[name="twitter:image"]', "content", abs(c.seo.ogImage));
-    const canon = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (canon) canon.href = `${site}/`;
+    setMeta('meta[name="twitter:image"]', "content", shareImage);
+    setCanonical(`${site}/`);
     const graph = {
       "@context": "https://schema.org",
       "@graph": [
@@ -1125,14 +1126,14 @@ export function useSeo(c: Content) {
         {
           "@type": "Person",
           "@id": `${site}/#person`,
-          name: "Pethum Kashmira",
+          name: `${c.hero.first} ${c.hero.last}`,
           alternateName: c.profile.aliases.filter(Boolean),
           url: `${site}/`,
-          image: abs(c.seo.ogImage),
+          image: shareImage,
           description: c.profile.bio,
           email: `mailto:${c.profile.email}`,
           jobTitle: c.profile.role,
-          sameAs: c.links.filter((l) => l.url).map((l) => l.url),
+          sameAs: c.links.filter(l => /^https?:\/\//i.test(l.url)).map(l => abs(l.url)).filter(Boolean),
         },
         ...(c.sections.some(s => (s.id === "archive" || s.id === "featured") && s.show) ? [{
           "@type": "ItemList",

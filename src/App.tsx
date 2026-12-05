@@ -16,7 +16,7 @@ import { ShowreelPlayer, ShowreelSection, ShowreelTrigger, showreelSource } from
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { DeferredHero, LoadBoundary, PageLoading, PageError } from "./Deferred";
 import { usePath } from "./router";
-import { robotsPolicy } from "./seoPolicy";
+import { robotsPolicy, setCanonical } from "./seoPolicy";
 import ProjectInquiry from "./ProjectInquiry";
 
 import Archive, { Detail } from "./Archive";
@@ -948,6 +948,7 @@ function Site() {
 
   return (
     <main className="relative overflow-x-clip">
+      <a href="#top" className="site-skip-link" onClick={e => { e.preventDefault(); const target = document.getElementById("top"); target?.focus({ preventScroll: true }); target?.scrollIntoView({ behavior: "instant" }); }}>Skip to main content</a>
       <Cursor />
       <ScrollBar />
       <Navigation available={navigationTargets} onSearch={openSearch} />
@@ -959,6 +960,7 @@ function Site() {
       <header
         className="relative flex min-h-[100svh] flex-col justify-end overflow-hidden px-4 pb-8 pt-24 sm:px-5 md:px-10 md:pb-10 md:pt-28"
         id="top"
+        tabIndex={-1}
       >
         {c.hero.style !== "particle-cinema" && (
   <DeferredHero
@@ -1173,6 +1175,7 @@ function AdminMeta({ children }: { children: ReactNode }) {
     const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
     const previous = document.title;
     if (robots) robots.content = robotsPolicy(true);
+    setCanonical("");
     document.title = "Portfolio Admin";
     return () => { if (robots) robots.content = robotsPolicy(); document.title = previous; };
   }, []);

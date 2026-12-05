@@ -1,6 +1,7 @@
 import { coverImageProps, optimizedCover } from "./coverImages";
 import { trackEvent } from "./analytics";
-import { robotsPolicy } from "./seoPolicy";
+import { robotsPolicy, setCanonical } from "./seoPolicy";
+import { absoluteUrl, canonicalUrl, siteOrigin } from "./seoUrls";
 import { useEffect, useRef, useState } from "react";
 import { projectHref, useContentCtx, type Work } from "./content";
 import { embedUrl } from "./Video";
@@ -43,12 +44,10 @@ function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, n
       cleanups.push(() => { if (!existing) el!.remove(); else if (old === null) el!.removeAttribute("content"); else el!.content = old; });
     };
     const description = (work?.caseBrief || work?.description || "Explore the portfolio.").replace(/\s+/g, " ").slice(0, 160);
-    const absolute = (path: string) => {
-      try { return new URL(path, siteUrl || location.origin).href; }
-      catch { try { return new URL(path, location.origin).href; } catch { return location.href; } }
-    };
-    const canonical = absolute(work ? projectHref(work) : location.pathname + location.search);
-    const image = work?.image || fallbackImage;
+    const origin = siteOrigin(siteUrl, location.origin);
+    const absolute = (path: string) => absoluteUrl(path, origin);
+    const canonical = canonicalUrl(work ? projectHref(work) : location.pathname + location.search, origin);
+    const image = absolute(work?.image || "") || absolute(fallbackImage) || absolute("/works/1.png");
     set("name", "description", description);
     set("property", "og:title", document.title);
     set("property", "og:description", description);
@@ -58,7 +57,7 @@ function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, n
     set("name", "twitter:description", description);
     if (image) {
       const abs = absolute(image);
-      set("property", "og:image", abs); set("name", "twitter:image", abs);
+      set("property", "og:image", abs); set("name", "twitter:image", abs); set("property", "og:image:alt", work?.title || name);
     }
     set("name", "robots", robotsPolicy(!work));
     const ld = document.head.querySelector('script[type="application/ld+json"]');
@@ -67,8 +66,7 @@ function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, n
       ld.textContent = work ? JSON.stringify({ "@context": "https://schema.org", "@type": "CreativeWork", name: work.title, description, url: canonical, ...(image ? { image: absolute(image) } : {}), creator: { "@type": "Person", name } }) : "";
       cleanups.push(() => { ld.textContent = before; });
     }
-    const link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (link) { const old = link.getAttribute("href"); link.href = canonical; cleanups.push(() => old === null ? link.removeAttribute("href") : link.setAttribute("href", old)); }
+    setCanonical(canonical);
     return () => { document.title = previousTitle; cleanups.reverse().forEach(fn => fn()); };
   }, [work, loaded, siteUrl, name, fallbackImage]);
 }

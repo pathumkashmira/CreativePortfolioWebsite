@@ -33,28 +33,34 @@ export function Detail({ items, index, onIndex, onClose, catName }: { items: Wor
   const [m, setM] = useState(0);
   useEffect(() => setM(0), [index]);
   const go = useCallback((d: number) => onIndex((index + d + items.length) % items.length), [index, items.length, onIndex]);
+  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      if (e.key === "ArrowRight") go(1);
-      if (e.key === "ArrowLeft") go(-1);
-    };
-    window.addEventListener("keydown", k);
-    const prev = document.body.style.overflow;
+    const el = dialog.current;
+    if (!el) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const overflow = document.body.style.overflow;
+    el.showModal();
     document.body.style.overflow = "hidden";
-    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = prev; };
-  }, [go, onClose]);
+    return () => {
+      if (el.open) el.close();
+      document.body.style.overflow = overflow;
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, []);
 
-  const cur = media[m];
+  const cur = media[Math.min(m, Math.max(0, media.length - 1))];
   const embed = cur?.type === "video" ? embedUrl(cur.src) : null;
   const tags = (w.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
   const meta = [w.year, w.location].filter(Boolean).join(" · ");
 
   return createPortal(
-    <div aria-label={w.title} aria-modal="true" className="fixed inset-0 z-[95] overflow-y-auto bg-black/90 backdrop-blur-md" onClick={onClose} role="dialog">
+    <dialog ref={dialog} aria-label={w.title} className="fixed inset-0 m-0 h-[100dvh] max-h-none w-full max-w-none overflow-y-auto bg-black/90 text-white backdrop:bg-black/90 backdrop-blur-md project-detail-dialog" onClick={onClose} onCancel={e => { e.preventDefault(); onClose(); }} onKeyDown={e => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (e.target instanceof Element && e.target.closest("video,iframe,input,select,textarea,[contenteditable]"))) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); go(e.key === "ArrowRight" ? 1 : -1); }
+    }}>
       <div className="mx-auto flex min-h-full max-w-7xl items-center px-4 py-16 md:px-10">
         <div className={`grid w-full gap-6 ${media.length ? "lg:grid-cols-[1.6fr_1fr]" : "mx-auto max-w-2xl"}`} onClick={(e) => e.stopPropagation()}>
-          {media.length > 0 && (
+          {cur && (
             <div>
               <div className="overflow-hidden rounded-2xl border border-white/15 bg-black">
                 {cur.type === "image" ? (
@@ -116,8 +122,8 @@ export function Detail({ items, index, onIndex, onClose, catName }: { items: Wor
           </div>
         </div>
       </div>
-      <button aria-label="Close" className="fixed right-5 top-5 z-10 flex h-12 w-12 items-center justify-center rounded-full border border-white/30 bg-black/50 text-xl transition hover:bg-acid hover:text-black" onClick={onClose} type="button">✕</button>
-    </div>,
+      <button autoFocus aria-label="Close project details" className="fixed right-5 top-5 z-10 flex h-12 w-12 items-center justify-center rounded-full border border-white/30 bg-black/50 text-xl transition hover:bg-acid hover:text-black" onClick={e => { e.stopPropagation(); onClose(); }} type="button">✕</button>
+    </dialog>,
     document.body,
   );
 }

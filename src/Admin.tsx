@@ -1,3 +1,6 @@
+import { buildSitemap, type SitemapPost } from "./sitemap";
+import { indexingBlockedAtBuild } from "./seoPolicy";
+import { validCanonicalOrigin } from "./seoUrls";
 import ContentWorkspace from "./ContentWorkspace";
 import ThumbnailMaker from "./ThumbnailMaker";
 import AnalyticsDashboard from "./AnalyticsDashboard";
@@ -141,7 +144,7 @@ function ImageInput({ value, onChange, token, notify, kind = "image" }: { value:
       <div className="grid flex-1 gap-2">
         <input className={inputCls} onChange={(e) => onChange(e.target.value)} placeholder={isVideo ? "Video URL (MP4/WebM, YouTube or Vimeo) or upload" : "Image URL or upload"} value={value} />
         <div className="flex flex-wrap items-center gap-2">
-          <input accept={isVideo ? "video/mp4,video/webm,video/*" : "image/*"} className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} ref={ref} type="file" />
+          <input accept={isVideo ? "video/mp4,video/webm,video/quicktime" : "image/png,image/jpeg,image/webp,image/gif,image/avif"} className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} ref={ref} type="file" />
           <button className={`${btnGhost} !px-3 !py-1.5 text-xs`} disabled={busy} onClick={() => ref.current?.click()} type="button">{busy ? "Uploading..." : isVideo ? "Upload video" : "Upload image"}</button>
           {value && <button className={`${btnGhost} !px-3 !py-1.5 text-xs`} onClick={() => onChange("")} type="button">Remove</button>}
           {isVideo && <span className="text-[11px] text-white/40">MP4/WebM under 50 MB. Short loops (5–15 s) work best.</span>}
@@ -175,10 +178,10 @@ function GalleryInput({ value, onChange, token, notify }: { value: string[]; onC
         {value.map((u, i) => (
           <div className="group relative h-20 w-28 overflow-hidden rounded-lg border border-white/15" key={u + i}>
             <img alt="" className="h-full w-full object-cover" src={u} />
-            <button aria-label="Remove photo" className="absolute right-1 top-1 hidden h-6 w-6 rounded-full bg-black/80 text-xs text-white group-hover:block" onClick={() => onChange(value.filter((_, x) => x !== i))} type="button">✕</button>
+            <button aria-label="Remove photo" className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-full bg-black/80 text-xs text-white" onClick={() => onChange(value.filter((_, x) => x !== i))} type="button">✕</button>
           </div>
         ))}
-        <input accept="image/*" className="hidden" multiple onChange={(e) => e.target.files?.length && add(e.target.files)} ref={ref} type="file" />
+        <input accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className="hidden" multiple onChange={(e) => e.target.files?.length && add(e.target.files)} ref={ref} type="file" />
         <button className="flex h-20 w-28 items-center justify-center rounded-lg border border-dashed border-white/30 text-xs text-white/60 transition hover:border-acid hover:text-acid" disabled={busy} onClick={() => ref.current?.click()} type="button">{busy ? "Uploading..." : "+ Add photos"}</button>
       </div>
       <p className="mt-2 text-[11px] text-white/40">Select several photos at once. They appear as a carousel in the work's detail view.</p>
@@ -347,6 +350,7 @@ function AuthScreen({ onAuth }: { onAuth: (t: string) => void }) {
   const [offline, setOffline] = useState(false);
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
+  const [setupSecret, setSetupSecret] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -360,7 +364,7 @@ function AuthScreen({ onAuth }: { onAuth: (t: string) => void }) {
     if (!configured && pw !== pw2) return setErr("Passwords do not match.");
     setBusy(true);
     try {
-      const r = await api<{ token: string }>(configured ? "/admin/login" : "/admin/setup", { body: { password: pw } });
+      const r = await api<{ token: string }>(configured ? "/admin/login" : "/admin/setup", { body: { password: pw, ...(configured ? {} : { setupSecret }) } });
       onAuth(r.token);
     } catch (e) {
       setErr((e as Error).message);
@@ -375,7 +379,7 @@ function AuthScreen({ onAuth }: { onAuth: (t: string) => void }) {
         <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-full bg-acid font-bold text-black">PK</div>
         <h1 className="text-3xl font-semibold tracking-tight">{configured === false ? "Create admin password" : "Dashboard sign in"}</h1>
         <p className="mt-2 text-sm text-white/55">
-          {configured === false ? "First-time setup. Choose a strong password now. It protects your whole dashboard." : "Manage your portfolio content, SEO and messages."}
+          {configured === false ? "First-time setup requires the private ADMIN_SETUP_SECRET configured in Supabase. Choose a password of at least 12 characters." : "Manage your portfolio content, SEO and messages."}
         </p>
         {offline ? (
           <p className="mt-6 rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300">
@@ -385,8 +389,9 @@ function AuthScreen({ onAuth }: { onAuth: (t: string) => void }) {
           <p className="mt-6 text-sm text-white/50">Connecting...</p>
         ) : (
           <div className="mt-6 grid gap-4">
-            <label><Label>Password</Label><input autoFocus className={inputCls} minLength={configured ? 1 : 8} onChange={(e) => setPw(e.target.value)} required type="password" value={pw} /></label>
-            {!configured && <label><Label>Confirm password</Label><input className={inputCls} onChange={(e) => setPw2(e.target.value)} required type="password" value={pw2} /></label>}
+            <label><Label>Password</Label><input autoFocus className={inputCls} minLength={configured ? 1 : 12} maxLength={configured ? 1024 : 256} autoComplete={configured ? "current-password" : "new-password"} onChange={(e) => setPw(e.target.value)} required type="password" value={pw} /></label>
+            {!configured && <label><Label>Setup secret</Label><input className={inputCls} type="password" autoComplete="off" required minLength={32} maxLength={256} value={setupSecret} onChange={e=>setSetupSecret(e.target.value)} /></label>}
+            {!configured && <label><Label>Confirm password</Label><input className={inputCls} onChange={(e) => setPw2(e.target.value)} required type="password" autoComplete="new-password" maxLength={256} value={pw2} /></label>}
             {err && <p className="text-sm text-red-400" role="alert">{err}</p>}
             <button className={btnPrimary} disabled={busy} type="submit">{busy ? "Please wait..." : configured ? "Sign in" : "Create password & enter"}</button>
           </div>
@@ -465,6 +470,29 @@ function Overview({ stats, draft, go }: { stats: Stats | null; draft: Content; g
 
 function SeoPanel({ draft, set, token, notify }: { draft: Content; set: (c: Content) => void; token: string; notify: (m: string, k?: "ok" | "err") => void }) {
   const s = draft.seo;
+  const [exporting, setExporting] = useState(false);
+  const [exportNote, setExportNote] = useState("");
+  const exportFile = async (kind: "sitemap" | "robots") => {
+    setExporting(true); setExportNote("");
+    try {
+      // Fetch what visitors actually receive, not the unsaved editor state.
+      const [result, posts] = await Promise.all([
+        api<{ content: Partial<Content> | null }>("/content"),
+        api<{ posts: SitemapPost[] }>("/posts"),
+      ]);
+      if (!("content" in result) || !Array.isArray(posts.posts)) throw new Error("Invalid public content response.");
+      const published = merge(result.content);
+      const files = buildSitemap(published, posts.posts);
+      const blob = new Blob([kind === "sitemap" ? files.xml : files.robots], { type: kind === "sitemap" ? "application/xml;charset=utf-8" : "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = kind === "sitemap" ? "sitemap.xml" : "robots.txt";
+      document.body.appendChild(anchor); anchor.click(); anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setExportNote(`Generated from published content (${files.count} URLs). Save the file to public/ and rebuild before launch.`);
+      notify("SEO file generated.");
+    } catch (err) { notify(err instanceof Error ? err.message : "SEO export failed", "err"); }
+    finally { setExporting(false); }
+  };
   const up = (k: keyof Content["seo"], v: string) => set({ ...draft, seo: { ...s, [k]: v } });
   const tOk = s.title.length >= 30 && s.title.length <= 60;
   const dOk = s.description.length >= 70 && s.description.length <= 160;
@@ -496,9 +524,22 @@ function SeoPanel({ draft, set, token, notify }: { draft: Content; set: (c: Cont
             </div>
           </div>
         </Card>
+        <Card title="Launch readiness">
+          <div className="grid gap-3 text-sm">
+            <p className={indexingBlockedAtBuild ? "text-amber-300" : "text-acid"}>{indexingBlockedAtBuild ? "Indexing blocked in this build. Enable only when the final domain is ready." : "Build allows indexing. Confirm deployed robots.txt and response headers."}</p>
+            <p className={validCanonicalOrigin(s.siteUrl) ? "text-acid" : "text-amber-300"}>{validCanonicalOrigin(s.siteUrl) ? "Canonical URL format is valid (connectivity not verified)." : "Enter a valid HTTPS origin without a path, query or fragment."}</p>
+            <p className="text-white/60">Publish changes first. Export the current public sitemap and robots.txt, replace the files in public/, and rebuild. Export again when projects or published articles change.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={btnPrimary} disabled={exporting} onClick={() => void exportFile("sitemap")}>Download sitemap.xml</button>
+              <button type="button" className={btnGhost} disabled={exporting} onClick={() => void exportFile("robots")}>Download robots.txt</button>
+            </div>
+            {exportNote && <p role="status" className="text-white/65">{exportNote}</p>}
+            <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" className="w-fit text-acid underline underline-offset-4">Open Google Search Console ↗</a>
+          </div>
+        </Card>
         <Card title="Included automatically">
           <ul className="grid gap-2 text-sm text-white/65">
-            {["Canonical URL and robots directives", "Open Graph and Twitter cards", "JSON-LD for Person, visible works and enabled FAQ (auto-built from your content)", "Static robots.txt, sitemap.xml and web manifest — check publishing settings before indexing"].map((t) => <li key={t}>✓ {t}</li>)}
+            {["Canonical URL and robots directives", "Open Graph and Twitter cards", "JSON-LD for Person, visible works and enabled FAQ (auto-built from your content)", "Robots directives and sitemap export — deploy exported files before indexing"].map((t) => <li key={t}>✓ {t}</li>)}
           </ul>
         </Card>
       </div>
@@ -511,15 +552,17 @@ function Security({ token, notify, onLogout }: { token: string; notify: (m: stri
   const [next, setNext] = useState("");
   const change = async (e: React.FormEvent) => {
     e.preventDefault();
-    try { await api("/admin/password", { body: { current: cur, next }, token }); notify("Password updated"); setCur(""); setNext(""); }
+    if (!window.confirm("Changing your password signs out all sessions. Continue?")) return;
+    try { await api("/admin/password", { body: { current: cur, next }, token }); onLogout(); }
     catch (er) { notify((er as Error).message, "err"); }
   };
   return (
     <div className="grid max-w-xl gap-6">
       <Card title="Change password">
+        <p className="mb-4 text-sm text-white/65">Changing your password revokes all previous sessions. Save or export unfinished drafts before proceeding.</p>
         <form className="grid gap-4" onSubmit={change}>
-          <label><Label>Current password</Label><input className={inputCls} onChange={(e) => setCur(e.target.value)} required type="password" value={cur} /></label>
-          <label><Label hint="min 8 characters">New password</Label><input className={inputCls} minLength={8} onChange={(e) => setNext(e.target.value)} required type="password" value={next} /></label>
+          <label><Label>Current password</Label><input className={inputCls} onChange={(e) => setCur(e.target.value)} required autoComplete="current-password" maxLength={1024} type="password" value={cur} /></label>
+          <label><Label hint="12–256 characters">New password</Label><input className={inputCls} minLength={12} maxLength={256} autoComplete="new-password" onChange={(e) => setNext(e.target.value)} required type="password" value={next} /></label>
           <button className={`${btnPrimary} w-fit`} type="submit">Update password</button>
         </form>
       </Card>

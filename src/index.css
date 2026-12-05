@@ -395,3 +395,25 @@ html[data-site-motion="reduced"] :is(.slide:hover .slide-img,.film-frame:hover,.
 .quick-search button { cursor: pointer !important; }
 .quick-search input { cursor: text !important; }
 @media (min-width: 640px) { .hero-fit-name { font-size: clamp(3.2rem, 9vw, 9rem); } }
+
+/* Keyboard access: retain the design while exposing a high-contrast focus cue. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-acid);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 2px #08080c;
+}
+.site-skip-link {
+  position: fixed;
+  z-index: 200;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--color-acid);
+  color: #08080c;
+  font-weight: 700;
+  border-radius: 0.5rem;
+  transform: translateY(-200%);
+}
+.site-skip-link:focus { transform: none; }
+.project-detail-dialog, .project-detail-dialog * { cursor: auto; }
+.project-detail-dialog :is(a, button) { cursor: pointer; }

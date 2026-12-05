@@ -1,0 +1,457 @@
+diff --git a/index.html b/index.html
+index 63e928c..66438f7 100755
+--- a/index.html
++++ b/index.html
+@@ -8,7 +8,6 @@
+     <meta name="keywords" content="Pethum Kashmira, pethum.dev, 3D artist Sri Lanka, CGI, product animation, creative direction, creative advertising, digital experiences" />
+     <meta name="author" content="Pethum Kashmira" />
+     <meta name="theme-color" content="#08080c" />
+-    <link rel="canonical" href="https://pethum.dev/" />
+     <link rel="manifest" href="/site.webmanifest" />
+     <link rel="preconnect" href="https://fonts.googleapis.com" />
+     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+diff --git a/public/sitemap.xml b/public/sitemap.xml
+index bb85c74..4c489fd 100644
+--- a/public/sitemap.xml
++++ b/public/sitemap.xml
+@@ -1,2 +1,6 @@
+ <?xml version="1.0" encoding="UTF-8"?>
+-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"><url><loc>https://pethum.dev/</loc><changefreq>weekly</changefreq><priority>1.0</priority><image:image><image:loc>https://pethum.dev/works/1.png</image:loc></image:image><image:image><image:loc>https://pethum.dev/works/2.png</image:loc></image:image><image:image><image:loc>https://pethum.dev/works/3.png</image:loc></image:image><image:image><image:loc>https://pethum.dev/works/4.png</image:loc></image:image><image:image><image:loc>https://pethum.dev/works/5.png</image:loc></image:image><image:image><image:loc>https://pethum.dev/works/6.png</image:loc></image:image></url></urlset>
++<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
++  <url><loc>https://pethum.dev/</loc></url>
++  <url><loc>https://pethum.dev/blog</loc></url>
++  <url><loc>https://pethum.dev/privacy</loc></url>
++</urlset>
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index 4bb4571..d7971f3 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -1,3 +1,6 @@
++import { buildSitemap, type SitemapPost } from "./sitemap";
++import { indexingBlockedAtBuild } from "./seoPolicy";
++import { validCanonicalOrigin } from "./seoUrls";
+ import ContentWorkspace from "./ContentWorkspace";
+ import ThumbnailMaker from "./ThumbnailMaker";
+ import AnalyticsDashboard from "./AnalyticsDashboard";
+@@ -467,6 +470,29 @@ function Overview({ stats, draft, go }: { stats: Stats | null; draft: Content; g
+ 
+ function SeoPanel({ draft, set, token, notify }: { draft: Content; set: (c: Content) => void; token: string; notify: (m: string, k?: "ok" | "err") => void }) {
+   const s = draft.seo;
++  const [exporting, setExporting] = useState(false);
++  const [exportNote, setExportNote] = useState("");
++  const exportFile = async (kind: "sitemap" | "robots") => {
++    setExporting(true); setExportNote("");
++    try {
++      // Fetch what visitors actually receive, not the unsaved editor state.
++      const [result, posts] = await Promise.all([
++        api<{ content: Partial<Content> | null }>("/content"),
++        api<{ posts: SitemapPost[] }>("/posts"),
++      ]);
++      if (!("content" in result) || !Array.isArray(posts.posts)) throw new Error("Invalid public content response.");
++      const published = merge(result.content);
++      const files = buildSitemap(published, posts.posts);
++      const blob = new Blob([kind === "sitemap" ? files.xml : files.robots], { type: kind === "sitemap" ? "application/xml;charset=utf-8" : "text/plain;charset=utf-8" });
++      const url = URL.createObjectURL(blob);
++      const anchor = document.createElement("a"); anchor.href = url; anchor.download = kind === "sitemap" ? "sitemap.xml" : "robots.txt";
++      document.body.appendChild(anchor); anchor.click(); anchor.remove();
++      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
++      setExportNote(`Generated from published content (${files.count} URLs). Save the file to public/ and rebuild before launch.`);
++      notify("SEO file generated.");
++    } catch (err) { notify(err instanceof Error ? err.message : "SEO export failed", "err"); }
++    finally { setExporting(false); }
++  };
+   const up = (k: keyof Content["seo"], v: string) => set({ ...draft, seo: { ...s, [k]: v } });
+   const tOk = s.title.length >= 30 && s.title.length <= 60;
+   const dOk = s.description.length >= 70 && s.description.length <= 160;
+@@ -498,9 +524,22 @@ function SeoPanel({ draft, set, token, notify }: { draft: Content; set: (c: Cont
+             </div>
+           </div>
+         </Card>
++        <Card title="Launch readiness">
++          <div className="grid gap-3 text-sm">
++            <p className={indexingBlockedAtBuild ? "text-amber-300" : "text-acid"}>{indexingBlockedAtBuild ? "Indexing blocked in this build. Enable only when the final domain is ready." : "Build allows indexing. Confirm deployed robots.txt and response headers."}</p>
++            <p className={validCanonicalOrigin(s.siteUrl) ? "text-acid" : "text-amber-300"}>{validCanonicalOrigin(s.siteUrl) ? "Canonical URL format is valid (connectivity not verified)." : "Enter a valid HTTPS origin without a path, query or fragment."}</p>
++            <p className="text-white/60">Publish changes first. Export the current public sitemap and robots.txt, replace the files in public/, and rebuild. Export again when projects or published articles change.</p>
++            <div className="flex flex-wrap gap-2">
++              <button type="button" className={btnPrimary} disabled={exporting} onClick={() => void exportFile("sitemap")}>Download sitemap.xml</button>
++              <button type="button" className={btnGhost} disabled={exporting} onClick={() => void exportFile("robots")}>Download robots.txt</button>
++            </div>
++            {exportNote && <p role="status" className="text-white/65">{exportNote}</p>}
++            <a href="https://search.google.com/search-console" target="_blank" rel="noopener noreferrer" className="w-fit text-acid underline underline-offset-4">Open Google Search Console ↗</a>
++          </div>
++        </Card>
+         <Card title="Included automatically">
+           <ul className="grid gap-2 text-sm text-white/65">
+-            {["Canonical URL and robots directives", "Open Graph and Twitter cards", "JSON-LD for Person, visible works and enabled FAQ (auto-built from your content)", "Static robots.txt, sitemap.xml and web manifest — check publishing settings before indexing"].map((t) => <li key={t}>✓ {t}</li>)}
++            {["Canonical URL and robots directives", "Open Graph and Twitter cards", "JSON-LD for Person, visible works and enabled FAQ (auto-built from your content)", "Robots directives and sitemap export — deploy exported files before indexing"].map((t) => <li key={t}>✓ {t}</li>)}
+           </ul>
+         </Card>
+       </div>
+diff --git a/src/App.tsx b/src/App.tsx
+index 05791fb..cc731f7 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -16,7 +16,7 @@ import { ShowreelPlayer, ShowreelSection, ShowreelTrigger, showreelSource } from
+ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+ import { DeferredHero, LoadBoundary, PageLoading, PageError } from "./Deferred";
+ import { usePath } from "./router";
+-import { robotsPolicy } from "./seoPolicy";
++import { robotsPolicy, setCanonical } from "./seoPolicy";
+ import ProjectInquiry from "./ProjectInquiry";
+ 
+ import Archive, { Detail } from "./Archive";
+@@ -1175,6 +1175,7 @@ function AdminMeta({ children }: { children: ReactNode }) {
+     const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
+     const previous = document.title;
+     if (robots) robots.content = robotsPolicy(true);
++    setCanonical("");
+     document.title = "Portfolio Admin";
+     return () => { if (robots) robots.content = robotsPolicy(); document.title = previous; };
+   }, []);
+diff --git a/src/Blog.tsx b/src/Blog.tsx
+index a24ee42..51ea7ce 100644
+--- a/src/Blog.tsx
++++ b/src/Blog.tsx
+@@ -7,7 +7,8 @@ import { fmtDate, usePosts, type Post } from "./posts";
+ import { SplitTitle } from "./Text";
+ 
+ import { Link } from "./router";
+-import { robotsPolicy } from "./seoPolicy";
++import { robotsPolicy, setCanonical } from "./seoPolicy";
++import { absoluteUrl, canonicalUrl, siteOrigin } from "./seoUrls";
+ export { Link, navigate, usePath } from "./router";
+ 
+ /* ---------------- page meta ---------------- */
+@@ -35,13 +36,12 @@ function usePageMeta(m: Meta | null) {
+     set('meta[property="og:url"]', "content", m.canonical);
+     set('meta[name="twitter:title"]', "content", m.title);
+     set('meta[name="twitter:description"]', "content", m.description);
+-    if (m.image) { set('meta[property="og:image"]', "content", m.image); set('meta[name="twitter:image"]', "content", m.image); }
++    if (m.image) { set('meta[property="og:image"]', "content", m.image); set('meta[name="twitter:image"]', "content", m.image); set('meta[property="og:image:alt"]', "content", m.title); }
+     set('meta[name="robots"]', "content", robotsPolicy(!!m.noindex));
+     const extra: HTMLElement[] = [];
+     if (m.published) extra.push(set('meta[property="article:published_time"]', "content", m.published));
+     if (m.modified) extra.push(set('meta[property="article:modified_time"]', "content", m.modified));
+-    const canon = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+-    if (canon) canon.href = m.canonical;
++    setCanonical(m.canonical);
+     const ld = document.head.querySelector('script[type="application/ld+json"]');
+     const previousLd = ld?.textContent;
+     if (ld) ld.textContent = m.ld ? JSON.stringify(m.ld) : "";
+@@ -54,7 +54,7 @@ function usePageMeta(m: Meta | null) {
+   }, [m && JSON.stringify(m)]);
+ }
+ 
+-const abs = (site: string, u: string) => (u.startsWith("http") ? u : `${site}${u}`);
++const abs = (site: string, u: string) => absoluteUrl(u, site);
+ 
+ /* ---------------- shell ---------------- */
+ function Shell({ children }: { children: ReactNode }) {
+@@ -145,13 +145,13 @@ export function BlogIndex() {
+   const [cat, setCat] = useState(() => new URLSearchParams(location.search).get("cat") ?? "all");
+   const [tag, setTag] = useState(() => new URLSearchParams(location.search).get("tag") ?? "");
+   const [q, setQ] = useState("");
+-  const site = c.seo.siteUrl;
++  const site = siteOrigin(c.seo.siteUrl, location.origin);
+ 
+   usePageMeta({
+     title: `Blog | ${c.hero.first} ${c.hero.last}`,
+     description: c.blog.intro,
+     canonical: `${site}/blog`,
+-    image: abs(site, c.seo.ogImage),
++    image: abs(site, c.seo.ogImage) || abs(site, "/works/1.png"),
+     ld: {
+       "@context": "https://schema.org",
+       "@graph": [
+@@ -212,7 +212,7 @@ export function BlogPost({ slug }: { slug: string }) {
+   const all = usePosts();
+   const [post, setPost] = useState<Post | null | undefined>(undefined);
+   const [copied, setCopied] = useState(false);
+-  const site = c.seo.siteUrl;
++  const site = siteOrigin(c.seo.siteUrl, location.origin);
+ 
+   useEffect(() => {
+     setPost(undefined);
+@@ -221,12 +221,12 @@ export function BlogPost({ slug }: { slug: string }) {
+     if (analyticsAllowed() && !sessionStorage.getItem(k)) { sessionStorage.setItem(k, "1"); api(`/posts/${slug}/view`, { body: {} }).catch(() => {}); }
+   }, [slug]);
+ 
+-  const url = `${site}/blog/${slug}`;
+-  const img = post ? abs(site, post.ogImage || post.cover) : undefined;
++  const url = `${site}/blog/${encodeURIComponent(slug)}`;
++  const img = post ? abs(site, post.ogImage || post.cover) || abs(site, c.seo.ogImage) || abs(site, "/works/1.png") : undefined;
+   usePageMeta(
+     post
+       ? {
+-          title: post.seoTitle || post.title, description: post.seoDescription || post.excerpt, canonical: post.canonical || url, image: img,
++          title: post.seoTitle || post.title, description: post.seoDescription || post.excerpt, canonical: canonicalUrl(post.canonical, site) || url, image: img,
+           type: "article", noindex: post.noindex, published: post.publishedAt, modified: post.updatedAt,
+           ld: {
+             "@context": "https://schema.org",
+@@ -236,7 +236,7 @@ export function BlogPost({ slug }: { slug: string }) {
+             ],
+           },
+         }
+-      : post === null ? { title: `Article not found | ${c.hero.first} ${c.hero.last}`, description: "This article could not be found.", canonical: `${site}/blog`, noindex: true } : null,
++      : post === null ? { title: `Article not found | ${c.hero.first} ${c.hero.last}`, description: "This article could not be found.", canonical: url, image: abs(site, c.seo.ogImage) || abs(site, "/works/1.png"), noindex: true } : null,
+   );
+ 
+   const toc = useMemo(() => (post ? headingsOf(post.content) : []), [post]);
+diff --git a/src/CaseStudy.tsx b/src/CaseStudy.tsx
+index bfe4119..109c961 100644
+--- a/src/CaseStudy.tsx
++++ b/src/CaseStudy.tsx
+@@ -1,6 +1,7 @@
+ import { coverImageProps, optimizedCover } from "./coverImages";
+ import { trackEvent } from "./analytics";
+-import { robotsPolicy } from "./seoPolicy";
++import { robotsPolicy, setCanonical } from "./seoPolicy";
++import { absoluteUrl, canonicalUrl, siteOrigin } from "./seoUrls";
+ import { useEffect, useRef, useState } from "react";
+ import { projectHref, useContentCtx, type Work } from "./content";
+ import { embedUrl } from "./Video";
+@@ -43,12 +44,10 @@ function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, n
+       cleanups.push(() => { if (!existing) el!.remove(); else if (old === null) el!.removeAttribute("content"); else el!.content = old; });
+     };
+     const description = (work?.caseBrief || work?.description || "Explore the portfolio.").replace(/\s+/g, " ").slice(0, 160);
+-    const absolute = (path: string) => {
+-      try { return new URL(path, siteUrl || location.origin).href; }
+-      catch { try { return new URL(path, location.origin).href; } catch { return location.href; } }
+-    };
+-    const canonical = absolute(work ? projectHref(work) : location.pathname + location.search);
+-    const image = work?.image || fallbackImage;
++    const origin = siteOrigin(siteUrl, location.origin);
++    const absolute = (path: string) => absoluteUrl(path, origin);
++    const canonical = canonicalUrl(work ? projectHref(work) : location.pathname + location.search, origin);
++    const image = absolute(work?.image || "") || absolute(fallbackImage) || absolute("/works/1.png");
+     set("name", "description", description);
+     set("property", "og:title", document.title);
+     set("property", "og:description", description);
+@@ -58,7 +57,7 @@ function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, n
+     set("name", "twitter:description", description);
+     if (image) {
+       const abs = absolute(image);
+-      set("property", "og:image", abs); set("name", "twitter:image", abs);
++      set("property", "og:image", abs); set("name", "twitter:image", abs); set("property", "og:image:alt", work?.title || name);
+     }
+     set("name", "robots", robotsPolicy(!work));
+     const ld = document.head.querySelector('script[type="application/ld+json"]');
+@@ -67,8 +66,7 @@ function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, n
+       ld.textContent = work ? JSON.stringify({ "@context": "https://schema.org", "@type": "CreativeWork", name: work.title, description, url: canonical, ...(image ? { image: absolute(image) } : {}), creator: { "@type": "Person", name } }) : "";
+       cleanups.push(() => { ld.textContent = before; });
+     }
+-    const link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+-    if (link) { const old = link.getAttribute("href"); link.href = canonical; cleanups.push(() => old === null ? link.removeAttribute("href") : link.setAttribute("href", old)); }
++    setCanonical(canonical);
+     return () => { document.title = previousTitle; cleanups.reverse().forEach(fn => fn()); };
+   }, [work, loaded, siteUrl, name, fallbackImage]);
+ }
+diff --git a/src/UtilityPages.tsx b/src/UtilityPages.tsx
+index 0f10f83..0bafe3f 100644
+--- a/src/UtilityPages.tsx
++++ b/src/UtilityPages.tsx
+@@ -1,7 +1,35 @@
+ import { useEffect } from "react";
+ import { useContent } from "./content";
+-import { robotsPolicy } from "./seoPolicy";
++import { robotsPolicy, setCanonical } from "./seoPolicy";
++import { absoluteUrl, siteOrigin } from "./seoUrls";
+ import { AnalyticsPrivacy } from "./AnalyticsTracker";
+-function usePageMeta(title:string,noindex:boolean,description:string){useEffect(()=>{document.title=title; const robots=document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');if(robots)robots.content=robotsPolicy(noindex);const desc=document.head.querySelector<HTMLMetaElement>('meta[name="description"]');if(desc)desc.content=description;const canonical=document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');if(canonical)canonical.href=location.origin+location.pathname;const schema=document.head.querySelector('script[type="application/ld+json"]');if(schema)schema.textContent="{}";},[title,noindex,description]);}
++function usePageMeta(title: string, noindex: boolean, description: string) {
++  const { seo } = useContent();
++  useEffect(() => {
++    document.title = title;
++    const site = siteOrigin(seo.siteUrl, location.origin);
++    const canonical = absoluteUrl(location.pathname, site);
++    setCanonical(noindex ? "" : canonical);
++    const set = (attribute: "name" | "property", key: string, value: string) => {
++      let el = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`);
++      if (!el) { el = document.createElement("meta"); el.setAttribute(attribute, key); document.head.appendChild(el); }
++      el.content = value;
++    };
++    set("name", "robots", robotsPolicy(noindex));
++    set("name", "description", description);
++    set("property", "og:title", title);
++    set("property", "og:description", description);
++    set("property", "og:type", "website");
++    set("property", "og:url", canonical);
++    set("name", "twitter:title", title);
++    set("name", "twitter:description", description);
++    const image = absoluteUrl(seo.ogImage, site) || absoluteUrl("/works/1.png", site);
++    set("property", "og:image", image);
++    set("name", "twitter:image", image);
++    set("property", "og:image:alt", title);
++    const schema = document.head.querySelector('script[type="application/ld+json"]');
++    if (schema) schema.textContent = "{}";
++  }, [title, noindex, description, seo.siteUrl, seo.ogImage]);
++}
+ export function NotFound(){usePageMeta("Page not found · pethum.dev",true,"This portfolio page could not be found.");return <main className="mx-auto flex min-h-screen max-w-5xl flex-col justify-center px-6 py-20"><p className="font-mono text-sm tracking-widest text-acid">ERROR / 404</p><h1 className="mt-4 text-[clamp(4rem,18vw,12rem)] font-extrabold leading-none tracking-tight text-acid">404.</h1><h2 className="mt-6 text-3xl font-semibold md:text-5xl">Lost in the render.</h2><p className="mt-4 max-w-lg text-white/60">The page you requested is not available. Explore the portfolio or return to the homepage.</p><div className="mt-8 flex flex-wrap gap-3"><a href="/" className="rounded-full bg-acid px-6 py-3 font-semibold text-black">Back home ↗</a><a href="/#archive" className="rounded-full border border-white/25 px-6 py-3">Explore projects</a></div></main>;}
+ export function PrivacyPage(){const c=useContent();usePageMeta("Privacy · pethum.dev",false,"Information about portfolio inquiries, analytics and third-party content.");return <main className="mx-auto max-w-3xl px-6 py-20"><a href="/" className="text-sm text-acid">← Portfolio</a><h1 className="mt-8 text-5xl font-extrabold tracking-tight md:text-7xl">Privacy.</h1><p className="mt-5 text-white/65">This notice describes how this portfolio handles information submitted through its features.</p><div className="mt-10 grid gap-8 text-sm leading-relaxed text-white/70"><section><h2 className="mb-2 text-xl font-semibold text-white">Project inquiries</h2><p>When you send an inquiry, your contact details and project brief are stored in the portfolio's Supabase backend so the site operator can respond and manage the request. Please do not submit passwords, payment details or sensitive documents. If email alerts are enabled, an email provider may process a notification containing an inquiry reference.</p></section><section><h2 className="mb-2 text-xl font-semibold text-white">Analytics &amp; device preferences</h2><p>The site records aggregate engagement counts, such as page views, project opens, viewport categories and resource link clicks. It does not store visitor IDs or raw referrer URLs in these analytics aggregates. Operational server logs may include request metadata. Optional browser analytics respect Do Not Track, Global Privacy Control and the preference below. Saved inquiries are counted for operational purposes. Local storage also remembers motion and analytics preferences.</p><div className="mt-4 inline-flex rounded-lg border border-white/20 p-3"><AnalyticsPrivacy /></div></section><section><h2 className="mb-2 text-xl font-semibold text-white">External content &amp; links</h2><p>External sites, hosted images, embedded video providers and linked resources may handle information according to their own policies. Media hosted in public storage may be accessible by direct URL.</p></section><section><h2 className="mb-2 text-xl font-semibold text-white">Questions &amp; data requests</h2><p>Contact the portfolio operator to ask about information you submitted or request correction or deletion. {c.profile.email&&<a className="break-all text-acid underline" href={`mailto:${c.profile.email}`}>{c.profile.email}</a>}</p></section></div></main>;}
+diff --git a/src/content.tsx b/src/content.tsx
+index 65fcd32..f4d909b 100644
+--- a/src/content.tsx
++++ b/src/content.tsx
+@@ -1,5 +1,6 @@
+ import { defaultNavigation, normalizeNavigation, type NavigationSettings } from "./navConfig";
+-import { robotsPolicy } from "./seoPolicy";
++import { robotsPolicy, setCanonical } from "./seoPolicy";
++import { absoluteUrl, siteOrigin } from "./seoUrls";
+ import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+ import { projectId, publicAnonKey } from "../utils/supabase/info";
+ 
+@@ -1084,9 +1085,8 @@ export { merge };
+ /** Keep title, meta tags and JSON-LD in sync with dashboard content */
+ export function useSeo(c: Content) {
+   useEffect(() => {
+-    let site = location.origin;
+-    try { const candidate = new URL(c.seo.siteUrl); if (/^https?:$/.test(candidate.protocol)) site = candidate.origin; } catch { /* Use current origin for invalid settings. */ }
+-    const abs = (u: string) => { try { return new URL(u, site + "/").href; } catch { return site + "/"; } };
++    const site = siteOrigin(c.seo.siteUrl, location.origin);
++    const abs = (u: string) => absoluteUrl(u, site);
+     const setMeta = (sel: string, attr: string, val: string) => {
+       let el = document.head.querySelector<HTMLMetaElement>(sel);
+       if (!el) {
+@@ -1102,15 +1102,16 @@ export function useSeo(c: Content) {
+     setMeta('meta[property="og:type"]', "content", "website");
+     setMeta('meta[property="og:url"]', "content", site + "/");
+     setMeta('meta[name="description"]', "content", c.seo.description);
+-    setMeta('meta[name="keywords"]', "content", c.seo.keywords);
++    setMeta('meta[name="keywords"]', "content", [...new Map(c.seo.keywords.split(",").map(v => v.trim()).filter(Boolean).map(v => [v.toLowerCase(), v])).values()].join(", "));
+     setMeta('meta[property="og:title"]', "content", c.seo.title);
+     setMeta('meta[property="og:description"]', "content", c.seo.description);
+-    setMeta('meta[property="og:image"]', "content", abs(c.seo.ogImage));
++    const shareImage = abs(c.seo.ogImage) || abs("/works/1.png");
++    setMeta('meta[property="og:image"]', "content", shareImage);
++    setMeta('meta[property="og:image:alt"]', "content", `Selected portfolio work by ${c.hero.first} ${c.hero.last}`);
+     setMeta('meta[name="twitter:title"]', "content", c.seo.title);
+     setMeta('meta[name="twitter:description"]', "content", c.seo.description);
+-    setMeta('meta[name="twitter:image"]', "content", abs(c.seo.ogImage));
+-    const canon = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+-    if (canon) canon.href = `${site}/`;
++    setMeta('meta[name="twitter:image"]', "content", shareImage);
++    setCanonical(`${site}/`);
+     const graph = {
+       "@context": "https://schema.org",
+       "@graph": [
+@@ -1125,14 +1126,14 @@ export function useSeo(c: Content) {
+         {
+           "@type": "Person",
+           "@id": `${site}/#person`,
+-          name: "Pethum Kashmira",
++          name: `${c.hero.first} ${c.hero.last}`,
+           alternateName: c.profile.aliases.filter(Boolean),
+           url: `${site}/`,
+-          image: abs(c.seo.ogImage),
++          image: shareImage,
+           description: c.profile.bio,
+           email: `mailto:${c.profile.email}`,
+           jobTitle: c.profile.role,
+-          sameAs: c.links.filter((l) => l.url).map((l) => l.url),
++          sameAs: c.links.filter(l => /^https?:\/\//i.test(l.url)).map(l => abs(l.url)).filter(Boolean),
+         },
+         ...(c.sections.some(s => (s.id === "archive" || s.id === "featured") && s.show) ? [{
+           "@type": "ItemList",
+diff --git a/src/seoPolicy.ts b/src/seoPolicy.ts
+index cb54d85..d95ff41 100644
+--- a/src/seoPolicy.ts
++++ b/src/seoPolicy.ts
+@@ -3,3 +3,15 @@ const blockedAtBuild = /(?:^|[\s,])(?:noindex|none)(?:$|[\s,])/i.test(initialRob
+ export function robotsPolicy(noindex = false) {
+   return blockedAtBuild || noindex ? "noindex, nofollow" : "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
+ }
++
++// The static SPA shell serves every route. Set one canonical from the actual route.
++export function setCanonical(href: string) {
++  const links = Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="canonical"]'));
++  links.slice(1).forEach(link => link.remove());
++  if (!href) { links[0]?.remove(); return; }
++  const link = links[0] ?? document.createElement("link");
++  link.rel = "canonical";
++  link.href = href;
++  if (!link.parentNode) document.head.appendChild(link);
++}
++export const indexingBlockedAtBuild = blockedAtBuild;
+diff --git a/src/seoUrls.ts b/src/seoUrls.ts
+new file mode 100644
+index 0000000..a568bf4
+--- /dev/null
++++ b/src/seoUrls.ts
+@@ -0,0 +1,31 @@
++/** Canonical and media URLs must resolve to public HTTP(S) addresses. */
++export function siteOrigin(value: string, fallback = ""): string {
++  for (const candidate of [value, fallback]) {
++    try {
++      const url = new URL(candidate.trim());
++      if (/^https?:$/.test(url.protocol) && !url.username && !url.password) return url.origin;
++    } catch { /* invalid setting; try fallback */ }
++  }
++  return "";
++}
++export function absoluteUrl(value: string, origin: string): string {
++  if (!value?.trim() || !origin) return "";
++  try {
++    const url = new URL(value.trim(), origin + "/");
++    if (!/^https?:$/.test(url.protocol) || url.username || url.password) return "";
++    return url.href;
++  } catch { return ""; }
++}
++export function canonicalUrl(value: string, origin: string): string {
++  const absolute = absoluteUrl(value, origin);
++  if (!absolute) return "";
++  const url = new URL(absolute);
++  url.hash = "";
++  return url.href;
++}
++export function validCanonicalOrigin(value: string): boolean {
++  try {
++    const url = new URL(value.trim());
++    return url.protocol === "https:" && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash;
++  } catch { return false; }
++}
+diff --git a/src/sitemap.ts b/src/sitemap.ts
+new file mode 100644
+index 0000000..08f077a
+--- /dev/null
++++ b/src/sitemap.ts
+@@ -0,0 +1,40 @@
++import { absoluteUrl, canonicalUrl, siteOrigin, validCanonicalOrigin } from "./seoUrls";
++
++export type SitemapContent = {
++  seo: { siteUrl: string };
++  works: { visible: boolean; caseStudyEnabled?: boolean; slug?: string; image?: string }[];
++};
++export type SitemapPost = { slug: string; status: string; publishedAt: string; updatedAt?: string; noindex?: boolean; canonical?: string; cover?: string };
++const slugOk = (value: string | undefined): value is string => !!value && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
++const xml = (value: string) => value.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c]!));
++
++/** Input must be the published content and the public posts endpoint, never the editor draft. */
++export function buildSitemap(content: SitemapContent, posts: SitemapPost[], now = Date.now()) {
++  if (!validCanonicalOrigin(content.seo.siteUrl)) throw new Error("Set and publish a valid HTTPS site origin before exporting the sitemap.");
++  const origin = siteOrigin(content.seo.siteUrl);
++  const entries = new Map<string, { image?: string; lastmod?: string }>();
++  const add = (path: string, image?: string, lastmod?: string) => {
++    const loc = canonicalUrl(path, origin);
++    if (!loc || new URL(loc).origin !== origin || entries.has(loc)) return;
++    const parsed = lastmod ? Date.parse(lastmod) : NaN;
++    entries.set(loc, { image: image ? absoluteUrl(image, origin) : undefined, lastmod: Number.isFinite(parsed) && parsed <= now ? new Date(parsed).toISOString() : undefined });
++  };
++  add("/"); add("/blog"); add("/privacy");
++  for (const work of content.works) {
++    if (work.visible && work.caseStudyEnabled !== false && slugOk(work.slug)) add(`/?project=${encodeURIComponent(work.slug)}`, work.image);
++  }
++  for (const post of posts) {
++    const published = Date.parse(post.publishedAt);
++    if (post.status !== "published" || !Number.isFinite(published) || published > now || post.noindex || !slugOk(post.slug)) continue;
++    const path = `/blog/${encodeURIComponent(post.slug)}`;
++    const self = canonicalUrl(path, origin);
++    // Do not list articles that declare another URL as canonical.
++    if (post.canonical?.trim() && canonicalUrl(post.canonical, origin) !== self) continue;
++    add(path, post.cover, post.updatedAt || post.publishedAt);
++  }
++  if (entries.size > 50000) throw new Error("Sitemap exceeds the 50,000 URL limit.");
++  const body = [...entries].map(([loc, item]) => `  <url>\n    <loc>${xml(loc)}</loc>${item.lastmod ? `\n    <lastmod>${xml(item.lastmod)}</lastmod>` : ""}${item.image ? `\n    <image:image><image:loc>${xml(item.image)}</image:loc></image:image>` : ""}\n  </url>`).join("\n");
++  const output = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${body}\n</urlset>\n`;
++  if (new TextEncoder().encode(output).length > 50 * 1024 * 1024) throw new Error("Sitemap exceeds the 50 MB size limit.");
++  return { xml: output, count: entries.size, robots: `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n` };
++}

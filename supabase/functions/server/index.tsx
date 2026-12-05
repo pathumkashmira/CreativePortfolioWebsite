@@ -2,6 +2,8 @@ import { analyticsDays, recordAnalytics, events, type EventName } from "./analyt
 import { Hono } from "npm:hono";
 import { cors } from "npm:hono/cors";
 import { logger } from "npm:hono/logger";
+import { bodyLimit } from "npm:hono/body-limit";
+import { passwordOK, sessionOK, mediaType } from "./security.ts";
 import * as kv from "./kv_store.tsx";
 import { createClient } from "jsr:@supabase/supabase-js@2.49.8";
 const app = new Hono();
@@ -23,6 +25,13 @@ app.use(
 
 const P = "/make-server-49d7236d";
 const BUCKET = "make-49d7236d-portfolio";
+const MiB = 1024 * 1024;
+const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => c.json({ error: "Request too large" }, 413) });
+app.use(`${P}/*`, async (c, next) => {
+  c.header("X-Content-Type-Options", "nosniff");
+  if (new URL(c.req.url).pathname.startsWith(`${P}/admin/`)) c.header("Cache-Control", "no-store");
+  await next();
+});
 
 // ---------- helpers ----------
 const enc = new TextEncoder();
@@ -35,9 +44,9 @@ const rand = (n = 24) => toHex(crypto.getRandomValues(new Uint8Array(n)));
 const clip = (v: unknown, n: number) => String(v ?? "").trim().slice(0, n);
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function newSession() {
+async function newSession(version: string) {
   const token = rand(32);
-  await kv.set(`session:${token}`, { exp: Date.now() + 1000 * 60 * 60 * 24 * 7 });
+  await kv.set(`session:${token}`, { exp: Date.now() + 1000 * 60 * 60 * 24 * 7, version });
   return token;
 }
 
@@ -119,10 +128,12 @@ app.get(`${P}/content`, async (c) => {
   }
 });
 
-app.post(`${P}/contact`, async (c) => {
+app.post(`${P}/contact`, limit(64 * 1024), async (c) => {
   try {
-    const b = await c.req.json();
+    const b = await c.req.json().catch(() => null);
+    if (!b || typeof b !== "object" || Array.isArray(b)) return c.json({ error: "Invalid request" }, 400);
     if (b.hp_check) return c.json({ ok: true }); // honeypot (a field real visitors never see or fill)
+    if ([b.name, b.email, b.message, b.service].some(v => v !== undefined && typeof v !== "string")) return c.json({ error: "Invalid contact fields" }, 400);
     const name = clip(b.name, 120), email = clip(b.email, 200), message = clip(b.message, 5000);
     if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || message.length < 5) return c.json({ error: "Please fill in name, a valid email and a message." }, 400);
     const day = `rate:contact:${today()}`;
@@ -153,7 +164,7 @@ app.post(`${P}/contact`, async (c) => {
   }
 });
 
-app.post(`${P}/track`, async (c) => {
+app.post(`${P}/track`, limit(1024), async (c) => {
   try {
     const b = await c.req.json().catch(() => ({}));
     const k = `stat:day:${today()}`;
@@ -165,7 +176,7 @@ app.post(`${P}/track`, async (c) => {
 });
 
 // Public aggregate analytics. No caller-controlled dates, raw URLs or visitor identifiers.
-app.post(`${P}/analytics/event`, async (c) => {
+app.post(`${P}/analytics/event`, limit(1024), async (c) => {
   if (c.req.header("DNT") === "1" || c.req.header("Sec-GPC") === "1") return c.json({ok:true});
   try {
     const raw = await c.req.text();
@@ -180,41 +191,51 @@ app.post(`${P}/analytics/event`, async (c) => {
 // ---------- admin auth ----------
 app.get(`${P}/admin/status`, async (c) => c.json({ configured: !!(await kv.get("admin:cred")) }));
 
-app.post(`${P}/admin/setup`, async (c) => {
+app.post(`${P}/admin/setup`, limit(4096), async (c) => {
   try {
     if (await kv.get("admin:cred")) return c.json({ error: "Admin is already set up." }, 403);
-    const { password } = await c.req.json();
-    if (typeof password !== "string" || password.length < 8) return c.json({ error: "Password must be at least 8 characters." }, 400);
-    const salt = rand(16);
-    await kv.set("admin:cred", { salt, hash: await hash(password, salt) });
-    return c.json({ token: await newSession() });
+    const secret = Deno.env.get("ADMIN_SETUP_SECRET") ?? "";
+    if (secret.length < 32 || secret.length > 256) return c.json({ error: "First-time setup is disabled. Configure ADMIN_SETUP_SECRET on the server." }, 403);
+    const b = await c.req.json().catch(() => null);
+    if (!b || typeof b.setupSecret !== "string" || b.setupSecret !== secret) return c.json({ error: "Invalid setup secret." }, 403);
+    if (!passwordOK(b.password)) return c.json({ error: "Password must contain 12–256 characters." }, 400);
+    const salt = rand(16), sessionVersion = rand(16);
+    const cred = { salt, hash: await hash(b.password, salt), sessionVersion };
+    // Insert rather than upsert: concurrent first-time requests cannot overwrite the owner.
+    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { error } = await db.from("kv_store_49d7236d").insert({ key: "admin:cred", value: cred });
+    if (error?.code === "23505") return c.json({ error: "Admin is already set up." }, 403);
+    if (error) throw error;
+    return c.json({ token: await newSession(sessionVersion) });
   } catch (e) { console.log("setup error", e); return c.json({ error: "Setup failed" }, 500); }
 });
 
-app.post(`${P}/admin/login`, async (c) => {
+app.post(`${P}/admin/login`, limit(8192), async (c) => {
   try {
     const ip = ipOf(c);
     if (await throttled(ip)) return c.json({ error: "Too many attempts. Try again in 10 minutes." }, 429);
     const cred = await kv.get("admin:cred");
     if (!cred) return c.json({ error: "Admin is not set up yet." }, 400);
-    const { password } = await c.req.json();
-    if (typeof password !== "string" || (await hash(password, cred.salt)) !== cred.hash) {
+    const b = await c.req.json().catch(() => null);
+    const password = b?.password;
+    // Permit legacy passwords on login; the stronger policy applies when creating/changing one.
+    if (typeof password !== "string" || password.length > 1024 || (await hash(password, cred.salt)) !== cred.hash) {
       await recordFail(ip);
       return c.json({ error: "Incorrect password." }, 401);
     }
     await kv.del(`login:${ip}`);
-    return c.json({ token: await newSession() });
+    return c.json({ token: await newSession(cred.sessionVersion ?? "legacy") });
   } catch (e) { console.log("login error", e); return c.json({ error: "Login failed" }, 500); }
 });
 
 // everything below requires a valid admin session
 app.use(`${P}/admin/*`, async (c, next) => {
   const path = new URL(c.req.url).pathname;
-  if (/\/admin\/(status|setup|login)$/.test(path)) return next();
+  if ([`${P}/admin/status`, `${P}/admin/setup`, `${P}/admin/login`].includes(path)) return next();
   const token = c.req.header("X-Admin-Token");
-  if (!token) return c.json({ error: "Unauthorized" }, 401);
-  const sess = await kv.get(`session:${token}`);
-  if (!sess || sess.exp < Date.now()) {
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return c.json({ error: "Unauthorized" }, 401);
+  const [sess, cred] = await Promise.all([kv.get(`session:${token}`), kv.get("admin:cred")]);
+  if (!sessionOK(sess, cred, Date.now())) {
     if (sess) await kv.del(`session:${token}`);
     return c.json({ error: "Session expired. Please sign in again." }, 401);
   }
@@ -226,16 +247,17 @@ app.post(`${P}/admin/logout`, async (c) => {
   return c.json({ ok: true });
 });
 
-app.post(`${P}/admin/password`, async (c) => {
+app.post(`${P}/admin/password`, limit(8192), async (c) => {
   try {
-    const { current, next } = await c.req.json();
+    const b = await c.req.json().catch(() => null);
     const cred = await kv.get("admin:cred");
-    if ((await hash(String(current), cred.salt)) !== cred.hash) return c.json({ error: "Current password is incorrect." }, 400);
-    if (typeof next !== "string" || next.length < 8) return c.json({ error: "New password must be at least 8 characters." }, 400);
+    if (!cred || typeof b?.current !== "string" || b.current.length > 1024 || (await hash(b.current, cred.salt)) !== cred.hash) return c.json({ error: "Current password is incorrect." }, 400);
+    if (!passwordOK(b.next)) return c.json({ error: "New password must contain 12–256 characters." }, 400);
+    if (b.next === b.current) return c.json({ error: "Choose a different password." }, 400);
     const salt = rand(16);
-    await kv.set("admin:cred", { salt, hash: await hash(next, salt) });
-    const old = await kv.getByPrefix("session:");
-    return c.json({ ok: true, note: old.length ? "Other sessions remain until they expire." : "" });
+    // All previous sessions become invalid immediately on their next authenticated request.
+    await kv.set("admin:cred", { salt, hash: await hash(b.next, salt), sessionVersion: rand(16) });
+    return c.json({ ok: true, note: "All previous sessions revoked. Sign in again." });
   } catch (e) { console.log("password error", e); return c.json({ error: "Could not change password" }, 500); }
 });
 
@@ -250,13 +272,13 @@ app.get(`${P}/admin/workspace`, async (c) => {
   const [draft, previous] = await Promise.all([kv.get("site:workspace:draft"),kv.get("site:workspace:previous")]);
   c.header("Cache-Control","no-store");return c.json({draft:draft??null,previous:previous??null});
 });
-app.put(`${P}/admin/workspace/draft`, async (c) => {
+app.put(`${P}/admin/workspace/draft`, limit(3 * MiB), async (c) => {
   const {content,base}=await c.req.json();
   if(!validSiteContent(content)||!(base===null||typeof base==="string"))return c.json({error:"Invalid draft or content exceeds size limit"},400);
   await kv.set("site:workspace:draft",{content,base,at:new Date().toISOString()});return c.json({ok:true});
 });
 app.delete(`${P}/admin/workspace/draft`, async (c) => {await kv.del("site:workspace:draft");return c.json({ok:true});});
-app.put(`${P}/admin/content`, async (c) => {
+app.put(`${P}/admin/content`, limit(3 * MiB), async (c) => {
   try {
     const { content, expectedUpdatedAt } = await c.req.json();
     if (!validSiteContent(content)) return c.json({ error: "Invalid content or content exceeds size limit" }, 400);
@@ -291,7 +313,7 @@ app.get(`${P}/admin/messages`, async (c) => {
   list.sort((a: any, b: any) => (a.createdAt < b.createdAt ? 1 : -1));
   return c.json({ messages: list });
 });
-app.patch(`${P}/admin/messages/:id`, async (c) => {
+app.patch(`${P}/admin/messages/:id`, limit(64 * 1024), async (c) => {
   const id = c.req.param("id");
   const m = await kv.get(`msg:${id}`);
   if (!m) return c.json({ error: "Not found" }, 404);
@@ -430,7 +452,7 @@ app.get(`${P}/admin/posts/:id`, async (c) => {
   const post = await kv.get(`post:${c.req.param("id")}`);
   return post ? c.json({ post }) : c.json({ error: "Not found" }, 404);
 });
-app.put(`${P}/admin/posts/:id`, async (c) => {
+app.put(`${P}/admin/posts/:id`, limit(2 * MiB), async (c) => {
   try {
     const id = c.req.param("id");
     if (!/^[a-z0-9-]{6,40}$/.test(id)) return c.json({ error: "Invalid id" }, 400);
@@ -454,7 +476,7 @@ app.delete(`${P}/admin/posts/:id`, async (c) => {
 });
 
 // ---------- image upload (public bucket so the site can display images) ----------
-app.post(`${P}/admin/upload`, async (c) => {
+app.post(`${P}/admin/upload`, limit(51 * MiB), async (c) => {
   try {
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { data: buckets } = await supabase.storage.listBuckets();
@@ -462,6 +484,7 @@ app.post(`${P}/admin/upload`, async (c) => {
     const form = await c.req.parseBody();
     const file = form["file"];
     if (!(file instanceof File)) return c.json({ error: "Choose a file to upload." }, 400);
+    if (!file.size) return c.json({ error: "Empty file." }, 400);
     const isModel = /\.glb$/i.test(file.name);
     const isPdf = /\.pdf$/i.test(file.name);
     const isVideo = !isModel && !isPdf && file.type.startsWith("video/");
@@ -476,10 +499,12 @@ app.post(`${P}/admin/upload`, async (c) => {
       const header = new DataView(bytes);
       if (header.getUint32(0, true) !== 0x46546c67 || header.getUint32(4, true) !== 2 || header.getUint32(8, true) !== bytes.byteLength || header.getUint32(16,true)!==0x4e4f534a || header.getUint32(12,true)>bytes.byteLength-20) return c.json({ error: "Invalid GLB 2.0 file." }, 400);
     }
+    const detected = isModel ? "model/gltf-binary" : isPdf ? "application/pdf" : mediaType(new Uint8Array(bytes), file.type);
+    if (!detected) return c.json({ error: "Unsupported or invalid media. Use PNG, JPEG, WebP, GIF, AVIF, MP4, MOV or WebM. SVG uploads are disabled." }, 400);
     const safe = file.name.toLowerCase().replace(/[^a-z0-9.]+/g, "-").slice(-60);
     const path = isModel ? `models/${Date.now()}-${crypto.randomUUID()}-${safe}` : isPdf ? `documents/${Date.now()}-${crypto.randomUUID()}-${safe}` : `${Date.now()}-${safe}`;
-    const { error } = await supabase.storage.from(BUCKET).upload(path, bytes, { contentType: isModel ? "model/gltf-binary" : isPdf ? "application/pdf" : file.type, cacheControl: "31536000" });
-    if (error) { console.log("upload error", error); return c.json({ error: error.message }, 500); }
+    const { error } = await supabase.storage.from(BUCKET).upload(path, bytes, { contentType: detected, cacheControl: "31536000" });
+    if (error) { console.log("upload error", error); return c.json({ error: "Upload failed" }, 500); }
     const { data } = supabase.storage.from(BUCKET).getPublicUrl(path);
     return c.json({ url: data.publicUrl });
   } catch (e) { console.log("upload exception", e); return c.json({ error: "Upload failed" }, 500); }
