@@ -1,7 +1,8 @@
 import { useReducedMotion } from "./Motion";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { LabModel } from "./content";
-import { modes, cameraViews, defaultViewerSettings, type LabStats, type Mode, type ViewerActions } from "./LabModes";
+import { modes, cameraViews, defaultViewerSettings, defaultMaterialSettings, type MaterialSettings, type MaterialChoice, type LabStats, type Mode, type ViewerActions } from "./LabModes";
+import MaterialStudio from "./MaterialStudio";
 import { LoadBoundary } from "./Deferred";
 const Viewer = lazy(() => import("./LabViewer"));
 
@@ -23,6 +24,8 @@ export default function Playground({ accent, models }: { accent: string; models:
   const [mode, setMode] = useState<Mode>("Solid");
   const [status, setStatus] = useState("");
   const [stats, setStats] = useState<LabStats | null>(null);
+  const [materials, setMaterials] = useState<MaterialChoice[]>([]);
+  const [materialSettings, setMaterialSettings] = useState<MaterialSettings>({ ...defaultMaterialSettings });
   const [rotating, setRotating] = useState(false);
   const [exposure, setExposure] = useState(1);
   const [grid, setGrid] = useState(false);
@@ -49,6 +52,7 @@ export default function Playground({ accent, models }: { accent: string; models:
   };
   const resetStudio = () => {
     setMode("Solid"); setRotating(defaultViewerSettings.rotating); setExposure(defaultViewerSettings.exposure); setGrid(defaultViewerSettings.grid);
+    setMaterialSettings({ ...defaultMaterialSettings });
     actions.current?.reset();
   };
   useEffect(() => {
@@ -59,12 +63,12 @@ export default function Playground({ accent, models }: { accent: string; models:
   }, [selected, model?.id]);
   const open = (m: LabModel, e: React.MouseEvent<HTMLButtonElement>) => {
     lastTrigger.current = e.currentTarget;
-    if (selected !== m.id) { setStatus("Loading 3D model…"); setStats(null); setFullscreenError(""); setSelected(m.id); resetStudio(); }
+    if (selected !== m.id) { setStatus("Loading 3D model…"); setStats(null); setMaterials([]); setFullscreenError(""); setSelected(m.id); resetStudio(); }
     else viewport.current?.scrollIntoView({ block: "start" });
   };
   const close = () => {
     if (document.fullscreenElement === viewport.current && viewport.current) void document.exitFullscreen().catch(() => {});
-    setSelected(null); setStatus(""); setStats(null); setRotating(false); setFullscreenError(""); lastTrigger.current?.focus();
+    setSelected(null); setStatus(""); setStats(null); setMaterials([]); setMaterialSettings({ ...defaultMaterialSettings }); setRotating(false); setFullscreenError(""); lastTrigger.current?.focus();
   };
   if (!models.length) return null;
   const control = "min-h-11 rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-white/80 transition hover:border-acid hover:text-acid focus-visible:outline-2 focus-visible:outline-acid disabled:opacity-35";
@@ -97,7 +101,7 @@ export default function Playground({ accent, models }: { accent: string; models:
       <div className={`relative overflow-hidden bg-[#101416] ${fullscreen ? "h-[58dvh] min-h-48" : "h-[300px] sm:h-[400px] lg:h-[500px]"}`} style={{backgroundImage:"radial-gradient(ellipse at 50% 48%, rgba(160,180,170,.12), transparent 65%)"}}>
         {status && <ModelPoster model={model} className="absolute inset-0 opacity-35" />}
         <LoadBoundary key={model.id} fallback={<p role="alert" className="absolute inset-x-4 top-16 rounded-lg bg-black/85 p-3 text-center text-sm">The viewer module could not load. Refresh this page and try again.</p>}>
-          <Suspense fallback={null}><Viewer key={model.id} url={model.url} accent={accent} mode={mode} settings={settings} actions={actions} onStatus={setStatus} onStats={setStats} /></Suspense>
+          <Suspense fallback={null}><Viewer key={model.id} url={model.url} accent={accent} mode={mode} settings={settings} materialSettings={materialSettings} actions={actions} onStatus={setStatus} onStats={setStats} onMaterials={setMaterials} /></Suspense>
         </LoadBoundary>
         {status && <p role="status" className="pointer-events-none absolute inset-x-4 top-4 rounded-lg border border-white/15 bg-black/80 p-3 text-center text-sm text-white">{status}</p>}
         <span className="pointer-events-none absolute bottom-3 left-4 font-mono text-[10px] uppercase tracking-widest text-white/60">Drag to orbit · Pinch / scroll to zoom</span>
@@ -116,6 +120,7 @@ export default function Playground({ accent, models }: { accent: string; models:
           <button type="button" disabled={!stats} className={control} onClick={resetStudio}>Reset studio</button>
           <label className="flex min-h-11 flex-1 items-center gap-3 text-xs text-white/75 sm:min-w-48">Exposure <input disabled={!stats} className="min-w-0 flex-1 accent-[var(--color-acid)]" type="range" min="0.4" max="2" step="0.1" value={exposure} onChange={e => setExposure(Number(e.target.value))} /><span className="w-8 tabular-nums">{exposure.toFixed(1)}</span></label>
         </div>
+        <MaterialStudio materials={materials} settings={materialSettings} onChange={setMaterialSettings} enabled={mode === "Solid" && !!stats} />
         {reduced && <p className="text-xs text-white/50">Auto rotation is disabled by your motion preference. Manual controls are available.</p>}
       </div>
     </div>}

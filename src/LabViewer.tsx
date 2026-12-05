@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { CameraView, LabStats, Mode, ViewerActions, ViewerSettings } from "./LabModes";
+import { appliesMaterialOverride, type CameraView, type LabStats, type Mode, type ViewerActions, type ViewerSettings, type MaterialChoice, type MaterialSettings } from "./LabModes";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -77,10 +77,13 @@ function makeParticles(root: THREE.Object3D, color: string, count: number) {
   } finally { for (const entry of entries) entry.geometry.dispose(); samplingMaterial.dispose(); }
 }
 
-export default function Viewer({ url, accent, mode, settings, actions, onStatus, onStats }: { url: string; accent: string; mode: Mode; settings: ViewerSettings; actions: React.MutableRefObject<ViewerActions | null>; onStatus: (status: string) => void; onStats: (stats: LabStats | null) => void }) {
+export default function Viewer({ url, accent, mode, settings, materialSettings, actions, onStatus, onStats, onMaterials }: { url: string; accent: string; mode: Mode; settings: ViewerSettings; materialSettings: MaterialSettings; actions: React.MutableRefObject<ViewerActions | null>; onStatus: (status: string) => void; onStats: (stats: LabStats | null) => void; onMaterials: (materials: MaterialChoice[]) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const modeRef = useRef(mode);
   const settingsRef = useRef(settings);
+  const materialRef = useRef(materialSettings);
+  const refreshMaterial = useRef<(() => void) | null>(null);
+  useEffect(() => { materialRef.current = materialSettings; refreshMaterial.current?.(); }, [materialSettings]);
   useEffect(() => { settingsRef.current = settings; actions.current?.settings(settings); }, [settings, actions]);
   useEffect(() => { modeRef.current = mode; actions.current?.mode(mode); }, [mode, actions]);
   useEffect(() => {
@@ -99,6 +102,7 @@ export default function Viewer({ url, accent, mode, settings, actions, onStatus,
     let previousTime = 0;
     let dragging = false;
     const original = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+    const editable = new Map<THREE.MeshStandardMaterial, { id: string; clone?: THREE.MeshStandardMaterial }>();
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, .01, 100);
     const clay = new THREE.MeshStandardMaterial({ color: 0xb7bdc1, roughness: .85, metalness: 0 });
     const wire = new THREE.MeshBasicMaterial({ color: accent, wireframe: true });
@@ -137,12 +141,32 @@ export default function Viewer({ url, accent, mode, settings, actions, onStatus,
     const resize = () => { const w = Math.max(el.clientWidth, 1), h = Math.max(el.clientHeight, 1); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (!ready) reset(); else draw(); };
     const observer = new ResizeObserver(resize); observer.observe(el); resize();
     controls.addEventListener("change", draw);
+    // Clone only editable material instances, never textures or geometry.
+    // Original mesh assignments remain available for a lossless reset.
+    const solidMaterial = (material: THREE.Material): THREE.Material => {
+      if (!(material instanceof THREE.MeshStandardMaterial)) return material;
+      const entry = editable.get(material), next = materialRef.current;
+      if (!entry || !appliesMaterialOverride(next, entry.id)) return material;
+      const copy = entry.clone ?? (entry.clone = material.clone());
+      copy.color.copy(material.color);
+      if (next.color !== null && /^#[0-9a-f]{6}$/i.test(next.color)) copy.color.set(next.color);
+      copy.metalness = next.metalness !== null && Number.isFinite(next.metalness) ? THREE.MathUtils.clamp(next.metalness, 0, 1) : material.metalness;
+      copy.roughness = next.roughness !== null && Number.isFinite(next.roughness) ? THREE.MathUtils.clamp(next.roughness, 0, 1) : material.roughness;
+      return copy;
+    };
+    const applySolidMaterials = () => {
+      if (!root || disposed || contextLost || modeRef.current !== "Solid") return;
+      for (const [mesh, material] of original) mesh.material = Array.isArray(material) ? material.map(solidMaterial) : solidMaterial(material);
+      draw();
+    };
+    refreshMaterial.current = applySolidMaterials;
     const applyMode = (next: Mode) => {
       if (!root || disposed || contextLost) return;
       try {
         if (next === "Particles" && !points) { points = makeParticles(root, accent, el.clientWidth < 700 ? 8000 : 22000); points.frustumCulled = false; points.renderOrder = 1; scene.add(points); }
         for (const [mesh, material] of original) mesh.material = next === "Clay" ? clay : next === "Wireframe" ? wire : next === "Particles" ? depth : material;
         if (points) points.visible = next === "Particles";
+        if (next === "Solid") applySolidMaterials();
         onStatus(""); draw();
       } catch { onStatus("Particle sampling failed for this model. Try Solid, Clay or Wireframe."); }
     };
@@ -179,9 +203,10 @@ export default function Viewer({ url, accent, mode, settings, actions, onStatus,
     const endDrag = () => { dragging = false; syncRotation(); };
     controls.addEventListener("start", startDrag); controls.addEventListener("end", endDrag);
     actions.current = { mode: applyMode, reset, zoom, orbit, view, settings: applySettings };
-    const lost = (e: Event) => { e.preventDefault(); contextLost = true; stopRotation(); onStats(null); onStatus("Graphics context lost. Close and reopen the lab to retry."); };
+    const lost = (e: Event) => { e.preventDefault(); contextLost = true; stopRotation(); onStats(null); onMaterials([]); onStatus("Graphics context lost. Close and reopen the lab to retry."); };
     renderer.domElement.addEventListener("webglcontextlost", lost);
     onStats(null);
+    onMaterials([]);
     onStatus("Loading 3D model…");
     new GLTFLoader().loadAsync(url).then(gltf => {
       if (disposed || contextLost) { disposeSource(gltf.scene); return; }
@@ -206,22 +231,32 @@ export default function Viewer({ url, accent, mode, settings, actions, onStatus,
         triangles += Math.floor(elements / 3) * count;
         for (const material of Array.isArray(o.material) ? o.material : [o.material]) uniqueMaterials.add(material);
       });
+      const choices: MaterialChoice[] = [];
+      for (const material of uniqueMaterials) {
+        if (!(material instanceof THREE.MeshStandardMaterial)) continue;
+        const id = `material-${choices.length + 1}`;
+        editable.set(material, { id });
+        choices.push({ id, name: `${String(choices.length + 1).padStart(2, "0")} · ${material.name || "Unnamed material"}` });
+      }
+      onMaterials(choices);
       radius = size.length() * 1.5 / max;
       grid.position.y = (bounds.min.y - center.y) * 3 / max - .025;
       ready = true; reset(); applyMode(modeRef.current); applySettings(settingsRef.current);
       onStats({ meshes, vertices, triangles, materials: uniqueMaterials.size });
     }).catch(error => { if (!disposed && !contextLost) { console.warn("3D Lab model skipped", error); onStatus("Could not load this GLB. Use a static, uncompressed model and try again."); } });
     return () => {
-      disposed = true; stopRotation(); actions.current = null; observer.disconnect(); intersection.disconnect();
+      disposed = true; stopRotation(); actions.current = null; refreshMaterial.current = null; observer.disconnect(); intersection.disconnect();
       document.removeEventListener("visibilitychange", visibility);
       controls.removeEventListener("start", startDrag); controls.removeEventListener("end", endDrag); controls.removeEventListener("change", draw); controls.dispose();
       grid.geometry.dispose(); for (const material of Array.isArray(grid.material) ? grid.material : [grid.material]) material.dispose();
       renderer.domElement.removeEventListener("webglcontextlost", lost);
       for (const [mesh, material] of original) mesh.material = material;
+      for (const entry of editable.values()) entry.clone?.dispose();
+      editable.clear();
       if (root) disposeSource(root);
       if (points) { points.geometry.dispose(); points.material.dispose(); }
       clay.dispose(); wire.dispose(); depth.dispose(); envTarget.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
     };
-  }, [url, accent, actions, onStatus, onStats]);
+  }, [url, accent, actions, onStatus, onStats, onMaterials]);
   return <div className="absolute inset-0" ref={host} />;
 }
