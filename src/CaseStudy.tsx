@@ -67,7 +67,7 @@ function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, n
       ld.textContent = work ? JSON.stringify({ "@context": "https://schema.org", "@type": "CreativeWork", name: work.title, description, url: canonical, ...(image ? { image: absolute(image) } : {}), creator: { "@type": "Person", name } }) : "";
       cleanups.push(() => { ld.textContent = before; });
     }
-    setCanonical(canonical);
+    setCanonical(work ? canonical : "");
     return () => { document.title = previousTitle; cleanups.reverse().forEach(fn => fn()); };
   }, [work, loaded, siteUrl, name, fallbackImage]);
 }
@@ -86,7 +86,7 @@ export default function CaseStudy({ slug }: { slug: string }) {
     try { await navigator.clipboard.writeText(shareLink); setShare("Link copied."); }
     catch { setShare("Copy the project URL below."); }
   };
-  const back = "/#archive";
+  const back = "/work";
   const blocks = work ? [
     ["Project overview", work.description], ["The brief", work.caseBrief],
     ["Creative direction", work.caseDirection], ["Production process", work.caseProcess],

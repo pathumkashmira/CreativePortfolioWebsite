@@ -1,3 +1,4 @@
+import { publicPages, commercialPath, kindLabels } from "./commercialConfig";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { projectHref, useContent, type Work } from "./content";
@@ -24,6 +25,8 @@ export default function QuickSearch({ open, onClose, available, showreel, onShow
   const availableKey = available.join("|");
   const entries = useMemo<Result[]>(() => {
     const result: Result[] = [{ id: "home", title: "Home", detail: "Page", href: "#top" }, { id: "contact", title: c.navigation.cta || "Contact", detail: "Page · Start a project", keywords: "hire inquiry contact email", href: "#contact" }];
+    for(const p of publicPages(c.commercial)) result.push({id:commercialPath(p),title:p.title,detail:kindLabels[p.kind],keywords:p.description,href:commercialPath(p)});
+    if(c.commercial?.productStudio) result.push({id:"product-studio",title:"Product experience studio",detail:"Interactive GLB models",href:"/product-studio"});
     if (showreel) result.push({ id: "play-reel", title: "Watch showreel", detail: "Video", keywords: "film motion cinema", showreel: true });
     for (const link of visibleNavigation(c.navigation, availableKey.split("|"))) result.push({ id: `nav-${link.target}`, title: link.label, detail: `Section · ${link.group}`, href: link.href });
     for (const [i, w] of c.works.entries()) if (w.visible) result.push({ id: `work-${i}`, title: w.title, detail: `Project · ${[c.categories.find(cat => cat.id === w.category)?.name, w.year].filter(Boolean).join(" · ")}`, keywords: [w.description, w.tags, w.renderer, w.subtitle].filter(Boolean).join(" "), work: w });

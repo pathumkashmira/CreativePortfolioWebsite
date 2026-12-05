@@ -2,7 +2,7 @@ import { createClient } from "jsr:@supabase/supabase-js@2.49.8";
 const table = "kv_store_49d7236d";
 export const events = ["page", "project", "showreel", "resource", "outbound", "inquiry"] as const;
 export type EventName = typeof events[number];
-const pages = ["Home", "Blog", "Article", "Case study", "Other"];
+const pages = ["Home", "Blog", "Article", "Case study", "Service", "Industry", "Film", "Career", "Product studio", "Other"];
 const sources = ["Direct / unknown", "Internal", "Search", "Social", "Other referral"];
 const devices = ["Small screen", "Medium screen", "Large screen"];
 const resources = ["CV", "Media kit"];

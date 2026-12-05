@@ -1,3 +1,5 @@
+import { parseCommercialPath } from "./commercialConfig";
+import { projectSlugFromPath } from "./projectRoutes";
 import { useEffect, useRef, useState } from "react";
 import { ANALYTICS_KEY, analyticsAllowed, trackEvent } from "./analytics";
 
@@ -6,8 +8,10 @@ export function AnalyticsTracker({ path }: { path: string }) {
   useEffect(() => {
     const u = new URL(path, location.origin);
     const p = u.pathname.replace(/\/+$/, "");
-    const project = !p && u.searchParams.get("project");
-    const label = project ? "Case study" : !p ? "Home" : p === "/blog" ? "Blog" : p.startsWith("/blog/") ? "Article" : "Other";
+    const project = projectSlugFromPath(u.pathname + u.search);
+    const commercial = parseCommercialPath(p);
+    const category = commercial ? ({services:"Service",industries:"Industry",films:"Film",careers:"Career"})[commercial.kind] : p==="/product-studio"?"Product studio":"";
+    const label = category || (project ? "Case study" : !p ? "Home" : p === "/blog" ? "Blog" : p.startsWith("/blog/") ? "Article" : "Other");
     // Ignore arbitrary query parameters and hash-only navigation.
     const route = project ? `project:${project}` : p || "/";
     if (last.current !== route) { last.current = route; trackEvent("page", label); }

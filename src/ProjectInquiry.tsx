@@ -1,3 +1,4 @@
+import { publicPages } from "./commercialConfig";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, useContent } from "./content";
 
@@ -20,11 +21,11 @@ export function validReference(value: string) {
   try { const u = new URL(value.trim()); return ["https:", "http:"].includes(u.protocol) && !!u.hostname && !u.username && !u.password; } catch { return false; }
 }
 
-export default function ProjectInquiry() {
+export default function ProjectInquiry({initialService="", initialBudget="", initialDetails=""}: {initialService?:string; initialBudget?:string; initialDetails?:string} = {}) {
   const c = useContent();
-  const options = [...new Set([...c.services.map(s => s.name), ...c.capabilities.map(s => s.title)].map(s => s.trim()).filter(s => s && s !== other && s.length <= 120)), other];
+  const options = [...new Set([...c.services.map(s => s.name), ...c.capabilities.map(s => s.title), ...publicPages(c.commercial).filter(p=>p.kind==="services").map(p=>p.title)].map(s => s.trim()).filter(s => s && s !== other && s.length <= 120)), other];
   const optionKey = JSON.stringify(options);
-  const [brief, setBrief] = useState<Brief>(initial);
+  const [brief, setBrief] = useState<Brief>(()=>({...initial, service:options.includes(initialService)?initialService:"", budget:initialBudget.slice(0,120), details:initialDetails.slice(0,3000)}));
   const [step, setStep] = useState(0);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");

@@ -24,6 +24,7 @@ export default function Playground({ accent, models }: { accent: string; models:
   const [mode, setMode] = useState<Mode>("Solid");
   const [status, setStatus] = useState("");
   const [stats, setStats] = useState<LabStats | null>(null);
+  const [exploded, setExploded] = useState(0);
   const [parts, setParts] = useState<LabPart[]>([]);
   const [part, setPart] = useState("");
   const [isolated, setIsolated] = useState("");
@@ -63,7 +64,7 @@ export default function Playground({ accent, models }: { accent: string; models:
   const resetStudio = () => {
     setMode("Solid"); setRotating(defaultViewerSettings.rotating); setExposure(defaultViewerSettings.exposure); setGrid(defaultViewerSettings.grid);
     setMaterialSettings({ ...defaultMaterialSettings });
-    setPart(""); setIsolated(""); setPartSearch(""); actions.current?.isolatePart(""); actions.current?.selectPart("");
+    setExploded(0); actions.current?.explode(0); setPart(""); setIsolated(""); setPartSearch(""); actions.current?.isolatePart(""); actions.current?.selectPart("");
     actions.current?.reset();
   };
   useEffect(() => {
@@ -77,7 +78,9 @@ export default function Playground({ accent, models }: { accent: string; models:
     if (selected !== m.id) { setStatus("Loading 3D model…"); setStats(null); setMaterials([]); setParts([]); setPart(""); setIsolated(""); setPartSearch(""); setFullscreenError(""); setSelected(m.id); resetStudio(); }
     else viewport.current?.scrollIntoView({ block: "start" });
   };
+  useEffect(()=>{if(mode==="Particles"||isolated){setExploded(0);actions.current?.explode(0);}},[mode,isolated]);
   const close = () => {
+    setExploded(0);
     if (document.fullscreenElement === viewport.current && viewport.current) void document.exitFullscreen().catch(() => {});
     setSelected(null); setStatus(""); setStats(null); setMaterials([]); setParts([]); setPart(""); setIsolated(""); setPartSearch(""); setMaterialSettings({ ...defaultMaterialSettings }); setRotating(false); setFullscreenError(""); lastTrigger.current?.focus();
   };
@@ -121,6 +124,7 @@ export default function Playground({ accent, models }: { accent: string; models:
       {stats && !model.disableParts && parts.length > 1 && <section className="grid min-w-0 content-start gap-3 border-t border-white/10 bg-ink/80 p-4 lg:border-l lg:border-t-0" aria-label="Model outliner">
         <div><p className="font-mono text-[10px] uppercase tracking-widest text-acid">Scene outliner</p><h4 className="mt-1 font-semibold">{parts.length} scene objects</h4><p className="mt-2 text-xs text-white/55">Click a part in the viewport or select it from the list. Isolate or frame individual meshes.</p></div>
         <div className="min-w-0 grid gap-2"><input aria-label="Search model parts" placeholder="Find object…" className="min-h-11 rounded-lg border border-white/15 bg-ink px-3 text-sm" value={partSearch} onChange={e=>setPartSearch(e.target.value)} /><div className="max-h-44 overflow-auto rounded-lg border border-white/10 lg:max-h-72">{parts.filter(p=>p.name.toLowerCase().includes(partSearch.toLowerCase())).map(p=><button type="button" key={p.id} aria-pressed={part===p.id} className={`flex w-full items-center justify-between gap-2 border-b border-white/5 px-3 py-2.5 text-left text-xs ${part===p.id?"bg-acid/10 text-acid":"hover:bg-white/5"}`} onClick={()=>{if(isolated&&isolated!==p.id){actions.current?.isolatePart("");setIsolated("");}actions.current?.selectPart(p.id);}}><span className="min-w-0 break-words">{p.name}</span><span className="shrink-0 text-white/50">{p.triangles.toLocaleString()} tris</span></button>)}</div>
+        {parts.every(p=>p.explodable)&&mode!=="Particles"&&!isolated&&<label className="grid gap-2 text-xs text-white/75">Exploded view · {Math.round(exploded*100)}%<input type="range" min="0" max="1" step="0.01" value={exploded} className="w-full accent-[var(--color-acid)]" onChange={e=>{const n=Number(e.target.value);setExploded(n);actions.current?.explode(n);}}/><span className="text-white/45">Radial separation preview; not an engineering assembly sequence.</span></label>}
         <div className="flex flex-wrap gap-2"><button type="button" className={control} disabled={!part} onClick={()=>{setRotating(false);actions.current?.focusPart(part)}}>Frame selected</button><button type="button" className={control} disabled={!part} onClick={()=>{setRotating(false);setIsolated(part);actions.current?.isolatePart(part)}}>Isolate selected</button><button type="button" className={control} disabled={!isolated} onClick={()=>{setIsolated("");actions.current?.isolatePart("")}}>Show all</button><button type="button" className={control} disabled={!part} onClick={()=>actions.current?.selectPart("")}>Deselect</button></div></div>
       </section>}
       </div>

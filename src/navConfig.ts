@@ -25,6 +25,11 @@ export const NAV_TARGETS: readonly { target: string; label: string; group: NavGr
   { target: "assets-library", label: "Asset library", group: "Explore", anchor: "assets-library", href: "/assets-library" },
   { target: "presentation", label: "Presentation mode", group: "Work", anchor: "presentation", href: "/presentation" },
   { target: "si", label: "සිංහල", group: "Explore", anchor: "si", href: "/si" },
+  { target: "commercial-services", label: "Commercial services", group: "Services", anchor: "commercial-services", href: "/services" },
+  { target: "commercial-industries", label: "Industries", group: "Services", anchor: "commercial-industries", href: "/industries" },
+  { target: "commercial-films", label: "Commercial films", group: "Work", anchor: "commercial-films", href: "/films" },
+  { target: "commercial-careers", label: "Professional roles", group: "About", anchor: "commercial-careers", href: "/careers" },
+  { target: "product-studio", label: "Product studio", group: "Explore", anchor: "product-studio", href: "/product-studio" },
   { target: "client-portal", label: "Client portal", group: "Services", anchor: "client-portal", href: "/client-portal" },
 ];
 export const defaultNavigation = (): NavigationSettings => ({

@@ -1,9 +1,12 @@
+import { parseCommercialPath, publicPages } from "./commercialConfig";
+import CommercialLinks from "./CommercialLinks";
+import { projectSlugFromPath } from "./projectRoutes";
 import {creativeTargets, CreativeLinks, CreativeThemeControl, JourneyExplorer, ExhibitionPage, CollectionsPage, AssetLibraryPage, SinhalaPage, PresentationPage} from "./CreativeExperiences";
 import ClientPortal from "./ClientPortal";
 import QuickSearch from "./QuickSearch";
 import FitHeroName from "./FitHeroName";
 import { coverImageProps } from "./coverImages";
-import { NotFound, PrivacyPage } from "./UtilityPages";
+import { NotFound, PrivacyPage, WorkIndex } from "./UtilityPages";
 import { AnalyticsTracker, AnalyticsPrivacy } from "./AnalyticsTracker";
 import { analyticsAllowed, trackEvent } from "./analytics";
 import Navigation from "./Navigation";
@@ -47,6 +50,8 @@ import {
   SiFiverr,
 } from "./SocialIcons";
 
+const CommercialPageRoute = lazy(() => import("./CommercialPages").then(m=>({default:m.CommercialPageRoute})));
+const ProductStudioPage = lazy(() => import("./CommercialPages").then(m=>({default:m.ProductStudioPage})));
 const Admin = lazy(() => import("./Admin"));
 const CaseStudy = lazy(() => import("./CaseStudy"));
 const BlogIndex = lazy(() => import("./Blog").then(m => ({ default: m.BlogIndex })));
@@ -202,6 +207,7 @@ function Gallery({ n, s }: { n: string; s: Section }) {
 
   return (
     <section id="work">
+      <div className="mx-auto flex max-w-[1500px] justify-end px-5 pt-4 md:px-10"><a href="/work" className="font-mono text-xs uppercase tracking-widest text-acid hover:underline">All case studies ↗</a></div>
       <div
         className={reduced ? "relative" : "relative md:h-[calc(var(--n)*90vh+50vh)]"}
         ref={outer}
@@ -488,7 +494,7 @@ function Site() {
     && (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0)
     && (x.id !== "playground" || labModels.length > 0));
   const num = (id: string) => String(sections.findIndex((x) => x.id === id) + 1).padStart(2, "0");
-  const navigationTargets = [...sections.filter((s) => s.id !== "featured" || c.works.some((w) => w.visible && w.featured)).map((s) => s.id), ...(hasShowreel && reel.showSection ? ["showreel"] : []), ...creativeTargets(c)];
+  const navigationTargets = [...sections.filter((s) => s.id !== "featured" || c.works.some((w) => w.visible && w.featured)).map((s) => s.id), ...(hasShowreel && reel.showSection ? ["showreel"] : []), ...creativeTargets(c), ...new Set(publicPages(c.commercial).map(p=>`commercial-${p.kind}`)), ...(c.commercial?.productStudio?["product-studio"]:[])];
 
   const render: Record<string, (s: Section) => ReactNode> = {
     clients: (s) => (
@@ -847,6 +853,7 @@ function Site() {
           </div>
           <Reveal>
             <p className="mt-10 max-w-3xl text-sm text-white/55 md:text-base">{c.servicesNote}</p>
+            <div className="mt-6"><CommercialLinks /></div>
           </Reveal>
         </div>
       </section>
@@ -971,6 +978,7 @@ function Site() {
             <span className="text-white/60">&gt; </span>I&apos;m a{" "}
             <Typewriter words={c.hero.roles} />
           </p>
+          {c.commercial?.headline && <p className="mt-4 max-w-3xl text-xl font-semibold text-white md:text-2xl">{c.commercial.headline}</p>}
           <p className="mt-3 max-w-xl text-base leading-relaxed text-white/75 md:mt-5 md:text-xl">{c.profile.intro}</p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3 md:mt-10 md:gap-4">
@@ -1086,6 +1094,7 @@ function Site() {
           </div>
           <ResourceFooterLinks resources={c.resources} />
           <CreativeLinks />
+          <CommercialLinks />
         </div>
         <div className="mt-20 border-y border-white/10 py-4 text-white/15">
           <Marquee
@@ -1179,12 +1188,15 @@ export default function App() {
   const pathname = path.split("?")[0].replace(/\/+$/, "");
   let slug = "";
   if (pathname.startsWith("/blog/")) { try { slug = decodeURIComponent(pathname.slice(6)); } catch { slug = pathname.slice(6); } }
-  const project = !pathname ? new URLSearchParams(path.includes("?") ? path.slice(path.indexOf("?")) : "").get("project") : null;
-  const publicBackdrop = !admin && pathname !== "/client-portal";
+  const project = projectSlugFromPath(path);
+  const commercialRoute = parseCommercialPath(pathname);
+  const publicBackdrop = !admin && pathname !== "/client-portal" && !commercialRoute && pathname !== "/product-studio";
   const page = admin ? (
     <AdminMeta><Admin /></AdminMeta>
-  ) : project !== null ? (
+  ) : commercialRoute ? <CommercialPageRoute {...commercialRoute} /> : pathname === "/product-studio" ? <ProductStudioPage /> : project !== null ? (
     <CaseStudy key={project} slug={project} />
+  ) : pathname === "/work" ? (
+    <WorkIndex />
   ) : pathname === "/blog" ? (
     <BlogIndex />
   ) : slug ? (

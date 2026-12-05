@@ -1,3 +1,5 @@
+import CommercialAdmin from "./CommercialAdmin";
+import { normalizeCommercial } from "./commercialConfig";
 import { optimizePublicImage } from "./optimizeUpload";
 import {normalizeCreative} from "./creativeConfig";
 import CreativeAdmin from "./CreativeAdmin";
@@ -30,7 +32,7 @@ const ADMIN_NAV_GROUPS: { label: string; items: [string, string][] }[] = [
   { label: "Workspace", items: [["overview", "Overview"], ["analytics", "Visitor analytics"], ["messages", "Client inquiries"], ["clientportal", "Private client portal"]] },
   { label: "Portfolio", items: [["works", "Works"], ["categories", "Categories"], ["films", "Films & AI"], ["posts", "Blog posts"], ["lab", "3D Lab models"], ["creative", "Creative experiences"]] },
   { label: "Brand & website", items: [["site", "Hero & theme"], ["sections", "Sections & text"], ["navigation", "Navigation"], ["profile", "Profile & links"], ["ventures", "Ventures"], ["clients", "Clients & collaborations"], ["testimonials", "Client testimonials"], ["resources", "CV & media kit"]] },
-  { label: "Services & expertise", items: [["capabilities", "Capabilities"], ["services", "Pricing"], ["process", "Process"], ["tools", "Toolkit"], ["faqs", "FAQ"], ["journey", "Journey"], ["articles", "Writing links"]] },
+  { label: "Services & expertise", items: [["capabilities", "Capabilities"], ["services", "Pricing"], ["commercial", "Commercial growth & SEO"], ["process", "Process"], ["tools", "Toolkit"], ["faqs", "FAQ"], ["journey", "Journey"], ["articles", "Writing links"]] },
   { label: "Settings", items: [["workspace", "Backup & drafts"], ["seo", "SEO"], ["security", "Security"]] },
  ];
 const NAV = ADMIN_NAV_GROUPS.flatMap((group) => group.items);
@@ -536,7 +538,7 @@ function SeoPanel({ draft, set, token, notify }: { draft: Content; set: (c: Cont
           <div className="grid gap-3 text-sm">
             <p className={indexingBlockedAtBuild ? "text-amber-300" : "text-acid"}>{indexingBlockedAtBuild ? "Indexing blocked in this build. Enable only when the final domain is ready." : "Build allows indexing. Confirm deployed robots.txt and response headers."}</p>
             <p className={validCanonicalOrigin(s.siteUrl) ? "text-acid" : "text-amber-300"}>{validCanonicalOrigin(s.siteUrl) ? "Canonical URL format is valid (connectivity not verified)." : "Enter a valid HTTPS origin without a path, query or fragment."}</p>
-            <p className="text-white/60">Publish changes first. Export the current public sitemap and robots.txt, replace the files in public/, and rebuild. Export again when projects or published articles change.</p>
+            <p className="text-white/60">Publish changes first. Export the current public sitemap and robots.txt, replace the files in public/, and rebuild. Project URLs now use /work/slug; old query links still open the same case study. Export again when projects or published articles change.</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={btnPrimary} disabled={exporting} onClick={() => void exportFile("sitemap")}>Download sitemap.xml</button>
               <button type="button" className={btnGhost} disabled={exporting} onClick={() => void exportFile("robots")}>Download robots.txt</button>
@@ -707,7 +709,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
     if (loadError) return notify("Reload the dashboard first: your saved content could not be loaded, so publishing now would overwrite it.", "err");
     setSaving(true);
     try {
-      const next = { ...draft, creative: normalizeCreative(draft.creative), works: normalizeWorkSlugs(draft.works) };
+      const next = { ...draft, creative: normalizeCreative(draft.creative), commercial: normalizeCommercial(draft.commercial), works: normalizeWorkSlugs(draft.works) };
       const result = await api<{updatedAt:string}>("/admin/content", { method: "PUT", body: { content: next, expectedUpdatedAt: publishedAt }, token });
       setPublishedAt(result.updatedAt);
       setDraft(next);
@@ -745,6 +747,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
 
   const panel = () => {
     switch (tab) {
+      case "commercial": return <CommercialAdmin draft={draft} setDraft={setDraft} />;
       case "creative": return <CreativeAdmin draft={draft} setDraft={setDraft} />;
       case "clientportal": return <ClientPortalAdmin token={token} />;
       case "overview": return <Overview draft={draft} go={go} stats={stats} />;

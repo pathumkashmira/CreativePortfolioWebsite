@@ -1,3 +1,5 @@
+import { normalizeCommercial, type CommercialSettings } from "./commercialConfig";
+import { projectPath } from "./projectRoutes";
 import { normalizeCreative, type CreativeSettings } from "./creativeConfig";
 import { defaultNavigation, normalizeNavigation, type NavigationSettings } from "./navConfig";
 import { robotsPolicy, setCanonical } from "./seoPolicy";
@@ -154,6 +156,7 @@ export type PortfolioDocument = {
 
 export type Content = {
   creative?: CreativeSettings;
+  commercial?: CommercialSettings;
   navigation: NavigationSettings;
   resources: {
     cv: PortfolioDocument;
@@ -925,7 +928,7 @@ export function normalizeWorkSlugs(works: Work[]): Work[] {
     return { ...w, slug, caseStudyEnabled: w.caseStudyEnabled ?? true };
   });
 }
-export const projectHref = (work: Work) => `/?project=${encodeURIComponent(work.slug || slugifyWork(work.title) || "project")}`;
+export const projectHref = (work: Work) => projectPath(work.slug || slugifyWork(work.title) || "project");
 defaultContent.works = normalizeWorkSlugs(defaultContent.works);
 
 /** Merge saved content over defaults so older saves never break newer fields */
@@ -933,6 +936,7 @@ function merge(saved: Partial<Content> | null): Content {
   if (!saved) return defaultContent;
   const out = { ...defaultContent, ...saved } as Content;
   out.creative = normalizeCreative(saved.creative);
+  out.commercial = normalizeCommercial(saved.commercial);
   out.navigation = normalizeNavigation(saved.navigation);
   out.profile = { ...defaultContent.profile, ...(saved.profile ?? {}) };
   const normalizeDocument = (entry: Partial<PortfolioDocument> | undefined, fallback: PortfolioDocument): PortfolioDocument => ({

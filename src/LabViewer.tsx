@@ -104,6 +104,7 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
     const original = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
     const parts = new Map<string, { name: string; meshes: THREE.Mesh[]; triangles: number }>();
     const initialVisibility = new Map<THREE.Mesh, boolean>();
+    const explosion = new Map<THREE.Mesh, { position: THREE.Vector3; offset: THREE.Vector3 }>();
     let selectedPart = "";
     let isolatedPart = "";
     let outline: THREE.Box3Helper | null = null;
@@ -185,9 +186,17 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
       draw();
     };
     refreshMaterial.current = applySolidMaterials;
+    const explode = (amount: number) => {
+      if (!ready || !root || disposed || contextLost || !explosion.size) return;
+      const value = THREE.MathUtils.clamp(Number.isFinite(amount) ? amount : 0, 0, 1);
+      for (const [mesh, info] of explosion) mesh.position.copy(info.position).addScaledVector(info.offset, value);
+      root.updateMatrixWorld(true);
+      if (selectedPart) selectPart(selectedPart); else draw();
+    };
     const applyMode = (next: Mode) => {
       if (!root || disposed || contextLost) return;
       try {
+        if (next === "Particles") explode(0);
         if (next === "Particles" && !points) { points = makeParticles(root, accent, el.clientWidth < 700 ? 30000 : 100000); points.frustumCulled = false; points.renderOrder = 1; scene.add(points); }
         for (const [mesh, material] of original) mesh.material = next === "Clay" ? clay : next === "Wireframe" ? wire : next === "Particles" ? depth : material;
         if (points) points.visible = next === "Particles";
@@ -200,6 +209,7 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
       if (!ready) return;
       const next = parts.has(id) ? id : "";
       if (next === isolatedPart) return;
+      explode(0);
       isolatedPart = next;
       for (const [key, entry] of parts) for (const mesh of entry.meshes) mesh.visible = isolatedPart ? key === isolatedPart : (initialVisibility.get(mesh) ?? true);
       if (points) { scene.remove(points); points.geometry.dispose(); points.material.dispose(); points = null; }
@@ -248,7 +258,7 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
     const startDrag = () => { dragging = true; syncRotation(); };
     const endDrag = () => { dragging = false; syncRotation(); };
     controls.addEventListener("start", startDrag); controls.addEventListener("end", endDrag);
-    actions.current = { mode: applyMode, reset, zoom, orbit, view, settings: applySettings, selectPart, isolatePart, focusPart };
+    actions.current = { explode, mode: applyMode, reset, zoom, orbit, view, settings: applySettings, selectPart, isolatePart, focusPart };
     const lost = (e: Event) => { e.preventDefault(); contextLost = true; stopRotation(); onStats(null); onMaterials([]); onParts([]); onStatus("Graphics context lost. Close and reopen the lab to retry."); };
     renderer.domElement.addEventListener("webglcontextlost", lost);
     onStats(null);
@@ -288,7 +298,19 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
         }
         for (const material of Array.isArray(o.material) ? o.material : [o.material]) uniqueMaterials.add(material);
       });
-      onParts([...parts].map(([id, entry]) => ({ id, name: entry.name, triangles: entry.triangles })));
+      // Static independent mesh primitives only. Skip skins, instances, animations, nested mesh trees and singular parents.
+      root.updateMatrixWorld(true);
+      const allMeshes = [...parts.values()].flatMap(p=>p.meshes);
+      const canExplode = parts.size > 1 && !gltf.animations.length && allMeshes.every(mesh=>{
+        if (mesh instanceof THREE.SkinnedMesh || mesh instanceof THREE.InstancedMesh || !mesh.parent || Math.abs(mesh.parent.matrixWorld.determinant()) < 1e-14) return false;
+        let parent: THREE.Object3D|null=mesh.parent; while(parent){if(parent instanceof THREE.Mesh)return false; parent=parent.parent;} return true;
+      });
+      if(canExplode){let i=0; for(const entry of parts.values()){
+        const box=new THREE.Box3(); for(const mesh of entry.meshes)box.union(new THREE.Box3().setFromObject(mesh));
+        const center=box.getCenter(new THREE.Vector3()); const direction=center.clone(); if(direction.lengthSq()<.00001)direction.set(Math.cos(i*2.4),.35,Math.sin(i*2.4));direction.normalize().multiplyScalar(1.4); i++;
+        for(const mesh of entry.meshes){const parent=mesh.parent!;const delta=parent.worldToLocal(center.clone().add(direction)).sub(parent.worldToLocal(center.clone()));explosion.set(mesh,{position:mesh.position.clone(),offset:delta});}
+      }}
+      onParts([...parts].map(([id, entry]) => ({ id, name: entry.name, triangles: entry.triangles, explodable: canExplode })));
       // GLTFLoader synthesizes a default PBR material for unassigned primitives.
       // Offer editing only for material definitions explicitly authored in the GLB.
       const authored = new Set<THREE.Material>();
