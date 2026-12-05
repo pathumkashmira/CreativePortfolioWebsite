@@ -1,0 +1,226 @@
+--- a/src/Hero3D.tsx
++++ b/src/Hero3D.tsx
+@@ -4,7 +4,8 @@
+ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+ 
+ export type HeroVariant = "liquid" | "particles" | "knot" | "particle-cinema";
+-type Rig = { update: (t: number, scroll: number, m: { x: number; y: number; speed: number }) => void; dispose: () => void };
++type PointerState = { x: number; y: number; speed: number; active: boolean };
++type Rig = { update: (t: number, scroll: number, m: PointerState) => void; dispose: () => void; setDensity?: (ratio: number) => void };
+ 
+ const NOISE = /* glsl */ `
+ vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+@@ -290,7 +291,8 @@
+ 
+ /** Full-bleed GPU particle choreography: five patterns, one seamless loop. */
+ function particleCinema(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRenderer, mobile: boolean, ambient = false): Rig {
+-  const count = ambient ? (mobile ? 1000 : 3000) : (mobile ? 5500 : 16000);
++  // Ambient field only: keep hero GLB sampling and non-ambient cinema unchanged.
++  const count = ambient ? (mobile ? 6000 : 18000) : (mobile ? 5500 : 16000);
+   const positions = new Float32Array(count * 3);
+   const seeds = new Float32Array(count * 4);
+   // Stable random seeds; particles keep their identity during transitions.
+@@ -310,6 +312,9 @@
+   const uniforms = {
+     uTime: { value: 0 },
+     uMouse: { value: new THREE.Vector2() },
++    uPointerActive: { value: 0 },
++    uPointerSpeed: { value: 0 },
++    uViewport: { value: new THREE.Vector2(1, 1) },
+     uScroll: { value: 0 },
+     uPixelRatio: { value: renderer.getPixelRatio() },
+     uAspect: { value: 1 },
+@@ -326,7 +331,8 @@
+     vertexShader: /* glsl */ `
+       attribute vec4 aSeed;
+       uniform float uTime, uScroll, uPixelRatio, uAspect, uAmbient;
+-      uniform vec2 uMouse;
++      uniform vec2 uMouse, uViewport;
++      uniform float uPointerActive, uPointerSpeed;
+       varying float vAlpha, vWhite;
+       const float TAU = 6.28318530718;
+       vec2 field(float mode, vec4 s, float t) {
+@@ -378,17 +384,35 @@
+         float dust = step(mix(0.75, 0.58, uAmbient), aSeed.w);
+         vec2 drift = position.xy * 1.08 + vec2(sin(uTime * 0.18 + aSeed.y * 19.0), cos(uTime * 0.2 + aSeed.x * 17.0)) * 0.035;
+         p = mix(p, drift, dust);
+-        vec2 delta = p - uMouse;
+-        float influence = exp(-dot(delta, delta) * 9.0);
+-        p += delta * influence * 0.13;
++        float interaction = 0.0;
++        if (uAmbient > 0.5) {
++          // Use CSS-pixel distances so the interaction stays circular on wide screens.
++          vec2 halfViewport = max(uViewport * 0.5, vec2(1.0));
++          vec2 deltaPx = (p - uMouse) * halfViewport;
++          float d = length(deltaPx);
++          float radius = clamp(min(uViewport.x, uViewport.y) * 0.29, 105.0, 210.0);
++          float falloff = 1.0 - smoothstep(0.0, radius, d);
++          vec2 dir = deltaPx / max(d, 1.0);
++          vec2 tangent = vec2(-dir.y, dir.x);
++          float ripple = sin(d / radius * TAU * 1.5 - uTime * 5.0 + aSeed.z * 0.45);
++          float push = radius * (0.40 + uPointerSpeed * 0.25);
++          vec2 offset = (dir * push + tangent * ripple * radius * 0.10) * falloff * uPointerActive;
++          p += offset / halfViewport;
++          interaction = falloff * uPointerActive;
++        } else {
++          // Keep the existing non-ambient cinema interaction.
++          vec2 delta = p - uMouse;
++          p += delta * exp(-dot(delta, delta) * 9.0) * 0.13;
++        }
+         p.y += min(uScroll, 1.0) * 0.13;
+         float leftDim = mix(mix(0.30, 0.85, smoothstep(-1.0, 0.85, p.x)), 0.72, uAmbient);
+         float twinkle = 0.72 + 0.28 * sin(uTime * 1.1 + aSeed.z * 57.0);
+         float sparkle = step(0.965, aSeed.z);
+         vAlpha = (0.20 + aSeed.z * 0.40 + sparkle * 0.22) * leftDim * twinkle * mix(1.0, 0.6, dust) * (1.0 - min(uScroll, 1.0) * 0.35);
+         vWhite = smoothstep(0.72, 1.0, aSeed.z);
++        vAlpha = min(1.0, vAlpha * (1.0 + interaction * 0.65));
+         gl_Position = vec4(p, 0.0, 1.0);
+-        gl_PointSize = (1.15 + aSeed.z * 1.15 + sparkle * 1.2) * uPixelRatio;
++        gl_PointSize = (1.15 + aSeed.z * 1.15 + sparkle * 1.2 + interaction * 0.85) * uPixelRatio;
+       }
+     `,
+     fragmentShader: /* glsl */ `
+@@ -409,14 +433,32 @@
+   points.frustumCulled = false;
+   scene.add(points);
+   const size = new THREE.Vector2();
++  const target = new THREE.Vector2();
++  let lastTime = 0;
++  let pointerInitialized = false;
+   return {
+     update(t, scroll, mouse) {
++      const dt = Math.max(0, Math.min(0.1, t - lastTime));
++      lastTime = t;
+       uniforms.uTime.value = t;
+       uniforms.uScroll.value = ambient ? 0 : scroll;
+-      uniforms.uMouse.value.lerp(new THREE.Vector2(mouse.x, -mouse.y), 0.045);
++      target.set(mouse.x, -mouse.y);
++      if (ambient) {
++        // Smooth strength and position, with no fictitious cursor at the screen center.
++        if (mouse.active && (!pointerInitialized || uniforms.uPointerActive.value < 0.02)) {
++          uniforms.uMouse.value.copy(target);
++          pointerInitialized = true;
++        }
++        if (mouse.active) uniforms.uMouse.value.lerp(target, 1 - Math.exp(-dt * 24));
++        const response = 1 - Math.exp(-dt * (mouse.active ? 12 : 5));
++        uniforms.uPointerActive.value += ((mouse.active ? 1 : 0) - uniforms.uPointerActive.value) * response;
++        uniforms.uPointerSpeed.value += (mouse.speed - uniforms.uPointerSpeed.value) * (1 - Math.exp(-dt * 10));
++      } else uniforms.uMouse.value.lerp(target, 0.045);
+       renderer.getSize(size);
++      uniforms.uViewport.value.copy(size);
+       uniforms.uAspect.value = size.x / Math.max(size.y, 1);
+     },
++    setDensity: ambient ? (ratio) => geometry.setDrawRange(0, Math.max(1, Math.floor(count * ratio))) : undefined,
+     dispose() {
+       scene.remove(points);
+       geometry.dispose();
+@@ -475,7 +517,7 @@
+       : variant === "particles" ? particles(scene,col,renderer,mobile,()=>{if(reduce)draw();})
+       : variant === "knot" ? knot(scene,col,renderer) : liquid(scene,col);
+     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+-    const mouse = { x:0, y:0, speed:0 };
++    const mouse: PointerState = { x:0, y:0, speed:0, active:false };
+     let elapsed=0, prev=0, raf=0, visible=true;
+     const draw = () => {
+       const scroll=ambient?0:Math.min(window.scrollY/Math.max(window.innerHeight,1),1.5);
+@@ -494,23 +536,55 @@
+       camera.updateProjectionMatrix();draw();
+     };
+     // Cap decorative render work; elapsed time still drives the original morph timing.
+-    const interval = 1000 / (ambient ? (compact ? 20 : 24) : compact ? 30 : 60);
++    const interval = 1000 / (ambient ? (compact ? 24 : 30) : compact ? 30 : 60);
++    let samples = 0, frameTotal = 0, density = 1, goodWindows = 0;
++    const clearPointer = () => { mouse.active = false; mouse.speed = 0; };
+     const tick=(now:number)=>{
+       raf=0;
+       if(!visible||document.hidden||reduce)return;
+       const dt=prev?now-prev:0;
+-      if(dt>=interval-1||!prev){elapsed+=Math.min(dt,100)/1000;prev=now;draw();}
++      if(dt>=interval-1||!prev){
++        // Reduce the ambient draw range on sustained slow frames, without reallocating buffers.
++        if (ambient && dt > 0) {
++          samples++; frameTotal += Math.min(dt, 250);
++          if (samples >= 30) {
++            const average = frameTotal / samples;
++            if (average > (compact ? 75 : 60)) {
++              density = Math.max(0.35, density * 0.75); goodWindows = 0;
++            } else if (average < interval * 1.4) {
++              if (++goodWindows >= 4) { density = Math.min(1, density + 0.10); goodWindows = 0; }
++            } else goodWindows = 0;
++            rig.setDensity?.(density); samples = 0; frameTotal = 0;
++          }
++        }
++        elapsed+=Math.min(dt,100)/1000;prev=now;draw();
++      }
+       raf=requestAnimationFrame(tick);
+     };
+-    const sync=()=>{if(raf)cancelAnimationFrame(raf);raf=0;prev=0;if(visible&&!document.hidden&&!reduce)raf=requestAnimationFrame(tick);};
+-    const onMove=(e:PointerEvent)=>{if(reduce||!visible||document.hidden)return;const r=el.getBoundingClientRect();const x=(e.clientX-r.left)/Math.max(r.width,1)*2-1,y=(e.clientY-r.top)/Math.max(r.height,1)*2-1;mouse.speed=Math.min(Math.hypot(x-mouse.x,y-mouse.y)*2,1);mouse.x=Math.max(-1,Math.min(1,x));mouse.y=Math.max(-1,Math.min(1,y));};
++    const sync=()=>{if(raf)cancelAnimationFrame(raf);raf=0;prev=0;samples=0;frameTotal=0;goodWindows=0;if(!visible||document.hidden||reduce)clearPointer();if(visible&&!document.hidden&&!reduce)raf=requestAnimationFrame(tick);};
++    const onMove=(e:PointerEvent)=>{
++      if(reduce||!visible||document.hidden)return;
++      // Do not intercept touch scrolling or create a persistent touch hotspot.
++      if (ambient && e.pointerType === "touch") { clearPointer(); return; }
++      const r=el.getBoundingClientRect();
++      const x=(e.clientX-r.left)/Math.max(r.width,1)*2-1,y=(e.clientY-r.top)/Math.max(r.height,1)*2-1;
++      if (ambient && (Math.abs(x)>1 || Math.abs(y)>1)) { clearPointer(); return; }
++      const distance = ambient ? Math.hypot((x-mouse.x)*r.width/2,(y-mouse.y)*r.height/2)/80 : Math.hypot(x-mouse.x,y-mouse.y)*2;
++      mouse.speed=ambient && !mouse.active ? 0 : Math.min(distance,1);
++      mouse.x=Math.max(-1,Math.min(1,x));mouse.y=Math.max(-1,Math.min(1,y));mouse.active=true;
++    };
+     const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync();});
+     observer.observe(el);
+     const ro=new ResizeObserver(resize);ro.observe(el);
+     window.addEventListener("pointermove",onMove,{passive:true});
++    if (ambient) {
++      document.documentElement.addEventListener("pointerleave",clearPointer);
++      window.addEventListener("pointercancel",clearPointer);
++      window.addEventListener("blur",clearPointer);
++    }
+     document.addEventListener("visibilitychange",sync);
+     resize();sync();
+-    return()=>{cancelAnimationFrame(raf);observer.disconnect();ro.disconnect();window.removeEventListener("pointermove",onMove);document.removeEventListener("visibilitychange",sync);rig.dispose();renderer.dispose();renderer.domElement.remove();};
++    return()=>{cancelAnimationFrame(raf);observer.disconnect();ro.disconnect();window.removeEventListener("pointermove",onMove);document.documentElement.removeEventListener("pointerleave",clearPointer);window.removeEventListener("pointercancel",clearPointer);window.removeEventListener("blur",clearPointer);document.removeEventListener("visibilitychange",sync);rig.dispose();renderer.dispose();renderer.domElement.remove();};
+   },[variant,accent,ambient]);
+   return <div aria-hidden="true" className="pointer-events-none absolute inset-0" ref={mount}/>;
+ }
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1178,7 +1178,7 @@
+   let slug = "";
+   if (pathname.startsWith("/blog/")) { try { slug = decodeURIComponent(pathname.slice(6)); } catch { slug = pathname.slice(6); } }
+   const project = !pathname ? new URLSearchParams(path.includes("?") ? path.slice(path.indexOf("?")) : "").get("project") : null;
+-  const home = !admin && project === null && !pathname;
++  const publicBackdrop = !admin && pathname !== "/client-portal";
+   const page = admin ? (
+     <AdminMeta><Admin /></AdminMeta>
+   ) : project !== null ? (
+@@ -1207,7 +1207,7 @@
+     <MotionProvider enabled={!admin && pathname !== "/client-portal"} displayOptions={<CreativeThemeControl enabled={!admin && pathname !== "/client-portal"} />}>
+     <LoadBoundary key={`${admin ? "admin" : path}`} fallback={<PageError />}>
+       <Suspense fallback={<PageLoading />}>
+-        {home ? <PublicParticleShell>{page}</PublicParticleShell> : page}
++        {publicBackdrop ? <PublicParticleShell>{page}</PublicParticleShell> : page}
+       </Suspense>
+     </LoadBoundary>
+     </MotionProvider>
+--- a/src/index.css
++++ b/src/index.css
+@@ -314,7 +314,7 @@
+   z-index: 0;
+   pointer-events: none;
+   overflow: hidden;
+-  opacity: 0.65;
++  opacity: 0.78;
+ }
+ 
+ .particle-site-backdrop canvas {
+@@ -356,7 +356,7 @@
+ 
+ @media (max-width: 768px) {
+   .particle-site-backdrop {
+-    opacity: 0.40;
++    opacity: 0.58;
+   }
+ }
+ 

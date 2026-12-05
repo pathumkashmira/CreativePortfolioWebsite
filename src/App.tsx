@@ -1178,7 +1178,7 @@ export default function App() {
   let slug = "";
   if (pathname.startsWith("/blog/")) { try { slug = decodeURIComponent(pathname.slice(6)); } catch { slug = pathname.slice(6); } }
   const project = !pathname ? new URLSearchParams(path.includes("?") ? path.slice(path.indexOf("?")) : "").get("project") : null;
-  const home = !admin && project === null && !pathname;
+  const publicBackdrop = !admin && pathname !== "/client-portal";
   const page = admin ? (
     <AdminMeta><Admin /></AdminMeta>
   ) : project !== null ? (
@@ -1207,7 +1207,7 @@ export default function App() {
     <MotionProvider enabled={!admin && pathname !== "/client-portal"} displayOptions={<CreativeThemeControl enabled={!admin && pathname !== "/client-portal"} />}>
     <LoadBoundary key={`${admin ? "admin" : path}`} fallback={<PageError />}>
       <Suspense fallback={<PageLoading />}>
-        {home ? <PublicParticleShell>{page}</PublicParticleShell> : page}
+        {publicBackdrop ? <PublicParticleShell>{page}</PublicParticleShell> : page}
       </Suspense>
     </LoadBoundary>
     </MotionProvider>
