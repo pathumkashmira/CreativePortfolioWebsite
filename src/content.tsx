@@ -2,6 +2,7 @@ import { normalizeCommercial, type CommercialSettings } from "./commercialConfig
 import { projectPath } from "./projectRoutes";
 import { normalizeCreative, type CreativeSettings } from "./creativeConfig";
 import { defaultNavigation, normalizeNavigation, type NavigationSettings } from "./navConfig";
+import { defaultAboutPortrait, normalizeAboutPortrait, type AboutPortraitSettings } from "./aboutPortrait";
 import { robotsPolicy, setCanonical } from "./seoPolicy";
 import { absoluteUrl, siteOrigin } from "./seoUrls";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
@@ -175,6 +176,7 @@ export type Content = {
     role: string;
     intro: string;
     about: string;
+    aboutPortrait: AboutPortraitSettings;
     email: string;
     whatsapp: string;
     fiverr: string;
@@ -285,6 +287,7 @@ export const defaultContent: Content = {
       "I make product animations, industrial models and digital worlds in Blender for brands through ORVEX Creative Studio.",
     about:
       "I create product animations, industrial models and digital environments in Blender. I founded ORVEX Creative Studio to produce commercial CGI for brands, and I run Filxy Store, a digital subscriptions marketplace. Between a degree in agribusiness and chartered accountancy, I bring a producer's discipline to every render.",
+    aboutPortrait: { ...defaultAboutPortrait },
     email: "pethumkashmira@gmail.com",
     whatsapp: "+94 76 966 7684",
     fiverr: "@pathumkashmira1",
@@ -938,7 +941,7 @@ function merge(saved: Partial<Content> | null): Content {
   out.creative = normalizeCreative(saved.creative);
   out.commercial = normalizeCommercial(saved.commercial);
   out.navigation = normalizeNavigation(saved.navigation);
-  out.profile = { ...defaultContent.profile, ...(saved.profile ?? {}) };
+  out.profile = { ...defaultContent.profile, ...(saved.profile ?? {}), aboutPortrait: normalizeAboutPortrait(saved.profile?.aboutPortrait) };
   const normalizeDocument = (entry: Partial<PortfolioDocument> | undefined, fallback: PortfolioDocument): PortfolioDocument => ({
     enabled: typeof entry?.enabled === "boolean" ? entry.enabled : fallback.enabled,
     url: typeof entry?.url === "string" ? entry.url : fallback.url,

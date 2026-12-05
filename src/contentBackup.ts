@@ -22,7 +22,7 @@ export function parseBackup(raw:string):Content {
   validate(data,defaultContent,"content");
   const fields:Record<string,string[]>={works:["title","year","description","polygons","renderer","image","category","visible","featured"],categories:["id","name","description","layout"],sections:["id","label","title","accent","intro","show"],tools:["name","use"],ventures:["name","subtitle","description","period","video"],links:["label","url"],collaborations:["name","relationship","description","logo","logoBackground","website","visible"],testimonials:["name"],labModels:["name"]};
   for(const [k,keys] of Object.entries(fields)) for(const item of data[k] as unknown[]) if(!object(item)||keys.some(key=>!Object.prototype.hasOwnProperty.call(item,key)||typeof item[key]!==(["visible","featured","show"].includes(key)?"boolean":"string"))) throw new Error(`Invalid ${k} entry`);
-  for(const k of ["hero","profile","theme","seo","contact","blog","showreel","resources"]) {const obj=(defaultContent as unknown as Record<string,unknown>)[k];if(object(obj)&&object(data[k]))for(const key of Object.keys(obj))if(!Object.prototype.hasOwnProperty.call(data[k],key))throw new Error(`Backup missing ${k}.${key}`);}
+  for(const k of ["hero","profile","theme","seo","contact","blog","showreel","resources"]) {const obj=(defaultContent as unknown as Record<string,unknown>)[k];if(object(obj)&&object(data[k]))for(const key of Object.keys(obj))if(!(k === "profile" && key === "aboutPortrait") && !Object.prototype.hasOwnProperty.call(data[k],key))throw new Error(`Backup missing ${k}.${key}`);}
   if(JSON.stringify(data).length>600_000) throw new Error("Content exceeds publishing limit");
   return merge(data as Partial<Content>);
 }

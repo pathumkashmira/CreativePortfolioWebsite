@@ -5,6 +5,7 @@ import {creativeTargets, CreativeLinks, CreativeThemeControl, JourneyExplorer, E
 import ClientPortal from "./ClientPortal";
 import QuickSearch from "./QuickSearch";
 import FitHeroName from "./FitHeroName";
+import AboutPortrait from "./AboutPortrait";
 import { coverImageProps } from "./coverImages";
 import { NotFound, PrivacyPage, WorkIndex } from "./UtilityPages";
 import { AnalyticsTracker, AnalyticsPrivacy } from "./AnalyticsTracker";
@@ -375,7 +376,7 @@ function ToolTile({ tool }: { tool: StudioTool }) {
   );
 }
 
-function ScrollText({ text }: { text: string }) {
+function ScrollText({ text, compact = false }: { text: string; compact?: boolean }) {
   const reduced = useReducedMotion();
   const ref = useRef<HTMLParagraphElement>(null);
   const words = text.split(" ");
@@ -400,7 +401,7 @@ function ScrollText({ text }: { text: string }) {
   }, [words.length, reduced]);
   return (
     <p
-      className="text-3xl font-semibold leading-[1.15] tracking-tight md:text-5xl lg:text-6xl"
+      className={`font-semibold leading-[1.15] tracking-tight ${compact ? "text-2xl md:text-3xl xl:text-4xl" : "text-3xl md:text-5xl lg:text-6xl"}`}
       ref={ref}
     >
       {words.map((w, i) => (
@@ -527,7 +528,9 @@ function Site() {
           <Label n={num(s.id)}>{s.label}</Label>
         </Reveal>
 
-        <ScrollText text={c.profile.about} />
+        <AboutPortrait key={c.profile.aboutPortrait?.src} settings={c.profile.aboutPortrait} name={`${c.hero.first} ${c.hero.last}`}>
+          {(withPortrait) => <ScrollText text={c.profile.about} compact={withPortrait} />}
+        </AboutPortrait>
 
         {/* Professional overview */}
         <div className="mt-16 grid gap-8 border-t border-white/15 pt-10 sm:grid-cols-3">

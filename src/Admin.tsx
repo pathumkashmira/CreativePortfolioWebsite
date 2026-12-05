@@ -1,5 +1,7 @@
 import CommercialAdmin from "./CommercialAdmin";
 import { normalizeCommercial } from "./commercialConfig";
+import { AboutPortraitFigure } from "./AboutPortrait";
+import { aboutImageUrl, normalizeAboutPortrait, type AboutPortraitSettings } from "./aboutPortrait";
 import { optimizePublicImage } from "./optimizeUpload";
 import {normalizeCreative} from "./creativeConfig";
 import CreativeAdmin from "./CreativeAdmin";
@@ -1111,6 +1113,8 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
       }
       case "profile": {
         const pr = draft.profile;
+        const portrait = pr.aboutPortrait ?? normalizeAboutPortrait(undefined);
+        const updatePortrait = (changes: Partial<AboutPortraitSettings>) => setDraft(prev => ({ ...prev, profile: { ...prev.profile, aboutPortrait: { ...normalizeAboutPortrait(prev.profile.aboutPortrait), ...changes } } }));
         const u = (k: keyof Content["profile"], v: any) => setDraft({ ...draft, profile: { ...pr, [k]: v } });
         const text = (k: keyof Content["profile"], label: string, type: "text" | "textarea" = "text") => (
           <label className={type === "textarea" ? "sm:col-span-2" : ""}><Label>{label}</Label><FieldInput f={{ key: k, label, type }} notify={notify} onChange={(v) => u(k, v)} token={token} value={pr[k]} /></label>
@@ -1125,6 +1129,31 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
                 {text("bio", "Biography (third person, shown in About and used by search engines)", "textarea")}
                 <label className="sm:col-span-2"><Label hint="one per line: name spellings, handles, domains people may search">Also searched as</Label><textarea className={`${inputCls} min-h-28`} onBlur={() => u("aliases", pr.aliases.map((x) => x.trim()).filter(Boolean))} onChange={(e) => u("aliases", e.target.value.split("\n"))} value={pr.aliases.join("\n")} /></label>
                 {text("email", "Email")}{text("whatsapp", "WhatsApp")}{text("fiverr", "Fiverr handle")}{text("location", "Location & timezone")}
+              </div>
+            </Card>
+            <Card title="About image / portrait">
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,240px)]">
+                <div className="grid min-w-0 gap-4">
+                  <label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={portrait.enabled} onChange={e => updatePortrait({ enabled: e.target.checked })} /> Show image in About</label>
+                  <div><Label hint="Upload a public portrait or workspace photo; 4:5 recommended">Image</Label><ImageInput value={portrait.src} onChange={src => updatePortrait({ src })} token={token} notify={notify} /></div>
+                  {portrait.src.trim() && !aboutImageUrl(portrait.src) && <p role="alert" className="text-xs text-red-400">Use a direct HTTPS image URL or a local /image.webp path.</p>}
+                  <label><Label>Image alt text (describe the actual photo)</Label><input className={inputCls} maxLength={300} value={portrait.alt} onChange={e => updatePortrait({ alt: e.target.value })} placeholder="Portrait of Pethum Kashmira in his creative workspace" /></label>
+                  <label><Label>Caption (optional)</Label><input className={inputCls} maxLength={400} value={portrait.caption} onChange={e => updatePortrait({ caption: e.target.value })} /></label>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label><Label>Image treatment</Label><select className={inputCls} value={portrait.style} onChange={e => updatePortrait({ style: e.target.value as AboutPortraitSettings["style"] })}><option value="clean">Clean</option><option value="framed">Framed</option><option value="glow">Soft glow</option><option value="glass">Glass frame</option></select></label>
+                    <label><Label>Image fit</Label><select className={inputCls} value={portrait.fit} onChange={e => updatePortrait({ fit: e.target.value as AboutPortraitSettings["fit"] })}><option value="cover">Fill frame (crop)</option><option value="contain">Show entire image</option></select></label>
+                  </div>
+                  {portrait.fit === "cover" && <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="grid gap-2 text-sm">Horizontal crop focus: {portrait.positionX}%<input className="w-full accent-acid" type="range" min={0} max={100} value={portrait.positionX} onChange={e => updatePortrait({ positionX: Number(e.target.value) })} /></label>
+                    <label className="grid gap-2 text-sm">Vertical crop focus: {portrait.positionY}%<input className="w-full accent-acid" type="range" min={0} max={100} value={portrait.positionY} onChange={e => updatePortrait({ positionY: Number(e.target.value) })} /></label>
+                  </div>}
+                  <p className="text-xs leading-relaxed text-white/50">Upload a real photo you are comfortable making public. Use Publish changes to apply the layout. Hiding the image does not delete the public file.</p>
+                </div>
+                <div className="mx-auto w-full max-w-[240px]">
+                  <p className="mb-3 text-xs uppercase tracking-wider text-white/50">Crop preview</p>
+                  {aboutImageUrl(portrait.src) ? <AboutPortraitFigure key={portrait.src} settings={portrait} name={`${draft.hero.first} ${draft.hero.last}`} /> : <div className="grid aspect-[4/5] place-items-center rounded-xl border border-dashed border-white/20 text-center text-sm text-white/45">No image selected</div>}
+                  {!portrait.enabled && <p className="mt-2 text-xs text-white/50">Hidden on the public website</p>}
+                </div>
               </div>
             </Card>
             <Card title="About facts"><ListEditor {...tk} fields={[{ key: "label", label: "Label" }, { key: "value", label: "Value" }]} items={draft.aboutFacts} make={() => ({ label: "", value: "" })} noun="fact" onChange={p("aboutFacts")} titleOf={(x) => `${x.label}: ${x.value}`} /></Card>
