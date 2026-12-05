@@ -15,7 +15,7 @@ import { TestimonialGrid, visibleTestimonials } from "./Testimonials";
 import { CollaborationGrid, visibleCollaborations } from "./Clients";
 
 import { ShowreelPlayer, ShowreelSection, ShowreelTrigger, showreelSource } from "./Showreel";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DeferredHero, LoadBoundary, PageLoading, PageError } from "./Deferred";
 import { usePath } from "./router";
 import { robotsPolicy, setCanonical } from "./seoPolicy";
@@ -481,7 +481,8 @@ function Site() {
     api("/track", { body: {} }).catch(() => {});
   }, []);
 
-  const labModels = getLabModels(c);
+  const labModels = useMemo(() => getLabModels(c), [c.labModels, c.labIncludeBundled]);
+  const heroModelUrls = useMemo(() => labModels.map(model => model.url), [labModels]);
   const sections = c.sections.filter((x) => x.show
     && (x.id !== "clients" || visibleCollaborations(c.collaborations).length > 0)
     && (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0)
@@ -947,6 +948,7 @@ function Site() {
   <DeferredHero
     accent={c.theme.accent}
     variant={c.hero.style}
+    modelUrls={c.hero.style === "particles" ? heroModelUrls : undefined}
   />
 )}
         <div
@@ -1112,7 +1114,7 @@ function Site() {
 function ThemeApplier() {
   const { theme } = useContent();
   useEffect(() => {
-    document.documentElement.style.setProperty("--color-acid", theme.accent);
+    document.documentElement.style.setProperty("--site-base-accent", theme.accent);
     document.documentElement.dataset.font = theme.font;
     document.documentElement.style.setProperty(
       "--glass-a",

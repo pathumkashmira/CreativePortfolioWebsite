@@ -43,7 +43,7 @@ export function DeferredHero(props: ComponentProps<typeof Hero3D>) {
     schedule(); motion.addEventListener("change", schedule);
     return () => { cancel(); motion.removeEventListener("change", schedule); };
   }, [reduced, props.ambient, labActive]);
-  return <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_70%_40%,rgba(140,160,110,.08),transparent_65%)]">
+  return <div aria-hidden="true" className={`pointer-events-none absolute inset-0 ${props.ambient ? "" : "bg-[radial-gradient(ellipse_at_70%_40%,rgba(140,160,110,.08),transparent_65%)]"}`}>
     {!reduced && !(props.ambient && labActive) && ready && <LoadBoundary fallback={null}><Suspense fallback={null}><Hero3D {...props} /></Suspense></LoadBoundary>}
   </div>;
 }

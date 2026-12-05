@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef } from "react";
-import { Kinetic } from "./Fx";
 
 /** Fit both name lines to the actual available width, including custom fonts. */
 export default function FitHeroName({ first, last, font }: { first: string; last: string; font: string }) {
@@ -15,7 +14,8 @@ export default function FitHeroName({ first, last, font }: { first: string; last
       const base = parseFloat(getComputedStyle(el).fontSize);
       const lines = Array.from(el.querySelectorAll<HTMLElement>(".hero-name-line"));
       const width = Math.max(1, ...lines.map(line => line.offsetWidth));
-      const ratio = Math.min(1, (el.clientWidth - 3) / width);
+      // Reserve room for the static extrusion edge.
+      const ratio = Math.min(1, Math.max(1, el.clientWidth - 12) / width);
       if (ratio < 1) el.style.fontSize = `${Math.max(1, base * ratio)}px`;
       lastWidth = el.clientWidth;
     };
@@ -28,8 +28,10 @@ export default function FitHeroName({ first, last, font }: { first: string; last
     document.fonts?.addEventListener("loadingdone", schedule);
     return () => { cancelled = true; cancelAnimationFrame(frame); ro?.disconnect(); window.removeEventListener("resize", schedule); document.fonts?.removeEventListener("loadingdone", schedule); };
   }, [first, last, font]);
-  return <h1 ref={ref} className="hero-fit-name font-extrabold leading-[0.95] tracking-[-0.03em]" style={{ textShadow: "0 4px 40px rgba(0,0,0,.65)" }}>
-    <span className="block overflow-hidden pb-2"><Kinetic className="hero-name-line" text={first} /></span>
-    <span className="block overflow-hidden pb-2 text-acid"><Kinetic className="hero-name-line" text={last} /></span>
+  return <h1 ref={ref} className="hero-fit-name relative font-extrabold leading-[0.95] tracking-[-0.03em]">
+    <span className="hero-name-copy block">
+      <span className="hero-name-row block pb-2"><span className="hero-name-line">{first}</span></span>
+      <span className="hero-name-row block pb-2 text-acid"><span className="hero-name-line">{last}</span></span>
+    </span>
   </h1>;
 }

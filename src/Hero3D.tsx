@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
+import { nextShape, morphProgress } from "./particleMotion";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 export type HeroVariant = "liquid" | "particles" | "knot" | "particle-cinema";
-type PointerState = { x: number; y: number; speed: number; active: boolean };
+type PointerState = { x: number; y: number; speed: number; active: boolean; pulse?: { x: number; y: number; id: number } };
 type Rig = { update: (t: number, scroll: number, m: PointerState) => void; dispose: () => void; setDensity?: (ratio: number) => void };
 
 const NOISE = /* glsl */ `
@@ -145,7 +146,7 @@ const MODEL_ROTATIONS: Record<string, { yaw?: number; pitch?: number; roll?: num
 type ModelShape = { pos: Float32Array; normal: Float32Array; shell: THREE.Group; angle: number };
 
 /** Sample actual GLB mesh surfaces and morph between models, not approximations. */
-function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRenderer, mobile: boolean, onReady: () => void): Rig {
+function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRenderer, mobile: boolean, onReady: () => void, modelUrls?: readonly string[]): Rig {
   const N = mobile ? 24000 : 80000;
   let seed = 7189, disposed = false;
   const rand = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
@@ -210,15 +211,28 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
   const fallback = [makeShape([new THREE.SphereGeometry(2,64,48)]),makeShape([new THREE.TorusKnotGeometry(1.3,.45,160,24)],.2)];
   let current = fallback[0], next = fallback[1];
   const loader = new GLTFLoader();
-  const modelSources = [
-    ...Object.entries(bundledModels).sort(([a],[b]) => a.localeCompare(b)).map(([path,url]) => ({ url, ...(MODEL_ROTATIONS[path.split("/").pop() || ""] || {}) })),
+  const bundledSources = Object.entries(bundledModels).sort(([a],[b]) => a.localeCompare(b)).map(([path,url]) => ({ url, ...(MODEL_ROTATIONS[path.split("/").pop() || ""] || {}) }));
+  const candidates: { url: string; yaw?: number; pitch?: number; roll?: number }[] = [
+    ...(modelUrls ? modelUrls.map(url => bundledSources.find(source => source.url === url) ?? { url }) : bundledSources),
     ...PUBLIC_MODELS.map(({file,...rotation}) => ({ url: `${import.meta.env.BASE_URL}models/${file.split("/").map(encodeURIComponent).join("/")}`, ...rotation })),
   ];
+  const modelSources = [...new Map(candidates.map(source => [source.url, source])).values()];
   function releaseSource(root: THREE.Object3D) {
     const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>(), textures = new Set<THREE.Texture>();
     root.traverse(o => { if (o instanceof THREE.Mesh) { geometries.add(o.geometry); (Array.isArray(o.material) ? o.material : [o.material]).forEach(m=>materials.add(m)); } });
     for (const m of materials) { for (const value of Object.values(m)) if(value instanceof THREE.Texture) textures.add(value); m.dispose(); }
     textures.forEach(t=>t.dispose()); geometries.forEach(g=>g.dispose());
+  }
+  // A failed or stalled remote model must not permanently block the rest of the queue.
+  function loadWithDeadline(url: string) {
+    return new Promise<Awaited<ReturnType<GLTFLoader["loadAsync"]>>>((resolve, reject) => {
+      let expired = false;
+      const timer = window.setTimeout(() => { expired = true; reject(new Error("Model load timed out")); }, 45000);
+      loader.loadAsync(url).then(gltf => {
+        window.clearTimeout(timer);
+        if (expired) releaseSource(gltf.scene); else resolve(gltf);
+      }, error => { window.clearTimeout(timer); if (!expired) reject(error); });
+    });
   }
   async function loadModels() {
     for (const source of modelSources) {
@@ -230,7 +244,7 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
         // Avoid downloading a queue of decorative models while the visitor is elsewhere.
         while (!disposed && (document.hidden || renderer.domElement.getBoundingClientRect().bottom <= 0 || renderer.domElement.getBoundingClientRect().top >= window.innerHeight)) await new Promise<void>(resolve => setTimeout(resolve, 750));
         if (disposed) return;
-        const gltf = await loader.loadAsync(source.url); root = gltf.scene;
+        const gltf = await loadWithDeadline(source.url); root = gltf.scene;
         if (disposed) continue;
         root.updateMatrixWorld(true);
         const correction = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(source.pitch ?? 0), THREE.MathUtils.degToRad(source.yaw ?? 0), THREE.MathUtils.degToRad(source.roll ?? 0)));
@@ -243,7 +257,6 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
           } else parts.push(o.geometry.clone().applyMatrix4(correction.clone().multiply(o.matrixWorld)));
         });
         loaded.push(makeShape(parts)); retained = true;
-        if (loaded.length === 1) { current.shell.visible = false; current = next = loaded[0]; syncAttributes(); }
         onReady();
       } catch (error) { console.warn("Particle model skipped:", source.url, error); }
       finally { if (!retained) parts.forEach(g=>g.dispose()); if(root) releaseSource(root); }
@@ -265,8 +278,8 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
   const pts=new THREE.Points(g,mat);pts.frustumCulled=false;pts.renderOrder=1;group.add(pts);
   const dust=stars(scene,accent);(dust.material as THREE.PointsMaterial).opacity=.22;
 
-  let lastStep = -1;
-  const duration = 4.5, transition = .85;
+  let holdStart = 0, morphStart: number | null = null;
+  const hold = 3.3, transition = 1.2;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function syncAttributes() {
     fromAttr.array.set(current.pos); toAttr.array.set(next.pos);
@@ -275,24 +288,29 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
   }
   void loadModels();
   return {update(t,scroll,m){
-    const step=Math.floor(t/duration), phase=t%duration;
-    if(reduced && loaded.length && current!==loaded[0]){current.shell.visible=false;current=next=loaded[0];syncAttributes();}
-    if(step!==lastStep){
-      if(lastStep>=0 && !reduced){current.shell.visible=false;current=next;const sequence=loaded.length?loaded:fallback;const idx=sequence.indexOf(current);next=sequence[(idx+1)%sequence.length];}
-      syncAttributes();lastStep=step;
+    if (reduced) {
+      if (loaded.length && current !== loaded[0]) { current.shell.visible = false; current = next = loaded[0]; syncAttributes(); }
+      morphStart = null;
+    } else if (morphStart !== null && t - morphStart >= transition) {
+      current.shell.visible = false; current = next; morphStart = null; holdStart = t; syncAttributes();
     }
-    const f=current===next?0:Math.max(0,Math.min(1,(phase-duration+transition)/transition)),ease=f*f*(3-2*f);uniforms.uMix.value=ease;
-    current.shell.visible=f<.015;
+    if (!reduced && morphStart === null && (t - holdStart >= hold || (loaded.length > 0 && !loaded.includes(current)))) {
+      const candidate = nextShape(current, loaded, fallback);
+      if (candidate !== current) { next = candidate; morphStart = t; syncAttributes(); }
+    }
+    const ease = morphStart === null ? 0 : morphProgress(t - morphStart, transition);
+    uniforms.uMix.value = ease;
+    current.shell.visible = morphStart === null || ease < .015;
     group.rotation.y=THREE.MathUtils.lerp(current.angle,next.angle,ease)+Math.sin(t*.8)*.14+m.x*.12;
     group.rotation.x=-.04+Math.sin(t*.6)*.06+m.y*.07;group.rotation.z=Math.sin(t*.3)*.02;
     group.position.y=.12+Math.sin(t*.8)*.06+scroll*.35;group.scale.setScalar(1-Math.min(scroll,1)*.12);dust.rotation.y=t*.02;
   },dispose(){disposed=true;scene.remove(group,dust);for(const s of shapes)s.shell.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});depthMat.dispose();g.dispose();mat.dispose();dust.geometry.dispose();(dust.material as THREE.Material).dispose();}};
 }
 
-/** Full-bleed GPU particle choreography: five patterns, one seamless loop. */
+/** Full-bleed GPU choreography: eight ambient patterns, five hero patterns. */
 function particleCinema(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRenderer, mobile: boolean, ambient = false): Rig {
   // Ambient field only: keep hero GLB sampling and non-ambient cinema unchanged.
-  const count = ambient ? (mobile ? 6000 : 18000) : (mobile ? 5500 : 16000);
+  const count = ambient ? (mobile ? 22000 : 72000) : (mobile ? 5500 : 16000);
   const positions = new Float32Array(count * 3);
   const seeds = new Float32Array(count * 4);
   // Stable random seeds; particles keep their identity during transitions.
@@ -314,6 +332,11 @@ function particleCinema(scene: THREE.Scene, accent: number, renderer: THREE.WebG
     uMouse: { value: new THREE.Vector2() },
     uPointerActive: { value: 0 },
     uPointerSpeed: { value: 0 },
+    uTrail: { value: new THREE.Vector2() },
+    uWake: { value: new THREE.Vector2() },
+    uPulse: { value: new THREE.Vector2() },
+    uPulseAge: { value: 10 },
+    uScrollFlow: { value: 0 },
     uViewport: { value: new THREE.Vector2(1, 1) },
     uScroll: { value: 0 },
     uPixelRatio: { value: renderer.getPixelRatio() },
@@ -326,14 +349,16 @@ function particleCinema(scene: THREE.Scene, accent: number, renderer: THREE.WebG
     transparent: true,
     depthTest: false,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    // Normal alpha blending prevents thousands of overlapping points from
+    // adding up to a saturated colour veil across the page.
+    blending: ambient ? THREE.NormalBlending : THREE.AdditiveBlending,
     toneMapped: false,
     vertexShader: /* glsl */ `
       attribute vec4 aSeed;
       uniform float uTime, uScroll, uPixelRatio, uAspect, uAmbient;
-      uniform vec2 uMouse, uViewport;
-      uniform float uPointerActive, uPointerSpeed;
-      varying float vAlpha, vWhite;
+      uniform vec2 uMouse, uViewport, uTrail, uWake, uPulse;
+      uniform float uPointerActive, uPointerSpeed, uPulseAge, uScrollFlow;
+      varying float vAlpha, vWhite, vStreak, vAngle;
       const float TAU = 6.28318530718;
       vec2 field(float mode, vec4 s, float t) {
         float u = s.x, v = s.y, w = s.z;
@@ -371,34 +396,83 @@ function particleCinema(scene: THREE.Scene, accent: number, renderer: THREE.WebG
           float yScale = clamp(uAspect * 0.55, 0.72, 1.15);
           return vec2(cos(a) * r, sin(a) * r * yScale) + vec2(0.12, 0.0);
         }
-        // Sparse drifting constellation-like star field.
-        return p * 1.10 + vec2(sin(t * 0.22 + v * 14.0), cos(t * 0.18 + u * 12.0)) * 0.035;
+        if (mode < 4.5) {
+          // Sparse drifting constellation-like star field.
+          return p * 1.10 + vec2(sin(t * 0.22 + v * 14.0), cos(t * 0.18 + u * 12.0)) * 0.035;
+        }
+        if (mode < 5.5) {
+          // Aurora: layered sweeping diagonal silk ribbons.
+          float x = u * 2.5 - 1.25;
+          float band = floor(v * 38.0) / 37.0;
+          return vec2(x, band * 2.1 - 1.05 + 0.30 * sin(x * 3.8 + band * 4.0 + t * 0.48)
+            + 0.16 * cos(x * 7.0 - t * 0.32 + band * 2.0) + (w - 0.5) * 0.04);
+        }
+        if (mode < 6.5) {
+          // Radial hyperspace lanes, with continuously moving sparks.
+          float a = floor(v * 112.0) / 112.0 * TAU + (w - 0.5) * 0.045;
+          float r = sqrt(fract(u + t * (0.035 + w * 0.025))) * 1.46;
+          return vec2(cos(a) * r, sin(a) * r * clamp(uAspect, 0.72, 1.45));
+        }
+        // Two interwoven energy currents, covering the viewport.
+        float x = u * 2.4 - 1.2;
+        float band = floor(v * 46.0) / 45.0;
+        float y = band * 2.1 - 1.05;
+        y += sin(x * 5.0 + t * 0.6 + band * 7.0) * 0.18;
+        x += cos(y * 5.0 - t * 0.35 + w * 2.0) * 0.17;
+        return vec2(x, y);
       }
       void main() {
-        float cycle = mod(uTime, 30.0);
-        float mode = floor(cycle / 6.0);
-        float nextMode = mod(mode + 1.0, 5.0);
-        float morph = smoothstep(4.2, 6.0, mod(cycle, 6.0));
+        float modeCount = mix(5.0, 8.0, uAmbient);
+        float duration = mix(6.0, 8.0, uAmbient);
+        float cycle = mod(uTime, modeCount * duration);
+        float mode = floor(cycle / duration);
+        float nextMode = mod(mode + 1.0, modeCount);
+        float morph = smoothstep(duration * 0.7, duration, mod(cycle, duration));
         vec2 p = mix(field(mode, aSeed, uTime), field(nextMode, aSeed, uTime), morph);
         // Permanent background dust preserves full-screen coverage in every pattern.
-        float dust = step(mix(0.75, 0.58, uAmbient), aSeed.w);
+        float dust = step(mix(0.75, 0.56, uAmbient), aSeed.w);
         vec2 drift = position.xy * 1.08 + vec2(sin(uTime * 0.18 + aSeed.y * 19.0), cos(uTime * 0.2 + aSeed.x * 17.0)) * 0.035;
         p = mix(p, drift, dust);
         float interaction = 0.0;
+        float shock = 0.0;
+        float depth = aSeed.z;
+        vStreak = 0.0;
+        vAngle = 0.0;
         if (uAmbient > 0.5) {
+          // Depth-dependent drift and scroll parallax remain in clip space.
+          p += vec2(sin(uTime * 0.23 + aSeed.x * 16.0), cos(uTime * 0.19 + aSeed.y * 17.0)) * (0.008 + depth * 0.035);
+          p.y += sin(uScrollFlow * 0.42 + aSeed.x * 3.0) * (0.025 + depth * 0.08);
+          p += uMouse * (0.012 + depth * 0.035) * uPointerActive;
           // Use CSS-pixel distances so the interaction stays circular on wide screens.
           vec2 halfViewport = max(uViewport * 0.5, vec2(1.0));
           vec2 deltaPx = (p - uMouse) * halfViewport;
           float d = length(deltaPx);
-          float radius = clamp(min(uViewport.x, uViewport.y) * 0.29, 105.0, 210.0);
+          float radius = clamp(min(uViewport.x, uViewport.y) * 0.115, 48.0, 90.0);
           float falloff = 1.0 - smoothstep(0.0, radius, d);
           vec2 dir = deltaPx / max(d, 1.0);
           vec2 tangent = vec2(-dir.y, dir.x);
           float ripple = sin(d / radius * TAU * 1.5 - uTime * 5.0 + aSeed.z * 0.45);
-          float push = radius * (0.40 + uPointerSpeed * 0.25);
-          vec2 offset = (dir * push + tangent * ripple * radius * 0.10) * falloff * uPointerActive;
+          float push = radius * (0.27 + uPointerSpeed * 0.18);
+          vec2 offset = (dir * push + tangent * (ripple * 0.10 + 0.08) * radius) * falloff * uPointerActive;
+          // Two delayed cursor samples create a trailing wake, not extra draw calls.
+          vec2 tail = (p - uTrail) * halfViewport;
+          vec2 wake = (p - uWake) * halfViewport;
+          float tailD = length(tail), wakeD = length(wake);
+          float tailF = (1.0 - smoothstep(0.0, radius * 0.85, tailD)) * uPointerActive;
+          float wakeF = (1.0 - smoothstep(0.0, radius * 0.65, wakeD)) * uPointerActive;
+          offset += tail / max(tailD, 1.0) * tailF * radius * 0.12;
+          offset += wake / max(wakeD, 1.0) * wakeF * radius * 0.07;
+          // Click pulse expands across the screen and decays to zero.
+          vec2 pulseDelta = (p - uPulse) * halfViewport;
+          float pulseD = length(pulseDelta);
+          float ringRadius = uPulseAge * 210.0;
+          float ringWidth = 10.0 + uPulseAge * 7.0;
+          shock = (1.0 - smoothstep(0.0, ringWidth, abs(pulseD - ringRadius))) * (1.0 - smoothstep(0.0, 0.8, uPulseAge));
+          offset += pulseDelta / max(pulseD, 1.0) * shock * 16.0;
           p += offset / halfViewport;
-          interaction = falloff * uPointerActive;
+          interaction = min(1.0, falloff * uPointerActive + tailF * 0.40 + wakeF * 0.25);
+          vStreak = step(0.93, depth) * (0.35 + interaction * 0.5 + shock * 0.15);
+          vAngle = atan(dir.y, dir.x + 0.00001);
         } else {
           // Keep the existing non-ambient cinema interaction.
           vec2 delta = p - uMouse;
@@ -410,20 +484,25 @@ function particleCinema(scene: THREE.Scene, accent: number, renderer: THREE.WebG
         float sparkle = step(0.965, aSeed.z);
         vAlpha = (0.20 + aSeed.z * 0.40 + sparkle * 0.22) * leftDim * twinkle * mix(1.0, 0.6, dust) * (1.0 - min(uScroll, 1.0) * 0.35);
         vWhite = smoothstep(0.72, 1.0, aSeed.z);
-        vAlpha = min(1.0, vAlpha * (1.0 + interaction * 0.65));
+        vAlpha = min(1.0, vAlpha * (1.0 + interaction * 0.85 + shock * 1.4) * mix(1.0, 1.08, uAmbient));
         gl_Position = vec4(p, 0.0, 1.0);
-        gl_PointSize = (1.15 + aSeed.z * 1.15 + sparkle * 1.2 + interaction * 0.85) * uPixelRatio;
+        gl_PointSize = (1.15 + aSeed.z * 1.15 + sparkle * 1.2 + interaction * 0.85 + uAmbient * (0.65 + depth * 0.7 + vStreak * 3.0 + shock * 1.5)) * uPixelRatio;
       }
     `,
     fragmentShader: /* glsl */ `
       uniform vec3 uAccent;
-      varying float vAlpha, vWhite;
+      uniform float uAmbient;
+      varying float vAlpha, vWhite, vStreak, vAngle;
       void main() {
-        float r = length(gl_PointCoord - vec2(0.5)) * 2.0;
+        vec2 q = gl_PointCoord - vec2(0.5);
+        float c = cos(vAngle), s = sin(vAngle);
+        vec2 rotated = mat2(c, -s, s, c) * q;
+        rotated.y *= 1.0 + vStreak * 2.4;
+        float r = length(rotated) * 2.0;
         if (r > 1.0) discard;
         float glow = 1.0 - smoothstep(0.12, 1.0, r);
         vec3 col = mix(uAccent, vec3(1.0), vWhite * 0.8);
-        gl_FragColor = vec4(col, vAlpha * glow);
+        gl_FragColor = vec4(col, vAlpha * glow * mix(1.0, 0.72, uAmbient));
         #include <colorspace_fragment>
       }
     `,
@@ -436,6 +515,10 @@ function particleCinema(scene: THREE.Scene, accent: number, renderer: THREE.WebG
   const target = new THREE.Vector2();
   let lastTime = 0;
   let pointerInitialized = false;
+  let pulseId = 0;
+  let smoothScroll = 0;
+  let previousAccent = "";
+  const colourTarget = new THREE.Color();
   return {
     update(t, scroll, mouse) {
       const dt = Math.max(0, Math.min(0.1, t - lastTime));
@@ -447,9 +530,26 @@ function particleCinema(scene: THREE.Scene, accent: number, renderer: THREE.WebG
         // Smooth strength and position, with no fictitious cursor at the screen center.
         if (mouse.active && (!pointerInitialized || uniforms.uPointerActive.value < 0.02)) {
           uniforms.uMouse.value.copy(target);
+          uniforms.uTrail.value.copy(target);
+          uniforms.uWake.value.copy(target);
           pointerInitialized = true;
         }
-        if (mouse.active) uniforms.uMouse.value.lerp(target, 1 - Math.exp(-dt * 24));
+        if (mouse.active) {
+          uniforms.uMouse.value.lerp(target, 1 - Math.exp(-dt * 24));
+          uniforms.uTrail.value.lerp(uniforms.uMouse.value, 1 - Math.exp(-dt * 9));
+          uniforms.uWake.value.lerp(uniforms.uTrail.value, 1 - Math.exp(-dt * 4));
+        }
+        if (mouse.pulse && mouse.pulse.id !== pulseId) {
+          pulseId = mouse.pulse.id;
+          uniforms.uPulse.value.set(mouse.pulse.x, -mouse.pulse.y);
+          uniforms.uPulseAge.value = 0;
+        } else uniforms.uPulseAge.value = Math.min(10, uniforms.uPulseAge.value + dt);
+        smoothScroll += (scroll - smoothScroll) * (1 - Math.exp(-dt * 5));
+        uniforms.uScrollFlow.value = smoothScroll;
+        // A single CSS theme drives both UI and ambient particles. No second palette cycle.
+        const liveAccent = document.documentElement.style.getPropertyValue("--color-acid").trim() || document.documentElement.style.getPropertyValue("--site-base-accent").trim() || accent;
+        if (liveAccent !== previousAccent) { colourTarget.set(liveAccent); previousAccent = liveAccent; }
+        uniforms.uAccent.value.lerp(colourTarget, 1 - Math.exp(-dt * 12));
         const response = 1 - Math.exp(-dt * (mouse.active ? 12 : 5));
         uniforms.uPointerActive.value += ((mouse.active ? 1 : 0) - uniforms.uPointerActive.value) * response;
         uniforms.uPointerSpeed.value += (mouse.speed - uniforms.uPointerSpeed.value) * (1 - Math.exp(-dt * 10));
@@ -496,7 +596,7 @@ function knot(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRenderer)
   };
 }
 
-export default function Hero3D({ variant = "liquid", accent = "#c6ff3d", ambient = false }: { variant?: HeroVariant; accent?: string; ambient?: boolean }) {
+export default function Hero3D({ variant = "liquid", accent = "#c6ff3d", ambient = false, modelUrls }: { variant?: HeroVariant; accent?: string; ambient?: boolean; modelUrls?: readonly string[] }) {
   const mount = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = mount.current;
@@ -505,7 +605,7 @@ export default function Hero3D({ variant = "liquid", accent = "#c6ff3d", ambient
     const compact = el.clientWidth < 700 || (navigator.hardwareConcurrency || 8) <= 4;
     try { renderer = new THREE.WebGLRenderer({ antialias: !ambient && !compact, alpha: true }); }
     catch { return; } // The rest of the site still works without WebGL.
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ambient ? (compact ? 0.75 : 1) : compact ? 1 : 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ambient ? (compact ? 0.85 : 1.15) : compact ? 1 : 1.75));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     el.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
@@ -514,13 +614,13 @@ export default function Hero3D({ variant = "liquid", accent = "#c6ff3d", ambient
     const col = new THREE.Color(accent).getHex();
     const mobile = compact;
     const rig = variant === "particle-cinema" ? particleCinema(scene,col,renderer,mobile,ambient)
-      : variant === "particles" ? particles(scene,col,renderer,mobile,()=>{if(reduce)draw();})
+      : variant === "particles" ? particles(scene,col,renderer,mobile,()=>{if(reduce)draw();},modelUrls)
       : variant === "knot" ? knot(scene,col,renderer) : liquid(scene,col);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const mouse: PointerState = { x:0, y:0, speed:0, active:false };
     let elapsed=0, prev=0, raf=0, visible=true;
     const draw = () => {
-      const scroll=ambient?0:Math.min(window.scrollY/Math.max(window.innerHeight,1),1.5);
+      const scroll=ambient?window.scrollY/Math.max(window.innerHeight,1):Math.min(window.scrollY/Math.max(window.innerHeight,1),1.5);
       mouse.speed*=0.92;
       rig.update(reduce?0:elapsed,reduce?0:scroll,mouse);
       renderer.render(scene,camera);
@@ -536,8 +636,9 @@ export default function Hero3D({ variant = "liquid", accent = "#c6ff3d", ambient
       camera.updateProjectionMatrix();draw();
     };
     // Cap decorative render work; elapsed time still drives the original morph timing.
-    const interval = 1000 / (ambient ? (compact ? 24 : 30) : compact ? 30 : 60);
+    const interval = 1000 / (ambient ? (compact ? 24 : 40) : compact ? 30 : 60);
     let samples = 0, frameTotal = 0, density = 1, goodWindows = 0;
+    let pulseSequence = 0;
     const clearPointer = () => { mouse.active = false; mouse.speed = 0; };
     const tick=(now:number)=>{
       raf=0;
@@ -549,8 +650,8 @@ export default function Hero3D({ variant = "liquid", accent = "#c6ff3d", ambient
           samples++; frameTotal += Math.min(dt, 250);
           if (samples >= 30) {
             const average = frameTotal / samples;
-            if (average > (compact ? 75 : 60)) {
-              density = Math.max(0.35, density * 0.75); goodWindows = 0;
+            if (average > (compact ? 65 : 48)) {
+              density = Math.max(0.25, density * 0.75); goodWindows = 0;
             } else if (average < interval * 1.4) {
               if (++goodWindows >= 4) { density = Math.min(1, density + 0.10); goodWindows = 0; }
             } else goodWindows = 0;
@@ -573,18 +674,27 @@ export default function Hero3D({ variant = "liquid", accent = "#c6ff3d", ambient
       mouse.speed=ambient && !mouse.active ? 0 : Math.min(distance,1);
       mouse.x=Math.max(-1,Math.min(1,x));mouse.y=Math.max(-1,Math.min(1,y));mouse.active=true;
     };
+    const onPulse = (e: PointerEvent) => {
+      if (!ambient || reduce || !visible || document.hidden || e.button !== 0 || !e.isPrimary || e.pointerType === "touch") return;
+      // Decorative only: never intercept navigation, forms, or text editing.
+      if (e.target instanceof Element && e.target.closest('a, button, input, select, textarea, label, [role="button"], [contenteditable="true"]')) return;
+      const r = el.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+      mouse.pulse = { x: (e.clientX-r.left)/Math.max(r.width,1)*2-1, y: (e.clientY-r.top)/Math.max(r.height,1)*2-1, id: ++pulseSequence };
+    };
     const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync();});
     observer.observe(el);
     const ro=new ResizeObserver(resize);ro.observe(el);
     window.addEventListener("pointermove",onMove,{passive:true});
     if (ambient) {
+      window.addEventListener("pointerdown",onPulse,{passive:true});
       document.documentElement.addEventListener("pointerleave",clearPointer);
       window.addEventListener("pointercancel",clearPointer);
       window.addEventListener("blur",clearPointer);
     }
     document.addEventListener("visibilitychange",sync);
     resize();sync();
-    return()=>{cancelAnimationFrame(raf);observer.disconnect();ro.disconnect();window.removeEventListener("pointermove",onMove);document.documentElement.removeEventListener("pointerleave",clearPointer);window.removeEventListener("pointercancel",clearPointer);window.removeEventListener("blur",clearPointer);document.removeEventListener("visibilitychange",sync);rig.dispose();renderer.dispose();renderer.domElement.remove();};
-  },[variant,accent,ambient]);
+    return()=>{cancelAnimationFrame(raf);observer.disconnect();ro.disconnect();window.removeEventListener("pointermove",onMove);window.removeEventListener("pointerdown",onPulse);document.documentElement.removeEventListener("pointerleave",clearPointer);window.removeEventListener("pointercancel",clearPointer);window.removeEventListener("blur",clearPointer);document.removeEventListener("visibilitychange",sync);rig.dispose();renderer.dispose();renderer.domElement.remove();};
+  },[variant,accent,ambient,modelUrls]);
   return <div aria-hidden="true" className="pointer-events-none absolute inset-0" ref={mount}/>;
 }
