@@ -5,6 +5,7 @@ import { modes, cameraViews, defaultViewerSettings, defaultMaterialSettings, typ
 import MaterialStudio from "./MaterialStudio";
 import { LoadBoundary } from "./Deferred";
 const Viewer = lazy(() => import("./LabViewer"));
+const SceneStudio = lazy(() => import("./SceneStudio"));
 
 function ModelPoster({ model, className = "" }: { model: LabModel; className?: string }) {
   const [failed, setFailed] = useState(false);
@@ -21,6 +22,7 @@ function ModelPoster({ model, className = "" }: { model: LabModel; className?: s
 export default function Playground({ accent, models }: { accent: string; models: LabModel[] }) {
   const reduced = useReducedMotion();
   const [selected, setSelected] = useState<string | null>(null);
+  const [studioTab, setStudioTab] = useState<"scene" | "model">("scene");
   const [mode, setMode] = useState<Mode>("Solid");
   const [status, setStatus] = useState("");
   const [stats, setStats] = useState<LabStats | null>(null);
@@ -75,7 +77,7 @@ export default function Playground({ accent, models }: { accent: string; models:
   }, [selected, model?.id]);
   const open = (m: LabModel, e: React.MouseEvent<HTMLButtonElement>) => {
     lastTrigger.current = e.currentTarget;
-    if (selected !== m.id) { setStatus("Loading 3D model…"); setStats(null); setMaterials([]); setParts([]); setPart(""); setIsolated(""); setPartSearch(""); setFullscreenError(""); setSelected(m.id); resetStudio(); }
+    if (selected !== m.id) { setStatus("Loading 3D model…"); setStats(null); setMaterials([]); setParts([]); setPart(""); setIsolated(""); setPartSearch(""); setFullscreenError(""); setSelected(m.id); setStudioTab("scene"); resetStudio(); }
     else viewport.current?.scrollIntoView({ block: "start" });
   };
   useEffect(()=>{if(mode==="Particles"||isolated){setExploded(0);actions.current?.explode(0);}},[mode,isolated]);
@@ -112,6 +114,10 @@ export default function Playground({ accent, models }: { accent: string; models:
         </div>
       </div>
       {fullscreenError && <p role="status" className="px-4 pt-3 text-xs text-white/70">{fullscreenError}</p>}
+      <div className="flex flex-wrap gap-2 border-b border-white/10 bg-[#222428] p-3" aria-label="Studio mode">
+        {([['scene','Scene Studio'],['model','Model Inspector']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={studioTab===id} className={`${control} ${studioTab===id?"border-acid bg-acid/10 text-acid":""}`} onClick={()=>{if(studioTab!==id){resetStudio();setStats(null);setStatus("Loading 3D model…");setParts([]);setMaterials([]);setStudioTab(id);}}}>{label}</button>)}
+      </div>
+      {studioTab==="scene" ? <LoadBoundary key={`scene-${model.id}`} fallback={<p role="alert" className="p-4 text-sm">Scene Studio could not load. Try Model Inspector.</p>}><Suspense fallback={<p role="status" className="p-4">Loading Scene Studio…</p>}><SceneStudio key={model.id} url={model.url} name={model.name} poster={model.poster}/></Suspense></LoadBoundary> : <>
       <div className={`grid ${stats && !model.disableParts && parts.length > 1 ? "lg:grid-cols-[minmax(0,1fr)_290px]" : ""}`}>
       <div className={`relative min-w-0 overflow-hidden bg-[#101416] ${fullscreen ? "h-[58dvh] min-h-48" : "h-[340px] sm:h-[480px] lg:h-[min(64vh,720px)]"}`} style={{backgroundImage:"radial-gradient(ellipse at 50% 48%, rgba(160,180,170,.12), transparent 65%)"}}>
         {status && <ModelPoster model={model} className="absolute inset-0 opacity-35" />}
@@ -145,6 +151,7 @@ export default function Playground({ accent, models }: { accent: string; models:
         {!model.disableMaterials && materials.length > 0 && mode === "Solid" && !!stats && <details className="rounded-xl border border-white/10"><summary className="cursor-pointer p-4 text-sm font-medium text-acid">Material Studio · {materials.length} editable {materials.length === 1 ? "material" : "materials"}</summary><MaterialStudio materials={materials} settings={materialSettings} onChange={setMaterialSettings} enabled /></details>}
         {reduced && <p className="text-xs text-white/50">Auto rotation is disabled by your motion preference. Manual controls are available.</p>}
       </div>
+      </>}
     </div>}
     <p className="mt-4 font-mono text-[10px] uppercase tracking-widest text-white/40">Real-time GLB visualization · Viewer loads on demand</p>
   </div>;
