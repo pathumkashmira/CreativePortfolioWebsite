@@ -1,0 +1,372 @@
+diff --git a/index.html b/index.html
+index 66438f7..39a35d8 100755
+--- a/index.html
++++ b/index.html
+@@ -5,7 +5,6 @@
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+     <title><!-- figma:title --></title>
+-    <meta name="keywords" content="Pethum Kashmira, pethum.dev, 3D artist Sri Lanka, CGI, product animation, creative direction, creative advertising, digital experiences" />
+     <meta name="author" content="Pethum Kashmira" />
+     <meta name="theme-color" content="#08080c" />
+     <link rel="manifest" href="/site.webmanifest" />
+diff --git a/scripts/prerender-seo.mjs b/scripts/prerender-seo.mjs
+index 71462ec..b4fdb8a 100644
+--- a/scripts/prerender-seo.mjs
++++ b/scripts/prerender-seo.mjs
+@@ -12,35 +12,74 @@ if(snapshotIndex>=0){({content:c,posts}=JSON.parse(await readFile(process.argv[s
+  const api=`https://${id}.supabase.co/functions/v1/make-server-49d7236d`;
+  const fetchPublic=async path=>{const response=await fetch(api+path,{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error(`Public endpoint ${path} returned ${response.status}`);return response.json();};
+  const [data,articles]=await Promise.all([fetchPublic('/content'),fetchPublic('/posts')]);c=data.content;posts=articles.posts;
++ if(!Array.isArray(posts))throw Error('Invalid public article list');
++ // The list endpoint intentionally omits the body. Fetch each public article, not admin data.
++ const summaries=posts;posts=[];
++ for(let i=0;i<summaries.length;i+=5){const batch=summaries.slice(i,i+5);posts.push(...await Promise.all(batch.map(async summary=>{
++  if(!validSlug(summary.slug))throw Error('Invalid article slug');
++  const {post}=await fetchPublic('/posts/'+summary.slug);
++  if(!post||post.slug!==summary.slug||post.status!=='published'||typeof post.content!=='string')throw Error('Public article changed during build: '+summary.slug);
++  return post;
++ })));}
+ }
+ if(!c||!c.seo||!c.hero||!Array.isArray(c.works)||!Array.isArray(posts))throw Error('Publish CMS content first; public snapshot is incomplete.');
+ const origin=new URL(c.seo.siteUrl);if(origin.protocol!=='https:'||origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash)throw Error('Publish a valid HTTPS canonical site origin first.');
+ const absolute=x=>{const s=publicMedia(x);return s?new URL(s,origin).href:'';};
+-const name=`${c.hero.first} ${c.hero.last}`, pages=publicPages(c.commercial), works=c.works.filter(w=>w?.visible&&w.caseStudyEnabled!==false&&typeof w.slug==='string'&&validSlug(w.slug));
+-const live=posts.filter(p=>p?.status==='published'&&!p.noindex&&validSlug(p.slug)&&Number.isFinite(Date.parse(p.publishedAt))&&Date.parse(p.publishedAt)<=Date.now()&&(!p.canonical||absolute(p.canonical)===new URL(`/blog/${p.slug}`,origin).href));
++const name=`${c.hero.first} ${c.hero.last}`, pages=publicPages(c.commercial), works=c.works.filter(w=>w?.visible===true&&w.caseStudyEnabled!==false&&typeof w.slug==='string'&&validSlug(w.slug));
++const live=posts.filter(p=>p?.status==='published'&&validSlug(p.slug)&&Number.isFinite(Date.parse(p.publishedAt))&&Date.parse(p.publishedAt)<=Date.now());
++if(live.some(p=>typeof p.content!=='string'||!p.content.trim()))throw Error('Published article body missing from snapshot');
+ const blocked=/<meta\b[^>]*name=["']robots["'][^>]*content=["'][^"']*noindex/i.test(shell)||JSON.parse(await readFile('.figma/make/site.json','utf8')).robots?.index===false;
+ if(blocked)throw Error('Build indexing is disabled. Do not generate an indexable snapshot until launch is approved.');
+ const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));const json=v=>JSON.stringify(v).replace(/</g,'\\u003c');
+ const para=v=>`<p>${esc(v)}</p>`;const link=(p,title)=>`<li><a href="${esc(p)}">${esc(title)}</a></li>`;const list=items=>`<ul>${items.join('')}</ul>`;
+-const entries=new Map();const put=(path,title,desc,body,{image='',schema,video,noindex=false,h1=title}={})=>{if(entries.has(path))throw Error(`Duplicate route ${path}`);entries.set(path,{title,desc,body,image,schema,video,noindex,h1});};
+-const graphNav=list(pageKinds.filter(k=>pages.some(p=>p.kind===k)).map(k=>link('/'+k,kindLabels[k])).concat([link('/work','Work'),link('/blog','Insights'),link('/#contact','Contact')]));
+-put('/',c.seo.title||name,c.seo.description||'',para(c.commercial?.headline)+para(c.profile?.intro)+graphNav,{h1:name,image:c.seo.ogImage});
+-if(works.length)put('/work',`Selected work | ${name}`,'Selected CGI, 3D animation and creative projects.',list(works.map(w=>link('/work/'+w.slug,w.title))),{h1:'Selected work'});
+-for(const w of works)put('/work/'+w.slug,`${w.title} | ${name}`,w.description||'',para(w.description)+[w.caseBrief,w.caseDirection,w.caseProcess,w.caseDeliverables,w.caseOutcome].filter(Boolean).map(para).join('')+graphNav,{h1:w.title,image:w.image});
+-for(const k of pageKinds){const items=pages.filter(p=>p.kind===k);if(items.length)put('/'+k,`${kindLabels[k]} | ${name}`,`Explore published ${kindLabels[k].toLowerCase()} and related work.`,list(items.map(p=>link(commercialPath(p),p.title)))+graphNav,{h1:kindLabels[k]});}
++const entries=new Map();const put=(path,title,desc,body,{image='',schema,video,noindex=false,canonical="",images=[],h1=title}={})=>{if(entries.has(path))throw Error(`Duplicate route ${path}`);entries.set(path,{title,desc,body,image,schema,video,noindex,canonical,images,h1});};
++const clean=v=>typeof v==='string'?v.trim():'';
++const paragraphs=v=>clean(v).split(/\n\s*\n/).filter(Boolean).map(para).join('');
++const imageTag=(src,alt)=>absolute(src)?`<img src="${esc(absolute(src))}" alt="${esc(alt)}" loading="lazy" decoding="async" style="max-width:100%;height:auto">`:'';
++const section=(title,body)=>body?`<section><h2>${esc(title)}</h2>${body}</section>`:'';
++const shown=id=>Array.isArray(c.sections)&&c.sections.some(s=>s.id===id&&s.show===true);
++const personId=origin.origin+'/#person';
++const person={'@type':'Person','@id':personId,name,url:origin.origin+'/',jobTitle:clean(c.profile?.role)||undefined,description:shown('about')?clean(c.profile?.bio)||clean(c.profile?.about)||undefined:undefined,sameAs:(c.links||[]).map(l=>absolute(l.url)).filter(u=>u&&new URL(u).origin!==origin.origin)};
++const portrait=shown('about')&&c.profile?.aboutPortrait?.enabled!==false?absolute(c.profile?.aboutPortrait?.src):'';
++if(portrait)person.image=portrait;
++const graph=(...nodes)=>({'@context':'https://schema.org','@graph':[person,...nodes]});
++const bread=(path,title,parent)=>({'@type':'BreadcrumbList',itemListElement:[{name:'Home',item:origin.origin+'/'},...(parent?[{name:parent[0],item:new URL(parent[1],origin).href}]:[]),{name:title,item:new URL(path,origin).href}].map((v,i)=>({'@type':'ListItem',position:i+1,...v}))});
++const graphNav=list([link('/','Home'),...pageKinds.filter(k=>pages.some(p=>p.kind===k)).map(k=>link('/'+k,kindLabels[k])),...(works.length?[link('/work','Work')]:[]),link('/blog','Insights'),...(shown('about')?[link('/about','About')]:[]),...(shown('contact')?[link('/#contact','Contact')]:[])]);
++const about=shown('about')?section('About',paragraphs(c.profile?.about)+paragraphs(c.profile?.bio)+(portrait?imageTag(portrait,c.profile?.aboutPortrait?.alt||name):'')+list((c.aboutFacts||[]).map(f=>`<li>${esc(f.label)}: ${esc(f.value)}</li>`))):'';
++const projectCards=items=>items.map(w=>`<article><h3>${w.caseStudyEnabled!==false&&validSlug(w.slug||'')?`<a href="/work/${esc(w.slug)}">${esc(w.title)}</a>`:esc(w.title)}</h3>${para(w.description)}${imageTag(w.image,w.title)}</article>`).join('');
++const homeWorks=c.works.filter(w=>w?.visible===true&&(shown('archive')||(shown('featured')&&w.featured)));
++const capabilities=shown('capabilities')?section('Capabilities',(c.capabilities||[]).map(v=>`<h3>${esc(v.title)}</h3>${para(v.description)}`).join('')):'';
++const serviceLinks=pages.filter(p=>p.kind==='services');
++const homeBody=paragraphs(c.profile?.role)+paragraphs(c.commercial?.headline)+paragraphs(c.profile?.intro)+about+section('Selected work',projectCards(homeWorks))+capabilities+section('Services',serviceLinks.map(p=>`<h3><a href="${esc(commercialPath(p))}">${esc(p.title)}</a></h3>${para(p.description)}`).join(''))+graphNav;
++put('/',c.seo.title||name,c.seo.description||'',homeBody,{h1:name,image:c.seo.ogImage,images:homeWorks.map(w=>w.image),schema:graph({'@type':'WebSite','@id':origin.origin+'/#website',name:c.seo.title||name,url:origin.origin+'/',description:c.seo.description,inLanguage:'en',publisher:{'@id':personId}})});
++if(shown('about'))put('/about',`About | ${name}`,clean(c.profile?.intro).slice(0,160),about+graphNav,{h1:name,image:portrait,schema:graph(bread('/about','About'))});
++put('/work',`Selected work | ${name}`,'Selected CGI, 3D animation and creative projects.',projectCards(works)+graphNav,{h1:'Selected work',noindex:!works.length,images:works.map(w=>w.image),schema:graph(bread('/work','Work'))});
++for(const w of works){const path='/work/'+w.slug;const images=[w.image,...(Array.isArray(w.gallery)?w.gallery:[]),...(Array.isArray(w.caseProcessImages)?w.caseProcessImages:[]),w.compareBefore,w.compareAfter].filter(Boolean);const details=[['Project overview',w.description],['Brief',w.caseBrief],['Creative direction',w.caseDirection],['Production process',w.caseProcess],['Deliverables',w.caseDeliverables],['Outcome',w.caseOutcome]].map(([label,value])=>section(label,paragraphs(value))).join('');put(path,`${w.title} | ${name}`,clean(w.caseBrief||w.description).slice(0,160),details+section('Project images',images.map(src=>imageTag(src,w.title)).join(''))+graphNav,{h1:w.title,image:w.shareImage||w.image,images,schema:graph({'@type':'CreativeWork',name:w.title,description:w.description,url:new URL(path,origin).href,image:images.map(absolute).filter(Boolean),creator:{'@id':personId}},bread(path,w.title,['Work','/work']))});}
++for(const k of pageKinds){const items=pages.filter(p=>p.kind===k);put('/'+k,`${kindLabels[k]} | ${name}`,`Explore published ${kindLabels[k].toLowerCase()} and related work.`,list(items.map(p=>link(commercialPath(p),p.title)))+graphNav,{h1:kindLabels[k],noindex:!items.length,schema:graph(bread('/'+k,kindLabels[k]))});}
+ for(const p of pages){const path=commercialPath(p),related=splitSlugs(p.related),projects=splitSlugs(p.projects),schema=p.kind==='services'?{'@context':'https://schema.org','@type':'Service',name:p.title,description:p.description,provider:{'@type':'Person',name}}:undefined;let video;
+  if(p.kind==='films'){const yt=p.video.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/),vm=p.video.match(/vimeo\.com\/(?:video\/)?(\d+)/);const embed=yt?`https://www.youtube.com/embed/${yt[1]}`:vm?`https://player.vimeo.com/video/${vm[1]}`:'';video={title:p.title,description:p.description.slice(0,2048),thumbnail:absolute(p.image),url:embed||absolute(p.video),embed:!!embed,uploadDate:p.uploadDate};}
+  const vSchema=video?{'@context':'https://schema.org','@type':'VideoObject',name:p.title,description:p.description,thumbnailUrl:[video.thumbnail],uploadDate:p.uploadDate,[video.embed?'embedUrl':'contentUrl']:video.url}:undefined;
+  const media=video?(video.embed?`<iframe title="${esc(p.title)}" src="${esc(video.url)}" loading="lazy" allowfullscreen></iframe>`:`<video controls preload="none" src="${esc(video.url)}" poster="${esc(video.thumbnail)}"></video>`):'';
+- put(path,p.seoTitle||`${p.title} | ${name}`,p.seoDescription||p.description,para(p.description)+media+p.body.split(/\n\s*\n/).map(para).join('')+list(works.filter(w=>projects.has(w.slug)).map(w=>link('/work/'+w.slug,w.title)))+list(pages.filter(s=>s.kind==='services'&&related.has(s.slug)&&s.slug!==p.slug).map(s=>link(commercialPath(s),s.title)))+graphNav,{h1:p.title,image:p.image,schema:vSchema||schema,video});}
++ put(path,p.seoTitle||`${p.title} | ${name}`,p.seoDescription||p.description,para(p.description)+media+(!video?imageTag(p.image,p.imageAlt||p.title):'')+p.body.split(/\n\s*\n/).map(para).join('')+list(works.filter(w=>projects.has(w.slug)).map(w=>link('/work/'+w.slug,w.title)))+list(pages.filter(s=>s.kind==='services'&&related.has(s.slug)&&s.slug!==p.slug).map(s=>link(commercialPath(s),s.title)))+graphNav,{h1:p.title,image:p.image,schema:graph(...(vSchema||schema?[{...(vSchema||schema),'@context':undefined,url:new URL(path,origin).href}]:[]),bread(path,p.title,[kindLabels[p.kind],'/'+p.kind])),video});}
+ put('/blog',`Insights | ${name}`,'Published articles and production insights.',list(live.map(p=>link('/blog/'+p.slug,p.title)))+graphNav,{h1:'Insights'});
+-// Blog snapshots contain the public excerpt; the existing app loads the full article.
+-for(const p of live)put('/blog/'+p.slug,p.seoTitle||`${p.title} | ${name}`,p.seoDescription||p.excerpt,para(p.excerpt)+graphNav,{h1:p.title,image:p.ogImage||p.cover});
++// Safe text/heading markup for the complete published Markdown article. No raw HTML injection.
++const markdown=source=>source.replace(/\r/g,'').split(/\n\s*\n/).map(block=>{
++ if(block.startsWith('```'))return `<pre><code>${esc(block.replace(/^```[^\n]*\n?/,'').replace(/\n?```$/,''))}</code></pre>`;
++ return block.split('\n').map(line=>{const h=/^#{1,4}\s+(.+)$/.exec(line);return h?`<h2>${esc(h[1])}</h2>`:para(line);}).join('');
++}).join('');
++for(const p of live){const path='/blog/'+p.slug,url=new URL(path,origin).href,canonical=absolute(p.canonical)||url;put(path,p.seoTitle||`${p.title} | ${name}`,p.seoDescription||p.excerpt,para(p.excerpt)+imageTag(p.cover,p.coverAlt||p.title)+markdown(p.content)+graphNav,{h1:p.title,image:p.ogImage||p.cover,images:[p.cover],canonical,noindex:!!p.noindex,schema:graph({'@type':'BlogPosting',headline:p.title,description:p.excerpt,datePublished:p.publishedAt,dateModified:p.updatedAt,author:{'@type':'Person',name:p.author||name},mainEntityOfPage:url,image:absolute(p.cover)||undefined},bread(path,p.title,['Insights','/blog']))});}
++// Existing PrivacyPage remains the full interactive notice; this is its plain HTML summary.
++put('/privacy',`Privacy | ${name}`,'Information about portfolio inquiries, analytics and third-party content.',section("Project inquiries",para("When you send an inquiry, your contact details and project brief are stored in the portfolio's Supabase backend so the site operator can respond and manage the request. Please do not submit passwords, payment details or sensitive documents. If email alerts are enabled, an email provider may process a notification containing an inquiry reference."))+section("Analytics & device preferences",para("The site records aggregate engagement counts, such as page views, project opens, viewport categories and resource link clicks. It does not store visitor IDs or raw referrer URLs in these analytics aggregates. Operational server logs may include request metadata. Optional browser analytics respect Do Not Track, Global Privacy Control and the preference below. Saved inquiries are counted for operational purposes. Local storage also remembers motion, visual theme and analytics preferences."))+section("External content & links",para("External sites, hosted images, embedded video providers and linked resources may handle information according to their own policies. Media hosted in public storage may be accessible by direct URL."))+section("Client portal",para("Project information and uploaded deliverables are stored separately from public portfolio content. Access requires a confidential project code, and download links expire. Do not share access credentials. Contact the site operator to request revocation or deletion."))+section("Questions & data requests",para("Contact the portfolio operator to ask about information you submitted or request correction or deletion."))+graphNav,{h1:'Privacy'});
+ const meta=(attr,k,v)=>`<meta ${attr}="${esc(k)}" content="${esc(v)}">`;
+-function render(path,entry){const url=new URL(path,origin).href,img=absolute(entry.image||c.seo.ogImage);let html=shell.replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi,'').replace(/<meta\b[^>]*>/gi,tag=>/\b(?:name|property)\s*=\s*["'](?:description|robots|og:(?:title|description|url|image|image:alt|type)|twitter:(?:title|description|image))["']/i.test(tag)?'':tag).replace(/<link\b[^>]*rel\s*=\s*["']canonical["'][^>]*>/gi,'').replace(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi,'');const head=[`<title>${esc(entry.title)}</title>`,meta('name','description',entry.desc),meta('name','robots',entry.noindex?'noindex, nofollow':'index, follow, max-image-preview:large'),...(entry.noindex?[]:[`<link rel="canonical" href="${esc(url)}">`]),meta('property','og:type','website'),meta('property','og:title',entry.title),meta('property','og:description',entry.desc),meta('property','og:url',url),meta('name','twitter:title',entry.title),meta('name','twitter:description',entry.desc),...(img?[meta('property','og:image',img),meta('name','twitter:image',img)]:[]),...(entry.schema?[`<script type="application/ld+json">${json(entry.schema)}</script>`]:[])].join('\n');html=html.replace(/<\/head>/i,()=>head+'\n</head>');return html.replace(/<div\s+id=["']root["']\s*>\s*<\/div>/i,()=>`<div id="root"><main style="max-width:72rem;margin:auto;padding:2rem"><h1>${esc(entry.h1)}</h1>${img&&!entry.video?`<img src="${esc(img)}" alt="${esc(entry.h1)}" style="max-width:100%;height:auto" loading="lazy">`:''}${entry.body}</main></div>`);}
++function render(path,entry){const url=new URL(path,origin).href,img=absolute(entry.image||c.seo.ogImage);let html=shell.replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi,'').replace(/<meta\b[^>]*>/gi,tag=>/\b(?:name|property)\s*=\s*["'](?:description|keywords|robots|og:(?:title|description|url|image|image:alt|type)|twitter:(?:title|description|image))["']/i.test(tag)?'':tag).replace(/<link\b[^>]*rel\s*=\s*["']canonical["'][^>]*>/gi,'').replace(/<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi,'');const head=[`<title>${esc(entry.title)}</title>`,meta('name','description',entry.desc),meta('name','robots',entry.noindex?'noindex, follow':'index, follow, max-image-preview:large'),...(entry.noindex?[meta('name','pk-route-noindex','1')]:[]),...(entry.noindex?[]:[`<link rel="canonical" href="${esc(entry.canonical||url)}">`]),meta('property','og:type','website'),meta('property','og:title',entry.title),meta('property','og:description',entry.desc),meta('property','og:url',url),meta('name','twitter:title',entry.title),meta('name','twitter:description',entry.desc),...(img?[meta('property','og:image',img),meta('property','og:image:alt',entry.h1),meta('name','twitter:image',img)]:[]),...(entry.schema?[`<script type="application/ld+json">${json(entry.schema)}</script>`]:[])].join('\n');html=html.replace(/<\/head>/i,()=>head+'\n<style>.seo-snapshot h1{font-size:2.5rem;font-weight:800;margin:1rem 0}.seo-snapshot h2{font-size:1.5rem;font-weight:700;margin:1.5rem 0 .5rem}.seo-snapshot h3{font-size:1.15rem;font-weight:600;margin:.8rem 0}.seo-snapshot p,.seo-snapshot ul{margin:.75rem 0}.seo-snapshot a{text-decoration:underline}.seo-snapshot img{max-height:420px;object-fit:contain}.seo-snapshot pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>\n</head>');return html.replace(/<div\s+id=["']root["']\s*>\s*<\/div>/i,()=>`<div id="root"><main style="max-width:72rem;margin:auto;padding:2rem;line-height:1.65" class="seo-snapshot"><h1>${esc(entry.h1)}</h1>${entry.body}</main></div>`);}
+ for(const [path,entry] of entries){const file=join(out,path==='/'?'index.html':path.slice(1)+'.html');await mkdir(dirname(file),{recursive:true});await writeFile(file,render(path,entry));}
+ await writeFile(join(out,'404.html'),render('/404',{title:'Page not found',h1:'Page not found',desc:'This page is unavailable.',body:graphNav,noindex:true}));
+-const urls=[...entries].map(([path,e])=>{const loc=new URL(path,origin).href,img=absolute(e.image);const v=e.video;return `<url><loc>${esc(loc)}</loc>${img?`<image:image><image:loc>${esc(img)}</image:loc></image:image>`:''}${v?`<video:video><video:thumbnail_loc>${esc(v.thumbnail)}</video:thumbnail_loc><video:title>${esc(v.title)}</video:title><video:description>${esc(v.description)}</video:description><video:${v.embed?'player_loc':'content_loc'}>${esc(v.url)}</video:${v.embed?'player_loc':'content_loc'}></video:video>`:''}</url>`;});
+-urls.push(`<url><loc>${esc(new URL('/privacy',origin).href)}</loc></url>`);
++const urls=[...entries].filter(([path,e])=>!e.noindex&&(!e.canonical||e.canonical===new URL(path,origin).href)).map(([path,e])=>{const loc=new URL(path,origin).href,img=absolute(e.image);const v=e.video;return `<url><loc>${esc(loc)}</loc>${[...new Set([img,...(e.images||[]).map(absolute)].filter(Boolean))].map(i=>`<image:image><image:loc>${esc(i)}</image:loc></image:image>`).join('')}${v?`<video:video><video:thumbnail_loc>${esc(v.thumbnail)}</video:thumbnail_loc><video:title>${esc(v.title)}</video:title><video:description>${esc(v.description)}</video:description><video:${v.embed?'player_loc':'content_loc'}>${esc(v.url)}</video:${v.embed?'player_loc':'content_loc'}></video:video>`:''}</url>`;});
++
+ await writeFile(join(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n${urls.join('\n')}\n</urlset>\n`);
+ await writeFile(join(out,'robots.txt'),`User-agent: *\nAllow: /\n\nSitemap: ${origin.origin}/sitemap.xml\n`);console.log(`SEO snapshot: ${entries.size} HTML pages, ${urls.length} sitemap URLs. Rebuild after CMS changes.`);
++
++const aiLines=[`# ${name.replace(/\s+/g,' ')}`,`> ${clean(c.seo.description).replace(/\s+/g,' ')}`, '', '## Published pages', ...[...entries].filter(([path,e])=>!e.noindex&&(!e.canonical||e.canonical===new URL(path,origin).href)).map(([path,e])=>`- [${e.h1.replace(/[\[\]\r\n]/g,' ')}](${new URL(path,origin).href}): ${clean(e.desc).replace(/\s+/g,' ').slice(0,220)}`)];
++await writeFile(join(out,'llms.txt'),aiLines.join('\n')+'\n');
++// Known interactive-only routes get a noindex shell instead of the homepage snapshot.
++await writeFile(join(out,'app-shell.html'),render('/app-shell',{title:name,h1:'Interactive portfolio',desc:'Enable JavaScript to explore this experience.',body:graphNav,noindex:true}));
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index e7392bb..a396cca 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -540,7 +540,7 @@ function SeoPanel({ draft, set, token, notify }: { draft: Content; set: (c: Cont
+           <div className="grid gap-3 text-sm">
+             <p className={indexingBlockedAtBuild ? "text-amber-300" : "text-acid"}>{indexingBlockedAtBuild ? "Indexing blocked in this build. Enable only when the final domain is ready." : "Build allows indexing. Confirm deployed robots.txt and response headers."}</p>
+             <p className={validCanonicalOrigin(s.siteUrl) ? "text-acid" : "text-amber-300"}>{validCanonicalOrigin(s.siteUrl) ? "Canonical URL format is valid (connectivity not verified)." : "Enter a valid HTTPS origin without a path, query or fragment."}</p>
+-            <p className="text-white/60">Publish changes first. Export the current public sitemap and robots.txt, replace the files in public/, and rebuild. Project URLs now use /work/slug; old query links still open the same case study. Export again when projects or published articles change.</p>
++            <p className="text-white/60">For Vercel production, run pnpm build:seo after publishing to regenerate HTML, sitemap and llms.txt from public content. On Figma Make use the regular build and sitemap export. Old project query links still work.</p>
+             <div className="flex flex-wrap gap-2">
+               <button type="button" className={btnPrimary} disabled={exporting} onClick={() => void exportFile("sitemap")}>Download sitemap.xml</button>
+               <button type="button" className={btnGhost} disabled={exporting} onClick={() => void exportFile("robots")}>Download robots.txt</button>
+@@ -618,6 +618,7 @@ function WorksPanel({ draft, setDraft, token, notify }: { draft: Content; setDra
+           { key: "compareBeforeLabel", label: "Before label" }, { key: "compareAfterLabel", label: "After label" },
+           { key: "caseProcessImages", label: "Behind-the-scenes images / wireframes", type: "gallery", wide: true },
+           { key: "image", label: "Cover image", type: "image" },
++          { key: "shareImage", label: "Social share image (optional)", type: "image", hint: "1200 × 630 px recommended; falls back to project cover" },
+           { key: "gallery", label: "More photos (carousel)", type: "gallery" },
+           { key: "video", label: "Video (optional)", type: "video", hint: "plays on the card; opens full in the detail view" },
+           { key: "link", label: "Link URL", hint: "certificate, paper, project page...", wide: true }, { key: "linkLabel", label: "Link button text", hint: "e.g. View certificate" },
+@@ -712,13 +713,13 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+     setSaving(true);
+     try {
+       const next = { ...draft, creative: normalizeCreative(draft.creative), commercial: normalizeCommercial(draft.commercial), works: normalizeWorkSlugs(draft.works) };
+-      const result = await api<{updatedAt:string}>("/admin/content", { method: "PUT", body: { content: next, expectedUpdatedAt: publishedAt }, token });
++      const result = await api<{updatedAt:string;seoDeploy?:string}>("/admin/content", { method: "PUT", body: { content: next, expectedUpdatedAt: publishedAt }, token });
+       setPublishedAt(result.updatedAt);
+       setDraft(next);
+       setSaved(JSON.stringify(next));
+       publishLive(next);
+       setRecovered(null);
+-      notify("Published. Reload your website to see the changes.");
++      notify(result.seoDeploy === "queued" ? "Published. SEO deployment requested; check Vercel build status." : result.seoDeploy === "failed" ? "Published, but SEO deployment request failed. Rebuild manually." : "Published. Rebuild production SEO after content changes.", result.seoDeploy === "failed" ? "err" : "ok");
+       loadStats();
+     } catch (e) {
+       notify((e as Error).message, "err");
+@@ -985,9 +986,11 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+               ]} items={draft.ventures} make={() => ({ period: "", name: "", subtitle: "", description: "", video: "", logo: "", logoPlate: "transparent" as const, tone: "dark" as const, url: "", linkLabel: "Visit website", showFilxyStats: false })} noun="venture" onChange={p("ventures")} titleOf={(x) => x.name} />
+             </Card>
+             <Card title="Filxy Store numbers">
++              <label className="mb-4 flex items-center gap-2 text-sm text-white/75"><input type="checkbox" checked={draft.profile.filxyStatsVerified === true} onChange={e => setDraft({...draft,profile:{...draft.profile,filxyStatsVerified:e.target.checked}})} />I have checked these numbers against actual business records.</label>
++              <p className="mb-4 text-xs text-white/55">Unverified numbers remain hidden on the public site. Editing a value clears this confirmation.</p>
+               <div className="grid gap-5 sm:grid-cols-3">
+                 {([ ["filxyCustomers", "Customers"], ["filxyOrders", "Orders"], ["filxyRating", "Rating"] ] as const).map(([k, l]) => (
+-                  <label key={k}><Label>{l}</Label><input className={inputCls} onChange={(e) => setDraft({ ...draft, profile: { ...draft.profile, [k]: Number(e.target.value) } })} step={k === "filxyRating" ? "0.1" : "1"} type="number" value={draft.profile[k]} /></label>
++                  <label key={k}><Label>{l}</Label><input className={inputCls} onChange={(e) => setDraft({ ...draft, profile: { ...draft.profile, [k]: Number(e.target.value), filxyStatsVerified: false } })} step={k === "filxyRating" ? "0.1" : "1"} type="number" value={draft.profile[k]} /></label>
+                 ))}
+               </div>
+             </Card>
+diff --git a/src/App.tsx b/src/App.tsx
+index db5b35c..81f0aba 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -7,7 +7,7 @@ import QuickSearch from "./QuickSearch";
+ import FitHeroName from "./FitHeroName";
+ import AboutPortrait from "./AboutPortrait";
+ import { coverImageProps } from "./coverImages";
+-import { NotFound, PrivacyPage, WorkIndex } from "./UtilityPages";
++import { NotFound, PrivacyPage, WorkIndex, AboutPage } from "./UtilityPages";
+ import { AnalyticsTracker, AnalyticsPrivacy } from "./AnalyticsTracker";
+ import { analyticsAllowed, trackEvent } from "./analytics";
+ import Navigation from "./Navigation";
+@@ -558,6 +558,7 @@ function Site() {
+             <p className="mt-6 max-w-2xl whitespace-pre-line text-lg leading-relaxed text-white/65">
+               {c.profile.bio}
+             </p>
++            <a href="/about" className="mt-4 inline-block text-sm text-acid underline underline-offset-4">Full professional profile ↗</a>
+ 
+             {c.profile.available && (
+               <div className="mt-8 flex items-center gap-3">
+@@ -696,7 +697,7 @@ function Site() {
+                       <h3 className="mt-3 break-words text-3xl font-semibold tracking-tight md:text-4xl">{v.name}</h3>
+                       <p className="mt-2 text-sm text-current/70">{v.subtitle}</p>
+                       <p className="mt-6 whitespace-pre-line text-sm leading-relaxed text-current/80 md:text-base">{v.description}</p>
+-                      {v.showFilxyStats && (
++                      {v.showFilxyStats && c.profile.filxyStatsVerified === true && (
+                         <div className="mt-7 grid grid-cols-2 gap-3 border-t border-current/20 pt-5 sm:grid-cols-3">
+                           {[
+                             { label: "Customers", value: c.profile.filxyCustomers, suffix: "+", decimals: 0 },
+@@ -1198,6 +1199,8 @@ export default function App() {
+     <AdminMeta><Admin /></AdminMeta>
+   ) : commercialRoute ? <CommercialPageRoute {...commercialRoute} /> : pathname === "/product-studio" ? <ProductStudioPage /> : project !== null ? (
+     <CaseStudy key={project} slug={project} />
++  ) : pathname === "/about" ? (
++    <AboutPage />
+   ) : pathname === "/work" ? (
+     <WorkIndex />
+   ) : pathname === "/blog" ? (
+diff --git a/src/CaseStudy.tsx b/src/CaseStudy.tsx
+index 9a14ff9..c124357 100644
+--- a/src/CaseStudy.tsx
++++ b/src/CaseStudy.tsx
+@@ -48,7 +48,7 @@ function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, n
+     const origin = siteOrigin(siteUrl, location.origin);
+     const absolute = (path: string) => absoluteUrl(path, origin);
+     const canonical = canonicalUrl(work ? projectHref(work) : location.pathname + location.search, origin);
+-    const image = absolute(work?.image || "") || absolute(fallbackImage) || absolute("/works/1.png");
++    const image = absolute(work?.shareImage || "") || absolute(work?.image || "") || absolute(fallbackImage) || absolute("/works/1.png");
+     set("name", "description", description);
+     set("property", "og:title", document.title);
+     set("property", "og:description", description);
+diff --git a/src/PostsAdmin.tsx b/src/PostsAdmin.tsx
+index 7bf8543..b173f04 100644
+--- a/src/PostsAdmin.tsx
++++ b/src/PostsAdmin.tsx
+@@ -81,16 +81,17 @@ function Editor({ initial, isNew, token, notify, Image, siteUrl, categories, onC
+     if (nextStatus === "published" && !p.seoTitle) body.seoTitle = p.title.slice(0, 65);
+     setBusy(true);
+     try {
+-      const r = await api<{ post: Post }>(`/admin/posts/${p.id}`, { method: "PUT", body, token });
++      const r = await api<{ post: Post; seoDeploy?: string }>(`/admin/posts/${p.id}`, { method: "PUT", body, token });
+       setP(r.post);
+       setSaved(JSON.stringify(r.post));
+       notify(nextStatus === "published" ? (new Date(r.post.publishedAt) > new Date() ? "Scheduled. It goes live automatically." : "Published with SEO.") : "Draft saved");
++      if (r.seoDeploy === "failed") notify("Article saved, but SEO rebuild request failed. Rebuild manually.", "err");
+     } catch (e) { notify((e as Error).message, "err"); }
+     finally { setBusy(false); }
+   };
+   const remove = async () => {
+     if (!confirm("Delete this article permanently?")) return;
+-    try { await api(`/admin/posts/${p.id}`, { method: "DELETE", token }); notify("Article deleted"); onClose(); }
++    try { const r = await api<{seoDeploy?:string}>(`/admin/posts/${p.id}`, { method: "DELETE", token }); notify(r.seoDeploy === "failed" ? "Article deleted, but SEO rebuild request failed. Rebuild manually." : "Article deleted", r.seoDeploy === "failed" ? "err" : "ok"); onClose(); }
+     catch (e) { notify((e as Error).message, "err"); }
+   };
+   const back = () => { if (!dirty || confirm("Discard unsaved changes?")) onClose(); };
+diff --git a/src/UtilityPages.tsx b/src/UtilityPages.tsx
+index 9897bba..e9367ad 100644
+--- a/src/UtilityPages.tsx
++++ b/src/UtilityPages.tsx
+@@ -55,3 +55,13 @@ export function WorkIndex() {
+     <a href="/#contact" className="mt-12 inline-flex rounded-full bg-acid px-6 py-3 font-semibold text-black">Discuss a project ↗</a>
+   </main>;
+ }
++
++export function AboutPage() {
++  const { content:c, loaded } = useContentCtx();
++  const name = `${c.hero.first} ${c.hero.last}`;
++  const visible = c.sections.some(s => s.id === "about" && s.show);
++  usePageMeta(`About | ${name}`, loaded && !visible, c.profile.intro);
++  if (!visible) return <NotFound />;
++  const portrait = c.profile.aboutPortrait;
++  return <main className="mx-auto max-w-5xl px-6 py-20"><a href="/" className="text-acid">← Portfolio</a><h1 className="mt-8 text-5xl font-extrabold">{name}</h1><p className="mt-4 text-xl text-acid">{c.profile.role}</p><div className="mt-10 grid gap-8 md:grid-cols-2"><div className="whitespace-pre-line text-white/80 leading-relaxed"><h2 className="mb-4 text-2xl font-semibold text-white">About</h2><p>{c.profile.about}</p><p className="mt-6">{c.profile.bio}</p></div>{portrait?.enabled && portrait.src && <img src={portrait.src} alt={portrait.alt || name} className="w-full rounded-xl object-contain" loading="lazy" decoding="async" />}</div><div className="mt-10 flex flex-wrap gap-5">{c.links.filter(l=>/^https:\/\//i.test(l.url)).map(l=><a key={l.url} href={l.url} className="text-acid underline" rel="noopener noreferrer">{l.label}</a>)}</div><a className="mt-10 inline-block text-acid underline" href="/work">Explore work →</a></main>;
++}
+diff --git a/src/content.tsx b/src/content.tsx
+index 828d45d..e4b10d2 100644
+--- a/src/content.tsx
++++ b/src/content.tsx
+@@ -70,6 +70,7 @@ export type Section = {
+ export type Work = {
+   slug?: string;
+   caseStudyEnabled?: boolean;
++  shareImage?: string;
+   compareBefore?: string;
+   compareAfter?: string;
+   compareBeforeLabel?: string;
+@@ -181,6 +182,7 @@ export type Content = {
+     whatsapp: string;
+     fiverr: string;
+     location: string;
++    filxyStatsVerified?: boolean;
+     filxyCustomers: number;
+     filxyOrders: number;
+     filxyRating: number;
+@@ -292,6 +294,7 @@ export const defaultContent: Content = {
+     whatsapp: "+94 76 966 7684",
+     fiverr: "@pathumkashmira1",
+     location: "Colombo, Sri Lanka · UTC+5:30",
++    filxyStatsVerified: false,
+     filxyCustomers: 3200,
+     filxyOrders: 12900,
+     filxyRating: 4.8,
+@@ -1120,7 +1123,7 @@ export function useSeo(c: Content) {
+     setMeta('meta[property="og:type"]', "content", "website");
+     setMeta('meta[property="og:url"]', "content", site + "/");
+     setMeta('meta[name="description"]', "content", c.seo.description);
+-    setMeta('meta[name="keywords"]', "content", [...new Map(c.seo.keywords.split(",").map(v => v.trim()).filter(Boolean).map(v => [v.toLowerCase(), v])).values()].join(", "));
++    document.head.querySelectorAll('meta[name="keywords"]').forEach(node => node.remove());
+     setMeta('meta[property="og:title"]', "content", c.seo.title);
+     setMeta('meta[property="og:description"]', "content", c.seo.description);
+     const shareImage = abs(c.seo.ogImage) || abs("/works/1.png");
+diff --git a/src/seoPolicy.ts b/src/seoPolicy.ts
+index d95ff41..fceac35 100644
+--- a/src/seoPolicy.ts
++++ b/src/seoPolicy.ts
+@@ -1,5 +1,5 @@
+ const initialRobots = Array.from(document.head.querySelectorAll<HTMLMetaElement>('meta[name="robots"]')).map(m => m.content).join(",");
+-const blockedAtBuild = /(?:^|[\s,])(?:noindex|none)(?:$|[\s,])/i.test(initialRobots);
++const blockedAtBuild = !document.head.querySelector('meta[name="pk-route-noindex"]') && /(?:^|[\s,])(?:noindex|none)(?:$|[\s,])/i.test(initialRobots);
+ export function robotsPolicy(noindex = false) {
+   return blockedAtBuild || noindex ? "noindex, nofollow" : "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
+ }
+diff --git a/supabase/functions/server/index.tsx b/supabase/functions/server/index.tsx
+index a19cace..b495c82 100644
+--- a/supabase/functions/server/index.tsx
++++ b/supabase/functions/server/index.tsx
+@@ -1,3 +1,4 @@
++import { requestSeoDeploy } from "./seoDeploy.ts";
+ import { registerPortal } from "./portal.ts";
+ import { analyticsDays, recordAnalytics, events, type EventName } from "./analytics.ts";
+ import { Hono } from "npm:hono";
+@@ -287,7 +288,7 @@ app.put(`${P}/admin/content`, limit(3 * MiB), async (c) => {
+     if(expectedUpdatedAt !== undefined && expectedUpdatedAt !== (oldAt??null)) return c.json({error:"Published content changed in another session. Export your draft, reload and review before publishing again."},409);
+     const updatedAt=new Date().toISOString();
+     await kv.mset(["site:content","site:content:updatedAt","site:workspace:previous"],[content,updatedAt,{content:previous??null,at:updatedAt,base:oldAt??null}]);
+-    return c.json({ ok: true, updatedAt });
++    return c.json({ ok: true, updatedAt, seoDeploy: await requestSeoDeploy() });
+   } catch (e) { console.log("save error", e); return c.json({ error: "Could not save" }, 500); }
+ });
+ 
+@@ -468,12 +469,14 @@ app.put(`${P}/admin/posts/:id`, limit(2 * MiB), async (c) => {
+       if (errs.length) return c.json({ error: "SEO requirements not met: " + errs.join(" ") , errors: errs }, 422);
+     }
+     await kv.set(`post:${id}`, post);
+-    return c.json({ post });
++    return c.json({ post, seoDeploy: isLive(post) || (prev && isLive(prev)) ? await requestSeoDeploy() : "not-needed" });
+   } catch (e) { console.log("post save error", e); return c.json({ error: "Could not save post" }, 500); }
+ });
+ app.delete(`${P}/admin/posts/:id`, async (c) => {
+-  await kv.del(`post:${c.req.param("id")}`);
+-  return c.json({ ok: true });
++  const key = `post:${c.req.param("id")}`;
++  const previous = await kv.get(key) as Post | undefined;
++  await kv.del(key);
++  return c.json({ ok: true, seoDeploy: previous && isLive(previous) ? await requestSeoDeploy() : "not-needed" });
+ });
+ 
+ // ---------- image upload (public bucket so the site can display images) ----------
+diff --git a/supabase/functions/server/seoDeploy.ts b/supabase/functions/server/seoDeploy.ts
+new file mode 100644
+index 0000000..0eb7306
+--- /dev/null
++++ b/supabase/functions/server/seoDeploy.ts
+@@ -0,0 +1,11 @@
++export type SeoDeployStatus = "disabled" | "queued" | "failed" | "not-needed";
++export async function requestSeoDeploy(): Promise<SeoDeployStatus> {
++  const secret = Deno.env.get("SEO_VERCEL_DEPLOY_HOOK");
++  if (!secret) return "disabled";
++  try {
++    const url = new URL(secret);
++    if (url.origin !== "https://api.vercel.com" || url.username || url.password || url.search || url.hash || !/^\/v1\/integrations\/deploy\/[^/]+\/[^/]+$/.test(url.pathname)) return "failed";
++    const response = await fetch(url, { method: "POST", redirect: "error", signal: AbortSignal.timeout(5000) });
++    return response.ok ? "queued" : "failed";
++  } catch { return "failed"; }
++}
+diff --git a/vercel.json b/vercel.json
+new file mode 100644
+index 0000000..f6d631b
+--- /dev/null
++++ b/vercel.json
+@@ -0,0 +1,16 @@
++{
++  "$schema": "https://openapi.vercel.sh/vercel.json",
++  "framework": "vite",
++  "buildCommand": "pnpm build:seo",
++  "outputDirectory": "dist",
++  "cleanUrls": true,
++  "rewrites": [
++    { "source": "/exhibition", "destination": "/app-shell" },
++    { "source": "/collections", "destination": "/app-shell" },
++    { "source": "/assets-library", "destination": "/app-shell" },
++    { "source": "/si", "destination": "/app-shell" },
++    { "source": "/presentation", "destination": "/app-shell" },
++    { "source": "/client-portal", "destination": "/app-shell" },
++    { "source": "/product-studio", "destination": "/app-shell" }
++  ]
++}

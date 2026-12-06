@@ -48,7 +48,7 @@ function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, n
     const origin = siteOrigin(siteUrl, location.origin);
     const absolute = (path: string) => absoluteUrl(path, origin);
     const canonical = canonicalUrl(work ? projectHref(work) : location.pathname + location.search, origin);
-    const image = absolute(work?.image || "") || absolute(fallbackImage) || absolute("/works/1.png");
+    const image = absolute(work?.shareImage || "") || absolute(work?.image || "") || absolute(fallbackImage) || absolute("/works/1.png");
     set("name", "description", description);
     set("property", "og:title", document.title);
     set("property", "og:description", description);

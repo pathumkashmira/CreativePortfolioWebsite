@@ -7,7 +7,7 @@ import QuickSearch from "./QuickSearch";
 import FitHeroName from "./FitHeroName";
 import AboutPortrait from "./AboutPortrait";
 import { coverImageProps } from "./coverImages";
-import { NotFound, PrivacyPage, WorkIndex } from "./UtilityPages";
+import { NotFound, PrivacyPage, WorkIndex, AboutPage } from "./UtilityPages";
 import { AnalyticsTracker, AnalyticsPrivacy } from "./AnalyticsTracker";
 import { analyticsAllowed, trackEvent } from "./analytics";
 import Navigation from "./Navigation";
@@ -558,6 +558,7 @@ function Site() {
             <p className="mt-6 max-w-2xl whitespace-pre-line text-lg leading-relaxed text-white/65">
               {c.profile.bio}
             </p>
+            <a href="/about" className="mt-4 inline-block text-sm text-acid underline underline-offset-4">Full professional profile ↗</a>
 
             {c.profile.available && (
               <div className="mt-8 flex items-center gap-3">
@@ -696,7 +697,7 @@ function Site() {
                       <h3 className="mt-3 break-words text-3xl font-semibold tracking-tight md:text-4xl">{v.name}</h3>
                       <p className="mt-2 text-sm text-current/70">{v.subtitle}</p>
                       <p className="mt-6 whitespace-pre-line text-sm leading-relaxed text-current/80 md:text-base">{v.description}</p>
-                      {v.showFilxyStats && (
+                      {v.showFilxyStats && c.profile.filxyStatsVerified === true && (
                         <div className="mt-7 grid grid-cols-2 gap-3 border-t border-current/20 pt-5 sm:grid-cols-3">
                           {[
                             { label: "Customers", value: c.profile.filxyCustomers, suffix: "+", decimals: 0 },
@@ -1198,6 +1199,8 @@ export default function App() {
     <AdminMeta><Admin /></AdminMeta>
   ) : commercialRoute ? <CommercialPageRoute {...commercialRoute} /> : pathname === "/product-studio" ? <ProductStudioPage /> : project !== null ? (
     <CaseStudy key={project} slug={project} />
+  ) : pathname === "/about" ? (
+    <AboutPage />
   ) : pathname === "/work" ? (
     <WorkIndex />
   ) : pathname === "/blog" ? (

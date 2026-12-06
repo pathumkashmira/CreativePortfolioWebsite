@@ -70,6 +70,7 @@ export type Section = {
 export type Work = {
   slug?: string;
   caseStudyEnabled?: boolean;
+  shareImage?: string;
   compareBefore?: string;
   compareAfter?: string;
   compareBeforeLabel?: string;
@@ -181,6 +182,7 @@ export type Content = {
     whatsapp: string;
     fiverr: string;
     location: string;
+    filxyStatsVerified?: boolean;
     filxyCustomers: number;
     filxyOrders: number;
     filxyRating: number;
@@ -292,6 +294,7 @@ export const defaultContent: Content = {
     whatsapp: "+94 76 966 7684",
     fiverr: "@pathumkashmira1",
     location: "Colombo, Sri Lanka · UTC+5:30",
+    filxyStatsVerified: false,
     filxyCustomers: 3200,
     filxyOrders: 12900,
     filxyRating: 4.8,
@@ -1120,7 +1123,7 @@ export function useSeo(c: Content) {
     setMeta('meta[property="og:type"]', "content", "website");
     setMeta('meta[property="og:url"]', "content", site + "/");
     setMeta('meta[name="description"]', "content", c.seo.description);
-    setMeta('meta[name="keywords"]', "content", [...new Map(c.seo.keywords.split(",").map(v => v.trim()).filter(Boolean).map(v => [v.toLowerCase(), v])).values()].join(", "));
+    document.head.querySelectorAll('meta[name="keywords"]').forEach(node => node.remove());
     setMeta('meta[property="og:title"]', "content", c.seo.title);
     setMeta('meta[property="og:description"]', "content", c.seo.description);
     const shareImage = abs(c.seo.ogImage) || abs("/works/1.png");

@@ -55,3 +55,13 @@ export function WorkIndex() {
     <a href="/#contact" className="mt-12 inline-flex rounded-full bg-acid px-6 py-3 font-semibold text-black">Discuss a project ↗</a>
   </main>;
 }
+
+export function AboutPage() {
+  const { content:c, loaded } = useContentCtx();
+  const name = `${c.hero.first} ${c.hero.last}`;
+  const visible = c.sections.some(s => s.id === "about" && s.show);
+  usePageMeta(`About | ${name}`, loaded && !visible, c.profile.intro);
+  if (!visible) return <NotFound />;
+  const portrait = c.profile.aboutPortrait;
+  return <main className="mx-auto max-w-5xl px-6 py-20"><a href="/" className="text-acid">← Portfolio</a><h1 className="mt-8 text-5xl font-extrabold">{name}</h1><p className="mt-4 text-xl text-acid">{c.profile.role}</p><div className="mt-10 grid gap-8 md:grid-cols-2"><div className="whitespace-pre-line text-white/80 leading-relaxed"><h2 className="mb-4 text-2xl font-semibold text-white">About</h2><p>{c.profile.about}</p><p className="mt-6">{c.profile.bio}</p></div>{portrait?.enabled && portrait.src && <img src={portrait.src} alt={portrait.alt || name} className="w-full rounded-xl object-contain" loading="lazy" decoding="async" />}</div><div className="mt-10 flex flex-wrap gap-5">{c.links.filter(l=>/^https:\/\//i.test(l.url)).map(l=><a key={l.url} href={l.url} className="text-acid underline" rel="noopener noreferrer">{l.label}</a>)}</div><a className="mt-10 inline-block text-acid underline" href="/work">Explore work →</a></main>;
+}

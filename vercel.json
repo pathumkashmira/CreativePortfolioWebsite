@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "pnpm build:seo",
+  "outputDirectory": "dist",
+  "cleanUrls": true,
+  "rewrites": [
+    { "source": "/exhibition", "destination": "/app-shell" },
+    { "source": "/collections", "destination": "/app-shell" },
+    { "source": "/assets-library", "destination": "/app-shell" },
+    { "source": "/si", "destination": "/app-shell" },
+    { "source": "/presentation", "destination": "/app-shell" },
+    { "source": "/client-portal", "destination": "/app-shell" },
+    { "source": "/product-studio", "destination": "/app-shell" }
+  ]
+}

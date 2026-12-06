@@ -81,16 +81,17 @@ function Editor({ initial, isNew, token, notify, Image, siteUrl, categories, onC
     if (nextStatus === "published" && !p.seoTitle) body.seoTitle = p.title.slice(0, 65);
     setBusy(true);
     try {
-      const r = await api<{ post: Post }>(`/admin/posts/${p.id}`, { method: "PUT", body, token });
+      const r = await api<{ post: Post; seoDeploy?: string }>(`/admin/posts/${p.id}`, { method: "PUT", body, token });
       setP(r.post);
       setSaved(JSON.stringify(r.post));
       notify(nextStatus === "published" ? (new Date(r.post.publishedAt) > new Date() ? "Scheduled. It goes live automatically." : "Published with SEO.") : "Draft saved");
+      if (r.seoDeploy === "failed") notify("Article saved, but SEO rebuild request failed. Rebuild manually.", "err");
     } catch (e) { notify((e as Error).message, "err"); }
     finally { setBusy(false); }
   };
   const remove = async () => {
     if (!confirm("Delete this article permanently?")) return;
-    try { await api(`/admin/posts/${p.id}`, { method: "DELETE", token }); notify("Article deleted"); onClose(); }
+    try { const r = await api<{seoDeploy?:string}>(`/admin/posts/${p.id}`, { method: "DELETE", token }); notify(r.seoDeploy === "failed" ? "Article deleted, but SEO rebuild request failed. Rebuild manually." : "Article deleted", r.seoDeploy === "failed" ? "err" : "ok"); onClose(); }
     catch (e) { notify((e as Error).message, "err"); }
   };
   const back = () => { if (!dirty || confirm("Discard unsaved changes?")) onClose(); };

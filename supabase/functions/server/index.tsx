@@ -1,3 +1,4 @@
+import { requestSeoDeploy } from "./seoDeploy.ts";
 import { registerPortal } from "./portal.ts";
 import { analyticsDays, recordAnalytics, events, type EventName } from "./analytics.ts";
 import { Hono } from "npm:hono";
@@ -287,7 +288,7 @@ app.put(`${P}/admin/content`, limit(3 * MiB), async (c) => {
     if(expectedUpdatedAt !== undefined && expectedUpdatedAt !== (oldAt??null)) return c.json({error:"Published content changed in another session. Export your draft, reload and review before publishing again."},409);
     const updatedAt=new Date().toISOString();
     await kv.mset(["site:content","site:content:updatedAt","site:workspace:previous"],[content,updatedAt,{content:previous??null,at:updatedAt,base:oldAt??null}]);
-    return c.json({ ok: true, updatedAt });
+    return c.json({ ok: true, updatedAt, seoDeploy: await requestSeoDeploy() });
   } catch (e) { console.log("save error", e); return c.json({ error: "Could not save" }, 500); }
 });
 
@@ -468,12 +469,14 @@ app.put(`${P}/admin/posts/:id`, limit(2 * MiB), async (c) => {
       if (errs.length) return c.json({ error: "SEO requirements not met: " + errs.join(" ") , errors: errs }, 422);
     }
     await kv.set(`post:${id}`, post);
-    return c.json({ post });
+    return c.json({ post, seoDeploy: isLive(post) || (prev && isLive(prev)) ? await requestSeoDeploy() : "not-needed" });
   } catch (e) { console.log("post save error", e); return c.json({ error: "Could not save post" }, 500); }
 });
 app.delete(`${P}/admin/posts/:id`, async (c) => {
-  await kv.del(`post:${c.req.param("id")}`);
-  return c.json({ ok: true });
+  const key = `post:${c.req.param("id")}`;
+  const previous = await kv.get(key) as Post | undefined;
+  await kv.del(key);
+  return c.json({ ok: true, seoDeploy: previous && isLive(previous) ? await requestSeoDeploy() : "not-needed" });
 });
 
 // ---------- image upload (public bucket so the site can display images) ----------

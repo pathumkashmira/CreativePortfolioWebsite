@@ -540,7 +540,7 @@ function SeoPanel({ draft, set, token, notify }: { draft: Content; set: (c: Cont
           <div className="grid gap-3 text-sm">
             <p className={indexingBlockedAtBuild ? "text-amber-300" : "text-acid"}>{indexingBlockedAtBuild ? "Indexing blocked in this build. Enable only when the final domain is ready." : "Build allows indexing. Confirm deployed robots.txt and response headers."}</p>
             <p className={validCanonicalOrigin(s.siteUrl) ? "text-acid" : "text-amber-300"}>{validCanonicalOrigin(s.siteUrl) ? "Canonical URL format is valid (connectivity not verified)." : "Enter a valid HTTPS origin without a path, query or fragment."}</p>
-            <p className="text-white/60">Publish changes first. Export the current public sitemap and robots.txt, replace the files in public/, and rebuild. Project URLs now use /work/slug; old query links still open the same case study. Export again when projects or published articles change.</p>
+            <p className="text-white/60">For Vercel production, run pnpm build:seo after publishing to regenerate HTML, sitemap and llms.txt from public content. On Figma Make use the regular build and sitemap export. Old project query links still work.</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={btnPrimary} disabled={exporting} onClick={() => void exportFile("sitemap")}>Download sitemap.xml</button>
               <button type="button" className={btnGhost} disabled={exporting} onClick={() => void exportFile("robots")}>Download robots.txt</button>
@@ -618,6 +618,7 @@ function WorksPanel({ draft, setDraft, token, notify }: { draft: Content; setDra
           { key: "compareBeforeLabel", label: "Before label" }, { key: "compareAfterLabel", label: "After label" },
           { key: "caseProcessImages", label: "Behind-the-scenes images / wireframes", type: "gallery", wide: true },
           { key: "image", label: "Cover image", type: "image" },
+          { key: "shareImage", label: "Social share image (optional)", type: "image", hint: "1200 × 630 px recommended; falls back to project cover" },
           { key: "gallery", label: "More photos (carousel)", type: "gallery" },
           { key: "video", label: "Video (optional)", type: "video", hint: "plays on the card; opens full in the detail view" },
           { key: "link", label: "Link URL", hint: "certificate, paper, project page...", wide: true }, { key: "linkLabel", label: "Link button text", hint: "e.g. View certificate" },
@@ -712,13 +713,13 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
     setSaving(true);
     try {
       const next = { ...draft, creative: normalizeCreative(draft.creative), commercial: normalizeCommercial(draft.commercial), works: normalizeWorkSlugs(draft.works) };
-      const result = await api<{updatedAt:string}>("/admin/content", { method: "PUT", body: { content: next, expectedUpdatedAt: publishedAt }, token });
+      const result = await api<{updatedAt:string;seoDeploy?:string}>("/admin/content", { method: "PUT", body: { content: next, expectedUpdatedAt: publishedAt }, token });
       setPublishedAt(result.updatedAt);
       setDraft(next);
       setSaved(JSON.stringify(next));
       publishLive(next);
       setRecovered(null);
-      notify("Published. Reload your website to see the changes.");
+      notify(result.seoDeploy === "queued" ? "Published. SEO deployment requested; check Vercel build status." : result.seoDeploy === "failed" ? "Published, but SEO deployment request failed. Rebuild manually." : "Published. Rebuild production SEO after content changes.", result.seoDeploy === "failed" ? "err" : "ok");
       loadStats();
     } catch (e) {
       notify((e as Error).message, "err");
@@ -985,9 +986,11 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
               ]} items={draft.ventures} make={() => ({ period: "", name: "", subtitle: "", description: "", video: "", logo: "", logoPlate: "transparent" as const, tone: "dark" as const, url: "", linkLabel: "Visit website", showFilxyStats: false })} noun="venture" onChange={p("ventures")} titleOf={(x) => x.name} />
             </Card>
             <Card title="Filxy Store numbers">
+              <label className="mb-4 flex items-center gap-2 text-sm text-white/75"><input type="checkbox" checked={draft.profile.filxyStatsVerified === true} onChange={e => setDraft({...draft,profile:{...draft.profile,filxyStatsVerified:e.target.checked}})} />I have checked these numbers against actual business records.</label>
+              <p className="mb-4 text-xs text-white/55">Unverified numbers remain hidden on the public site. Editing a value clears this confirmation.</p>
               <div className="grid gap-5 sm:grid-cols-3">
                 {([ ["filxyCustomers", "Customers"], ["filxyOrders", "Orders"], ["filxyRating", "Rating"] ] as const).map(([k, l]) => (
-                  <label key={k}><Label>{l}</Label><input className={inputCls} onChange={(e) => setDraft({ ...draft, profile: { ...draft.profile, [k]: Number(e.target.value) } })} step={k === "filxyRating" ? "0.1" : "1"} type="number" value={draft.profile[k]} /></label>
+                  <label key={k}><Label>{l}</Label><input className={inputCls} onChange={(e) => setDraft({ ...draft, profile: { ...draft.profile, [k]: Number(e.target.value), filxyStatsVerified: false } })} step={k === "filxyRating" ? "0.1" : "1"} type="number" value={draft.profile[k]} /></label>
                 ))}
               </div>
             </Card>
