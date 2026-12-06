@@ -1,3 +1,4 @@
+import { isAcademicWork } from "./workClassification";
 import { publicPages, commercialPath, kindLabels } from "./commercialConfig";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -29,7 +30,8 @@ export default function QuickSearch({ open, onClose, available, showreel, onShow
     if(c.commercial?.productStudio) result.push({id:"product-studio",title:"Product experience studio",detail:"Interactive GLB models",href:"/product-studio"});
     if (showreel) result.push({ id: "play-reel", title: "Watch showreel", detail: "Video", keywords: "film motion cinema", showreel: true });
     for (const link of visibleNavigation(c.navigation, availableKey.split("|"))) result.push({ id: `nav-${link.target}`, title: link.label, detail: `Section · ${link.group}`, href: link.href });
-    for (const [i, w] of c.works.entries()) if (w.visible) result.push({ id: `work-${i}`, title: w.title, detail: `Project · ${[c.categories.find(cat => cat.id === w.category)?.name, w.year].filter(Boolean).join(" · ")}`, keywords: [w.description, w.tags, w.renderer, w.subtitle].filter(Boolean).join(" "), work: w });
+    for (const [i, w] of c.works.entries()) if (w.visible && !isAcademicWork(w)) result.push({ id: `work-${i}`, title: w.title, detail: `Project · ${[c.categories.find(cat => cat.id === w.category)?.name, w.year].filter(Boolean).join(" · ")}`, keywords: [w.description, w.tags, w.renderer, w.subtitle].filter(Boolean).join(" "), work: w });
+    if (c.sections.some(s => s.id === "about" && s.show)) for (const [i, w] of c.works.entries()) if (w.visible && isAcademicWork(w)) result.push({ id: `education-${i}`, title: w.title, detail: `Education · ${w.year}`, keywords: [w.subtitle,w.description,w.tags].filter(Boolean).join(" "), href: "/about#education" });
     for (const [i, service] of [...new Set([...c.services.map(s => s.name), ...c.capabilities.map(s => s.title)].map(s => s.trim()).filter(s => s && s.length <= 120))].entries()) result.push({ id: `service-${i}`, title: service, detail: "Service · Start an inquiry", keywords: "quote booking project budget", service });
     return result;
   }, [c, availableKey, showreel]);

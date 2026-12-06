@@ -1,3 +1,4 @@
+import { isAcademicWork } from "./workClassification";
 import { commercialPath, pageKinds, publicPages } from "./commercialConfig";
 import { projectPath } from "./projectRoutes";
 import { absoluteUrl, canonicalUrl, siteOrigin, validCanonicalOrigin } from "./seoUrls";
@@ -5,7 +6,8 @@ import { absoluteUrl, canonicalUrl, siteOrigin, validCanonicalOrigin } from "./s
 export type SitemapContent = {
   seo: { siteUrl: string };
   commercial?: unknown;
-  works: { visible: boolean; caseStudyEnabled?: boolean; slug?: string; image?: string }[];
+  sections?: { id: string; show: boolean }[];
+  works: { visible: boolean; category?: string; caseStudyEnabled?: boolean; slug?: string; image?: string }[];
 };
 export type SitemapPost = { slug: string; status: string; publishedAt: string; updatedAt?: string; noindex?: boolean; canonical?: string; cover?: string };
 const slugOk = (value: string | undefined): value is string => !!value && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
@@ -23,9 +25,10 @@ export function buildSitemap(content: SitemapContent, posts: SitemapPost[], now 
     entries.set(loc, { image: image ? absoluteUrl(image, origin) : undefined, lastmod: Number.isFinite(parsed) && parsed <= now ? new Date(parsed).toISOString() : undefined });
   };
   add("/"); add("/blog"); add("/privacy");
-  if (content.works.some(w => w.visible && w.caseStudyEnabled !== false && slugOk(w.slug))) add("/work");
+  if (content.sections?.some(s => s.id === "about" && s.show)) add("/about");
+  if (content.works.some(w => w.visible && !isAcademicWork(w) && w.caseStudyEnabled !== false && slugOk(w.slug))) add("/work");
   for (const work of content.works) {
-    if (work.visible && work.caseStudyEnabled !== false && slugOk(work.slug)) add(projectPath(work.slug), work.image);
+    if (work.visible && !isAcademicWork(work) && work.caseStudyEnabled !== false && slugOk(work.slug)) add(projectPath(work.slug), work.image);
   }
   const commercial = publicPages(content.commercial);
   for (const kind of pageKinds) if (commercial.some(p=>p.kind===kind)) add(`/${kind}`);

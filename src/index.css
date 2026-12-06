@@ -23,13 +23,8 @@
     color: #f2f2f5;
     font-family: var(--font-sans);
   }
-  @media (pointer: fine) {
-    body,
-    a,
-    button {
-      cursor: none;
-    }
-  }
+  /* Never hide the native pointer: standalone routes and dialogs may not mount the custom effect. */
+  :where(a[href], button:not(:disabled), summary) { cursor: pointer; }
   ::selection {
     background: var(--color-acid);
     color: #000;
@@ -44,6 +39,7 @@
   left: 0;
   z-index: 100;
   pointer-events: none;
+  opacity: 0;
   border-radius: 999px;
 }
 .cursor-dot {
@@ -59,6 +55,7 @@
   border: 1px solid color-mix(in srgb, var(--color-acid) 60%, transparent);
   transition: width 0.25s, height 0.25s, margin 0.25s, background 0.25s;
 }
+.cursor-ring[data-active="true"] { opacity: 1; }
 .cursor-ring.big {
   width: 42px;
   height: 42px;

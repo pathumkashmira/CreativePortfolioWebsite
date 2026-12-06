@@ -114,40 +114,57 @@ export function Kinetic({ text, className = "", style }: { text: string; classNa
   );
 }
 
+/** A decorative halo, never a replacement for the native cursor. */
 export function Cursor() {
   const reduced = useReducedMotion();
-  const dot = useRef<HTMLDivElement>(null);
   const ring = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (reduced || window.matchMedia("(pointer: coarse)").matches) return;
-    let x = 0, y = 0, rx = 0, ry = 0, raf = 0;
+    const el = ring.current;
+    if (reduced || !el) return;
+    const media = window.matchMedia("(any-pointer: fine)");
+    let x = 0, y = 0, rx = 0, ry = 0, raf = 0, active = false;
+    const hide = () => {
+      active = false;
+      delete el.dataset.active;
+      el.classList.remove("big");
+      cancelAnimationFrame(raf); raf = 0;
+    };
+    const draw = () => {
+      raf = 0;
+      if (!active) return;
+      rx += (x - rx) * 0.22; ry += (y - ry) * 0.22;
+      el.style.transform = `translate(${rx}px,${ry}px)`;
+      if (Math.abs(x - rx) + Math.abs(y - ry) > 0.25) raf = requestAnimationFrame(draw);
+    };
     const move = (e: PointerEvent) => {
-      x = e.clientX;
-      y = e.clientY;
-      const t = e.target as HTMLElement;
-      ring.current?.classList.toggle("big", !!t.closest("a,button,[data-hover]"));
+      const target = e.target instanceof Element ? e.target : null;
+      if (!media.matches || e.pointerType !== "mouse" || document.hidden || document.fullscreenElement || !target || target.closest("input,textarea,select,iframe,video,canvas,[contenteditable],dialog,[role='dialog']") || document.querySelector("dialog[open]")) { hide(); return; }
+      x = e.clientX; y = e.clientY;
+      if (!active) { rx = x; ry = y; el.style.transform = `translate(${x}px,${y}px)`; }
+      active = true; el.dataset.active = "true";
+      el.classList.toggle("big", !!target.closest("a,button,[data-hover]"));
+      if (!raf) raf = requestAnimationFrame(draw);
     };
-    const loop = () => {
-      rx += (x - rx) * 0.15;
-      ry += (y - ry) * 0.15;
-      if (dot.current) dot.current.style.transform = `translate(${x}px,${y}px)`;
-      if (ring.current) ring.current.style.transform = `translate(${rx}px,${ry}px)`;
-      raf = requestAnimationFrame(loop);
-    };
-    window.addEventListener("pointermove", move);
-    loop();
+    const out = (e: PointerEvent) => { if (!e.relatedTarget) hide(); };
+    window.addEventListener("pointermove", move, { passive: true });
+    window.addEventListener("pointerout", out);
+    window.addEventListener("pointercancel", hide);
+    window.addEventListener("blur", hide);
+    document.addEventListener("visibilitychange", hide);
+    document.addEventListener("fullscreenchange", hide);
+    media.addEventListener("change", hide);
     return () => {
+      hide();
       window.removeEventListener("pointermove", move);
-      cancelAnimationFrame(raf);
+      window.removeEventListener("pointerout", out);
+      window.removeEventListener("pointercancel", hide);
+      window.removeEventListener("blur", hide);
+      document.removeEventListener("visibilitychange", hide);
+      document.removeEventListener("fullscreenchange", hide);
+      media.removeEventListener("change", hide);
     };
   }, [reduced]);
-  if (reduced) return null;
-  return (
-    <>
-      <div className="cursor-ring" ref={ring} />
-      <div className="cursor-dot" ref={dot} />
-    </>
-  );
+  return reduced ? null : <div className="cursor-ring" ref={ring} aria-hidden="true" />;
 }
 
 export function ScrollBar() {

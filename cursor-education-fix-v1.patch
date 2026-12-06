@@ -1,0 +1,530 @@
+diff --git a/scripts/prerender-seo.mjs b/scripts/prerender-seo.mjs
+index b4fdb8a..6a5ae4e 100644
+--- a/scripts/prerender-seo.mjs
++++ b/scripts/prerender-seo.mjs
+@@ -1,3 +1,4 @@
++import { isAcademicWork } from "../src/workClassification.ts";
+ // Optional production build step, Node 22+. Uses public published data only.
+ // Run after vite build. For offline testing: --snapshot path/to/public-snapshot.json
+ import {readFile,writeFile,mkdir} from 'node:fs/promises';
+@@ -25,7 +26,7 @@ if(snapshotIndex>=0){({content:c,posts}=JSON.parse(await readFile(process.argv[s
+ if(!c||!c.seo||!c.hero||!Array.isArray(c.works)||!Array.isArray(posts))throw Error('Publish CMS content first; public snapshot is incomplete.');
+ const origin=new URL(c.seo.siteUrl);if(origin.protocol!=='https:'||origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash)throw Error('Publish a valid HTTPS canonical site origin first.');
+ const absolute=x=>{const s=publicMedia(x);return s?new URL(s,origin).href:'';};
+-const name=`${c.hero.first} ${c.hero.last}`, pages=publicPages(c.commercial), works=c.works.filter(w=>w?.visible===true&&w.caseStudyEnabled!==false&&typeof w.slug==='string'&&validSlug(w.slug));
++const name=`${c.hero.first} ${c.hero.last}`, pages=publicPages(c.commercial), works=c.works.filter(w=>w?.visible===true&&!isAcademicWork(w)&&w.caseStudyEnabled!==false&&typeof w.slug==='string'&&validSlug(w.slug));
+ const live=posts.filter(p=>p?.status==='published'&&validSlug(p.slug)&&Number.isFinite(Date.parse(p.publishedAt))&&Date.parse(p.publishedAt)<=Date.now());
+ if(live.some(p=>typeof p.content!=='string'||!p.content.trim()))throw Error('Published article body missing from snapshot');
+ const blocked=/<meta\b[^>]*name=["']robots["'][^>]*content=["'][^"']*noindex/i.test(shell)||JSON.parse(await readFile('.figma/make/site.json','utf8')).robots?.index===false;
+@@ -45,16 +46,19 @@ if(portrait)person.image=portrait;
+ const graph=(...nodes)=>({'@context':'https://schema.org','@graph':[person,...nodes]});
+ const bread=(path,title,parent)=>({'@type':'BreadcrumbList',itemListElement:[{name:'Home',item:origin.origin+'/'},...(parent?[{name:parent[0],item:new URL(parent[1],origin).href}]:[]),{name:title,item:new URL(path,origin).href}].map((v,i)=>({'@type':'ListItem',position:i+1,...v}))});
+ const graphNav=list([link('/','Home'),...pageKinds.filter(k=>pages.some(p=>p.kind===k)).map(k=>link('/'+k,kindLabels[k])),...(works.length?[link('/work','Work')]:[]),link('/blog','Insights'),...(shown('about')?[link('/about','About')]:[]),...(shown('contact')?[link('/#contact','Contact')]:[])]);
++const credentials=c.works.filter(w=>w?.visible===true&&isAcademicWork(w));
++const education=credentials.length?`<section id="education"><h2>Education &amp; qualifications</h2>${credentials.map(w=>`<article><h3>${esc(w.title)}</h3>${para([w.subtitle,w.year].filter(Boolean).join(' · '))}${paragraphs(w.description)}${imageTag(w.image,w.title)}${w.highlight?para(w.highlight):''}</article>`).join('')}</section>`:'';
+ const about=shown('about')?section('About',paragraphs(c.profile?.about)+paragraphs(c.profile?.bio)+(portrait?imageTag(portrait,c.profile?.aboutPortrait?.alt||name):'')+list((c.aboutFacts||[]).map(f=>`<li>${esc(f.label)}: ${esc(f.value)}</li>`))):'';
+ const projectCards=items=>items.map(w=>`<article><h3>${w.caseStudyEnabled!==false&&validSlug(w.slug||'')?`<a href="/work/${esc(w.slug)}">${esc(w.title)}</a>`:esc(w.title)}</h3>${para(w.description)}${imageTag(w.image,w.title)}</article>`).join('');
+-const homeWorks=c.works.filter(w=>w?.visible===true&&(shown('archive')||(shown('featured')&&w.featured)));
++const homeWorks=c.works.filter(w=>w?.visible===true&&!isAcademicWork(w)&&(shown('archive')||(shown('featured')&&w.featured)));
+ const capabilities=shown('capabilities')?section('Capabilities',(c.capabilities||[]).map(v=>`<h3>${esc(v.title)}</h3>${para(v.description)}`).join('')):'';
+ const serviceLinks=pages.filter(p=>p.kind==='services');
+-const homeBody=paragraphs(c.profile?.role)+paragraphs(c.commercial?.headline)+paragraphs(c.profile?.intro)+about+section('Selected work',projectCards(homeWorks))+capabilities+section('Services',serviceLinks.map(p=>`<h3><a href="${esc(commercialPath(p))}">${esc(p.title)}</a></h3>${para(p.description)}`).join(''))+graphNav;
++const homeBody=paragraphs(c.profile?.role)+paragraphs(c.commercial?.headline)+paragraphs(c.profile?.intro)+about+(shown('about')&&credentials.length?list([link('/about#education','Education & qualifications')]):'')+section('Selected work',projectCards(homeWorks))+capabilities+section('Services',serviceLinks.map(p=>`<h3><a href="${esc(commercialPath(p))}">${esc(p.title)}</a></h3>${para(p.description)}`).join(''))+graphNav;
+ put('/',c.seo.title||name,c.seo.description||'',homeBody,{h1:name,image:c.seo.ogImage,images:homeWorks.map(w=>w.image),schema:graph({'@type':'WebSite','@id':origin.origin+'/#website',name:c.seo.title||name,url:origin.origin+'/',description:c.seo.description,inLanguage:'en',publisher:{'@id':personId}})});
+-if(shown('about'))put('/about',`About | ${name}`,clean(c.profile?.intro).slice(0,160),about+graphNav,{h1:name,image:portrait,schema:graph(bread('/about','About'))});
++if(shown('about'))put('/about',`About | ${name}`,clean(c.profile?.intro).slice(0,160),about+education+graphNav,{h1:name,image:portrait,schema:graph(bread('/about','About'))});
+ put('/work',`Selected work | ${name}`,'Selected CGI, 3D animation and creative projects.',projectCards(works)+graphNav,{h1:'Selected work',noindex:!works.length,images:works.map(w=>w.image),schema:graph(bread('/work','Work'))});
+ for(const w of works){const path='/work/'+w.slug;const images=[w.image,...(Array.isArray(w.gallery)?w.gallery:[]),...(Array.isArray(w.caseProcessImages)?w.caseProcessImages:[]),w.compareBefore,w.compareAfter].filter(Boolean);const details=[['Project overview',w.description],['Brief',w.caseBrief],['Creative direction',w.caseDirection],['Production process',w.caseProcess],['Deliverables',w.caseDeliverables],['Outcome',w.caseOutcome]].map(([label,value])=>section(label,paragraphs(value))).join('');put(path,`${w.title} | ${name}`,clean(w.caseBrief||w.description).slice(0,160),details+section('Project images',images.map(src=>imageTag(src,w.title)).join(''))+graphNav,{h1:w.title,image:w.shareImage||w.image,images,schema:graph({'@type':'CreativeWork',name:w.title,description:w.description,url:new URL(path,origin).href,image:images.map(absolute).filter(Boolean),creator:{'@id':personId}},bread(path,w.title,['Work','/work']))});}
++if(shown('about'))for(const w of credentials.filter(w=>validSlug(w.slug||''))){put('/work/'+w.slug,'Education & qualifications | '+name,'This qualification is listed on the professional profile.',list([link('/about#education','View education & qualifications')]),{h1:'Education & qualifications',noindex:true});}
+ for(const k of pageKinds){const items=pages.filter(p=>p.kind===k);put('/'+k,`${kindLabels[k]} | ${name}`,`Explore published ${kindLabels[k].toLowerCase()} and related work.`,list(items.map(p=>link(commercialPath(p),p.title)))+graphNav,{h1:kindLabels[k],noindex:!items.length,schema:graph(bread('/'+k,kindLabels[k]))});}
+ for(const p of pages){const path=commercialPath(p),related=splitSlugs(p.related),projects=splitSlugs(p.projects),schema=p.kind==='services'?{'@context':'https://schema.org','@type':'Service',name:p.title,description:p.description,provider:{'@type':'Person',name}}:undefined;let video;
+  if(p.kind==='films'){const yt=p.video.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/),vm=p.video.match(/vimeo\.com\/(?:video\/)?(\d+)/);const embed=yt?`https://www.youtube.com/embed/${yt[1]}`:vm?`https://player.vimeo.com/video/${vm[1]}`:'';video={title:p.title,description:p.description.slice(0,2048),thumbnail:absolute(p.image),url:embed||absolute(p.video),embed:!!embed,uploadDate:p.uploadDate};}
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index a396cca..79a5761 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -1,3 +1,4 @@
++import { isAcademicWork } from "./workClassification";
+ import CommercialAdmin from "./CommercialAdmin";
+ import { normalizeCommercial } from "./commercialConfig";
+ import { AboutPortraitFigure } from "./AboutPortrait";
+@@ -422,7 +423,7 @@ function Overview({ stats, draft, go }: { stats: Stats | null; draft: Content; g
+     ["Social links added", draft.links.some((l) => l.url)],
+     ["Share image set", !!draft.seo.ogImage],
+     ["Meta description is 70–160 characters", draft.seo.description.length >= 70 && draft.seo.description.length <= 160],
+-    ["At least 3 visible works", draft.works.filter((w) => w.visible).length >= 3],
++    ["At least 3 visible works", draft.works.filter((w) => w.visible && !isAcademicWork(w)).length >= 3],
+     ["Article links added", draft.articles.every((a) => a.url)],
+   ] as const;
+   return (
+@@ -432,7 +433,7 @@ function Overview({ stats, draft, go }: { stats: Stats | null; draft: Content; g
+           ["Total page views", stats?.totalViews ?? "—"],
+           ["Messages", stats?.messages ?? "—"],
+           ["Unread", stats?.unread ?? "—"],
+-          ["Visible works (draft)", draft.works.filter((w) => w.visible).length],
++          ["Visible works (draft)", draft.works.filter((w) => w.visible && !isAcademicWork(w)).length],
+         ].map(([k, v]) => (
+           <div className="rounded-2xl border border-white/10 bg-panel p-5" key={String(k)}>
+             <p className="font-mono text-[11px] uppercase tracking-widest text-white/50">{k}</p>
+@@ -589,6 +590,7 @@ function WorksPanel({ draft, setDraft, token, notify }: { draft: Content; setDra
+   const count = (id: string) => draft.works.filter((w) => w.category === id).length;
+   return (
+     <div className="grid gap-5">
++      <p className="text-sm text-white/60">Academic entries appear under About → Education &amp; qualifications, not in project galleries or case studies. Keep their Academic category to preserve this separation.</p>
+       <div className="flex flex-wrap items-center gap-2">
+         {[{ id: "all", name: "All" }, ...draft.categories].map((c) => (
+           <button className={`rounded-full border px-4 py-2 text-sm transition ${cat === c.id ? "border-acid bg-acid font-semibold text-black" : "border-white/20 text-white/70 hover:border-acid hover:text-acid"}`} key={c.id} onClick={() => setCat(c.id)} type="button">
+@@ -604,7 +606,7 @@ function WorksPanel({ draft, setDraft, token, notify }: { draft: Content; setDra
+           { key: "highlight", label: "Highlight badge", hint: "e.g. Award winner, Best project. Leave empty for none" },
+           { key: "year", label: "Year / date" }, { key: "location", label: "Location", hint: "optional" },
+           { key: "description", label: "Description / story", type: "textarea" },
+-          { key: "caseStudyEnabled", label: "Enable full project case study page", type: "bool" },
++          { key: "caseStudyEnabled", label: "Enable full project case study page", hint: "Creative projects only; ignored for Academic entries.", type: "bool" },
+           { key: "slug", label: "Project URL slug", hint: "Auto-generated when published if empty. Changing a published slug breaks old links." },
+           { key: "caseClient", label: "Client / context", hint: "Use an approved name, Personal project, or leave blank" },
+           { key: "caseRole", label: "Your role", hint: "e.g. 3D artist / creative direction" },
+diff --git a/src/App.tsx b/src/App.tsx
+index 81f0aba..8e1aa4d 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,3 +1,4 @@
++import { isAcademicWork } from "./workClassification";
+ import { parseCommercialPath, publicPages } from "./commercialConfig";
+ import CommercialLinks from "./CommercialLinks";
+ import { projectSlugFromPath } from "./projectRoutes";
+@@ -154,7 +155,7 @@ function SectionHead({ n, s, className = "" }: { n: string; s: Section; classNam
+ function Gallery({ n, s }: { n: string; s: Section }) {
+   const { works: allWorks, categories } = useContent();
+   const reduced = useReducedMotion();
+-  const works = allWorks.filter((w) => w.visible && w.featured);
++  const works = allWorks.filter((w) => w.visible && !isAcademicWork(w) && w.featured);
+   const outer = useRef<HTMLDivElement>(null);
+   const track = useRef<HTMLDivElement>(null);
+   const bar = useRef<HTMLDivElement>(null);
+@@ -495,7 +496,7 @@ function Site() {
+     && (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0)
+     && (x.id !== "playground" || labModels.length > 0));
+   const num = (id: string) => String(sections.findIndex((x) => x.id === id) + 1).padStart(2, "0");
+-  const navigationTargets = [...sections.filter((s) => s.id !== "featured" || c.works.some((w) => w.visible && w.featured)).map((s) => s.id), ...(hasShowreel && reel.showSection ? ["showreel"] : []), ...creativeTargets(c), ...new Set(publicPages(c.commercial).map(p=>`commercial-${p.kind}`)), ...(c.commercial?.productStudio?["product-studio"]:[])];
++  const navigationTargets = [...sections.filter((s) => s.id !== "featured" || c.works.some((w) => w.visible && !isAcademicWork(w) && w.featured)).map((s) => s.id), ...(hasShowreel && reel.showSection ? ["showreel"] : []), ...creativeTargets(c), ...new Set(publicPages(c.commercial).map(p=>`commercial-${p.kind}`)), ...(c.commercial?.productStudio?["product-studio"]:[])];
+ 
+   const render: Record<string, (s: Section) => ReactNode> = {
+     clients: (s) => (
+@@ -642,6 +643,7 @@ function Site() {
+             </div>
+           </Reveal>
+         </div>
++        {c.works.some(w => w.visible && isAcademicWork(w)) && <a href="/about#education" className="mt-10 inline-flex rounded-full border border-white/20 px-5 py-3 text-sm font-medium text-acid hover:border-acid">Education & qualifications ↗</a>}
+         <ResourceCards resources={c.resources} />
+       </section>
+     ),
+diff --git a/src/Archive.tsx b/src/Archive.tsx
+index 676133b..438fdcd 100644
+--- a/src/Archive.tsx
++++ b/src/Archive.tsx
+@@ -1,3 +1,4 @@
++import { isAcademicWork } from "./workClassification";
+ import { coverImageProps, optimizedCover } from "./coverImages";
+ import { trackEvent } from "./analytics";
+ import { useReducedMotion } from "./Motion";
+@@ -319,8 +320,8 @@ const LAYOUT: Record<string, (p: { items: Work[]; onOpen: Open }) => ReactNode>
+ /* ================= section ================= */
+ export default function Archive({ n, s }: { n: string; s: Section }) {
+   const { works, categories } = useContent();
+-  const visible = useMemo(() => works.filter((w) => w.visible), [works]);
+-  const cats = categories; // every category is shown, even before it has works
++  const visible = useMemo(() => works.filter((w) => w.visible && !isAcademicWork(w)), [works]);
++  const cats = useMemo(() => categories.filter(c => !isAcademicWork({ category: c.id })), [categories]);
+   const highlights = useMemo(() => visible.filter((w) => w.highlight), [visible]);
+   const [active, setActive] = useState("all");
+   const [query, setQuery] = useState("");
+@@ -348,7 +349,7 @@ export default function Archive({ n, s }: { n: string; s: Section }) {
+ 
+   const chapters: { cat: Pick<Category, "id" | "name" | "description" | "layout">; items: Work[] }[] =
+     active === "highlights"
+-      ? [{ cat: { id: "highlights", name: "Highlights", description: "Standout pieces and milestones from every category.", layout: "bento" }, items: filtered.filter(w=>w.highlight) }]
++      ? [{ cat: { id: "highlights", name: "Highlights", description: "Standout creative projects from every portfolio category.", layout: "bento" }, items: filtered.filter(w=>w.highlight) }]
+       : (active === "all" ? cats : cats.filter((c) => c.id === active)).map((c) => ({ cat: c, items: filtered.filter((w) => w.category === c.id) }));
+ 
+   const chips = [{ id: "all", name: "All projects", n: filtered.length }, ...(highlights.length ? [{ id: "highlights", name: "★ Highlights", n: filtered.filter(w=>w.highlight).length }] : []), ...cats.map((c) => ({ id: c.id, name: c.name, n: filtered.filter((w) => w.category === c.id).length }))];
+diff --git a/src/CaseStudy.tsx b/src/CaseStudy.tsx
+index c124357..356d33e 100644
+--- a/src/CaseStudy.tsx
++++ b/src/CaseStudy.tsx
+@@ -1,3 +1,4 @@
++import { isAcademicWork } from "./workClassification";
+ import RenderCompare from "./RenderCompare";
+ import { coverImageProps, optimizedCover } from "./coverImages";
+ import { trackEvent } from "./analytics";
+@@ -74,8 +75,10 @@ function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, n
+ 
+ export default function CaseStudy({ slug }: { slug: string }) {
+   const { content: c, loaded } = useContentCtx();
+-  const works = c.works.filter(w => w.visible && w.caseStudyEnabled !== false);
++  const works = c.works.filter(w => w.visible && !isAcademicWork(w) && w.caseStudyEnabled !== false);
+   const work = works.find(w => w.slug === slug);
++  const moved = loaded && c.sections.some(s => s.id === "about" && s.show) && c.works.some(w => w.visible && isAcademicWork(w) && w.slug === slug);
++  useEffect(() => { if (moved) location.replace("/about#education"); }, [moved]);
+   const tracked = useRef(false);
+   useEffect(() => { if (loaded && work && !tracked.current) { tracked.current = true; trackEvent("project", work.slug || ""); } }, [loaded, work]);
+   const name = `${c.hero.first} ${c.hero.last}`;
+@@ -98,6 +101,7 @@ export default function CaseStudy({ slug }: { slug: string }) {
+     ["Deliverables", work.caseDeliverables], ["Location", work.location], ["Geometry", work.polygons],
+   ].filter(([, val]) => val?.trim()) : [];
+   const related = work ? works.filter(w => w.slug !== work.slug).sort((a,b) => Number(b.category === work.category) - Number(a.category === work.category)).slice(0,3) : [];
++  if (moved) return <main className="mx-auto max-w-3xl px-5 py-24"><h1 className="text-3xl font-semibold">Education &amp; qualifications</h1><a href="/about#education" className="mt-5 inline-block text-acid underline">This entry has moved to the professional profile →</a></main>;
+   return (
+     <main className="min-h-screen text-white">
+       <nav className="sticky top-0 z-50 border-b border-white/10 bg-ink/85 backdrop-blur-md">
+diff --git a/src/CommercialAdmin.tsx b/src/CommercialAdmin.tsx
+index 5027a2f..ae73b7b 100644
+--- a/src/CommercialAdmin.tsx
++++ b/src/CommercialAdmin.tsx
+@@ -1,3 +1,4 @@
++import { isAcademicWork } from "./workClassification";
+ import SearchConsoleImport from "./SearchConsoleImport";
+ import {useState,type Dispatch,type SetStateAction} from 'react';
+ import type {Content} from './content';
+@@ -13,6 +14,6 @@ export default function CommercialAdmin({draft,setDraft}:{draft:Content;setDraft
+  const input=(key:keyof CommercialPage,label:string,multi=false)=> <label className="block text-sm text-white/70" key={key}>{label}{multi?<textarea rows={key==='body'?10:3} className={field} value={String(active?.[key]??'')} onChange={e=>update(key,e.target.value)}/>:<input className={field} value={String(active?.[key]??'')} onChange={e=>update(key,e.target.value)}/>}</label>;
+  return <div className="grid gap-6"><div><h2 className="text-2xl font-semibold">Commercial growth & SEO</h2><p className="mt-2 text-sm text-white/60">Publish only real services and original, supported content. All suggested pages start as drafts; saved drafts remain public-content metadata only after you publish CMS changes, so never enter private client data here.</p></div>
+  <section className="rounded-2xl border border-white/10 bg-panel p-5 grid gap-4"><label className="text-sm">Homepage commercial headline (optional)<input className={field} value={cfg.headline} onChange={e=>save({headline:e.target.value})} placeholder="3D Product Animation, CGI Advertising & Creative Direction"/></label><label className="text-sm">Quote currency<select className={field} value={cfg.currency} onChange={e=>save({currency:e.target.value==='LKR'?'LKR':'USD'})}><option>USD</option><option>LKR</option></select></label><label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={cfg.productStudio} onChange={e=>save({productStudio:e.target.checked})}/> Enable standalone product experience studio</label><p className="text-xs text-white/55">{publicPages(cfg).length} eligible pages in the editor. Publish changes to make them live. Use SEO → export sitemap afterward.</p></section>
+- <section className="rounded-2xl border border-white/10 bg-panel p-5 grid gap-4"><div className="flex flex-wrap gap-2">{pageKinds.map(k=><button type="button" key={k} aria-pressed={kind===k} className={`${btn} ${kind===k?'border-acid text-acid':''}`} onClick={()=>{setKind(k);setSelected('');setSearch('');}}>{kindLabels[k]}</button>)}</div><div className="flex flex-wrap gap-2 items-center"><input aria-label="Search pages" className="min-w-0 flex-1 rounded-lg border border-white/20 bg-ink p-3 text-sm" placeholder="Search pages…" value={search} onChange={e=>setSearch(e.target.value)}/><button className={btn} type="button" onClick={add}>+ Add page</button></div><div className="grid gap-2 max-h-72 overflow-auto">{pages.map(p=><button type="button" key={p.slug} className={`${btn} text-left ${selected===`${kind}/${p.slug}`?'border-acid text-acid':''}`} onClick={()=>setSelected(`${kind}/${p.slug}`)}>{p.title||p.slug} · {p.published&&!pageIssues(p).length?'Ready':'Draft / incomplete'}</button>)}</div>{active&&<div className="grid gap-4 border-t border-white/10 pt-5"><p className="font-mono text-xs text-acid break-all">{commercialPath(active)}</p>{input('title','Page title')}<label className="block text-sm text-white/70">Permanent slug (change only before publishing)<input key={selected} className={field} defaultValue={active.slug} onBlur={e=>{const next=e.target.value.trim();if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(next)||next.length>90||cfg.pages.some(p=>p!==active&&p.kind===kind&&p.slug===next)){e.target.value=active.slug;return;}update('slug',next);}}/></label>{input('description','Short introduction',true)}{input('body','Unique content — process, deliverables, use cases and evidence',true)}{input('seoTitle','SEO title (optional)')}{input('seoDescription','Meta description (optional)')}{input('image','Public HTTPS or root-relative image URL')}{input('imageAlt','Image alt text')}{input('projects','Related project slugs, comma-separated',true)}<p className="text-xs text-white/50 break-words">Available projects: {draft.works.filter(w=>w.visible&&w.caseStudyEnabled!==false).map(w=>w.slug).join(', ')||'None'}</p>{input('related','Related service slugs, comma-separated',true)}{kind==='films'&&<>{input('video','Public MP4/WebM, YouTube or Vimeo URL')}{input('uploadDate','Actual upload date (YYYY-MM-DD)')}{input('duration','Duration (ISO 8601, e.g. PT30S, optional)')}</>}{kind==='services'&&<div className="grid gap-3 border-t border-white/10 pt-4"><h3 className="font-semibold">Optional estimate rules</h3><p className="text-xs text-white/60">Leave base price blank to hide the estimator. Zero is allowed for explicitly included extras. No sample prices are published.</p>{input('basePrice','Base price')}{input('perSecond','Additional cost per animation second (blank disables duration)')}{input('modelFee','Additional modeling fee (blank disables option)')}{input('multiplier4k','4K multiplier (1 or greater; blank disables option)')}</div>}<p className="text-sm text-white/65">{pageIssues(active).length?`Before publishing: ${pageIssues(active).join(' · ')}`:'Content checks passed. Review claims and links before publishing.'}</p><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active.published} onChange={e=>update('published',e.target.checked)}/> Publish this page when content is saved (incomplete entries remain hidden)</label><button className={btn} type="button" onClick={()=>{if(confirm(`Remove ${active.title} from the editor? Existing indexed URLs will need a redirect.`)){save({pages:cfg.pages.filter(p=>p!==active)});setSelected('');}}}>Remove page</button></div>}</section>
++ <section className="rounded-2xl border border-white/10 bg-panel p-5 grid gap-4"><div className="flex flex-wrap gap-2">{pageKinds.map(k=><button type="button" key={k} aria-pressed={kind===k} className={`${btn} ${kind===k?'border-acid text-acid':''}`} onClick={()=>{setKind(k);setSelected('');setSearch('');}}>{kindLabels[k]}</button>)}</div><div className="flex flex-wrap gap-2 items-center"><input aria-label="Search pages" className="min-w-0 flex-1 rounded-lg border border-white/20 bg-ink p-3 text-sm" placeholder="Search pages…" value={search} onChange={e=>setSearch(e.target.value)}/><button className={btn} type="button" onClick={add}>+ Add page</button></div><div className="grid gap-2 max-h-72 overflow-auto">{pages.map(p=><button type="button" key={p.slug} className={`${btn} text-left ${selected===`${kind}/${p.slug}`?'border-acid text-acid':''}`} onClick={()=>setSelected(`${kind}/${p.slug}`)}>{p.title||p.slug} · {p.published&&!pageIssues(p).length?'Ready':'Draft / incomplete'}</button>)}</div>{active&&<div className="grid gap-4 border-t border-white/10 pt-5"><p className="font-mono text-xs text-acid break-all">{commercialPath(active)}</p>{input('title','Page title')}<label className="block text-sm text-white/70">Permanent slug (change only before publishing)<input key={selected} className={field} defaultValue={active.slug} onBlur={e=>{const next=e.target.value.trim();if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(next)||next.length>90||cfg.pages.some(p=>p!==active&&p.kind===kind&&p.slug===next)){e.target.value=active.slug;return;}update('slug',next);}}/></label>{input('description','Short introduction',true)}{input('body','Unique content — process, deliverables, use cases and evidence',true)}{input('seoTitle','SEO title (optional)')}{input('seoDescription','Meta description (optional)')}{input('image','Public HTTPS or root-relative image URL')}{input('imageAlt','Image alt text')}{input('projects','Related project slugs, comma-separated',true)}<p className="text-xs text-white/50 break-words">Available projects: {draft.works.filter(w=>w.visible&&!isAcademicWork(w)&&w.caseStudyEnabled!==false).map(w=>w.slug).join(', ')||'None'}</p>{input('related','Related service slugs, comma-separated',true)}{kind==='films'&&<>{input('video','Public MP4/WebM, YouTube or Vimeo URL')}{input('uploadDate','Actual upload date (YYYY-MM-DD)')}{input('duration','Duration (ISO 8601, e.g. PT30S, optional)')}</>}{kind==='services'&&<div className="grid gap-3 border-t border-white/10 pt-4"><h3 className="font-semibold">Optional estimate rules</h3><p className="text-xs text-white/60">Leave base price blank to hide the estimator. Zero is allowed for explicitly included extras. No sample prices are published.</p>{input('basePrice','Base price')}{input('perSecond','Additional cost per animation second (blank disables duration)')}{input('modelFee','Additional modeling fee (blank disables option)')}{input('multiplier4k','4K multiplier (1 or greater; blank disables option)')}</div>}<p className="text-sm text-white/65">{pageIssues(active).length?`Before publishing: ${pageIssues(active).join(' · ')}`:'Content checks passed. Review claims and links before publishing.'}</p><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active.published} onChange={e=>update('published',e.target.checked)}/> Publish this page when content is saved (incomplete entries remain hidden)</label><button className={btn} type="button" onClick={()=>{if(confirm(`Remove ${active.title} from the editor? Existing indexed URLs will need a redirect.`)){save({pages:cfg.pages.filter(p=>p!==active)});setSelected('');}}}>Remove page</button></div>}</section>
+  <section className="rounded-2xl border border-white/10 bg-panel p-5 grid gap-3"><h3 className="font-semibold">Search intelligence workspace</h3><p className="text-sm text-white/60">Track target queries in Search Console. This list is a planning tool, not live rankings.</p><label className="text-sm">Target queries (one per line)<textarea className={field} rows={6} value={cfg.keywords} onChange={e=>save({keywords:e.target.value})}/></label><a className="text-acid text-sm" href="https://search.google.com/search-console" target="_blank" rel="noreferrer">Open Search Console ↗</a><a className="text-acid text-sm" href="https://pagespeed.web.dev/" target="_blank" rel="noreferrer">Open PageSpeed Insights ↗</a><p className="text-xs text-white/55">Use Visitor analytics for aggregate service/industry/film/career visits. Search impressions, clicks and positions require verified Search Console access.</p><SearchConsoleImport/></section></div>;
+ }
+diff --git a/src/CommercialPages.tsx b/src/CommercialPages.tsx
+index 818466a..b52ba72 100644
+--- a/src/CommercialPages.tsx
++++ b/src/CommercialPages.tsx
+@@ -1,3 +1,4 @@
++import { isAcademicWork } from "./workClassification";
+ import CommercialLinks from "./CommercialLinks";
+ import {useEffect,useState,lazy,Suspense,type ReactNode} from 'react';
+ import {useContentCtx,useContent,projectHref,type Content} from './content';
+@@ -20,7 +21,7 @@ function Shell({title,children,kicker}:{title:string;children:ReactNode;kicker:s
+ function PageCard({p}:{p:CommercialPage}){return <a href={commercialPath(p)} className="group overflow-hidden rounded-2xl border border-white/15 bg-panel hover:border-acid">{p.image&&<img {...coverImageProps(p.image,'(min-width: 1024px) 33vw, 100vw')} alt={p.imageAlt} loading="lazy" className="aspect-video w-full object-cover"/>}<div className="p-5"><h2 className="text-xl font-semibold">{p.title}</h2><p className="mt-3 text-sm leading-relaxed text-white/65">{p.description}</p><span className="mt-4 inline-block text-sm text-acid">Explore ↗</span></div></a>;}
+ function Estimator({p,currency,onUse}:{p:CommercialPage;currency:string;onUse:(budget:string,details:string)=>void}){const [seconds,setSeconds]=useState(15),[model,setModel]=useState(false),[uhd,setUhd]=useState(false);const duration=p.perSecond.trim()!==''&&Number.isFinite(Number(p.perSecond))&&Number(p.perSecond)>=0;const total=quote(p,duration?seconds:0,model,uhd);if(quote(p,0,false,false)===null)return null;const budget=total===null?'':new Intl.NumberFormat('en',{style:'currency',currency,currencyDisplay:'code'}).format(total);const details=[`Service: ${p.title}`,duration?`Duration: ${seconds} seconds`:'',model?'Modeling requested':'',uhd?'4K delivery requested':'',`Indicative estimate: ${budget}`].filter(Boolean).join('\n');return <section className={`${panel} grid gap-3`}><h2 className="text-2xl font-semibold">Project estimate</h2><p className="text-sm text-white/65">Indicative only, not a binding quote. Final scope and deliverables will be agreed separately.</p>{duration&&<label className="text-sm">Duration (seconds)<input type="number" min={1} max={300} className={field} value={seconds} onChange={e=>setSeconds(Math.max(1,Math.min(300,Number(e.target.value)||1)))}/></label>}{p.modelFee.trim()!==''&&quote(p,0,true,false)!==null&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={model} onChange={e=>setModel(e.target.checked)}/> Product modeling required</label>}{p.multiplier4k.trim()!==''&&quote(p,0,false,true)!==null&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={uhd} onChange={e=>setUhd(e.target.checked)}/> 4K output</label>}<p className="text-3xl font-bold text-acid">{budget||'Request a custom quote'}</p><button type="button" disabled={!budget} className={`${button} bg-acid text-black disabled:opacity-40`} onClick={()=>onUse(budget,details)}>Use estimate in inquiry →</button></section>;}
+ function FilmPlayer({p}:{p:CommercialPage}){const [play,setPlay]=useState(false);const embed=embedUrl(p.video);return <div className="overflow-hidden rounded-2xl border border-white/10 bg-black">{play?(embed?<iframe className="aspect-video w-full" title={p.title} src={embed} allow="autoplay; fullscreen; picture-in-picture" allowFullScreen/>:<video className="aspect-video w-full" src={p.video} poster={p.image} controls playsInline autoPlay/>):<button type="button" className="relative block w-full" aria-label={`Play ${p.title}`} onClick={()=>setPlay(true)}><img {...coverImageProps(p.image,'(min-width: 1024px) 1100px, 100vw')} alt={p.imageAlt} className="aspect-video w-full object-contain"/><span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-acid p-5 text-black">▶ Play</span></button>}</div>;}
+-function Detail({p,c}:{p:CommercialPage;c:Content}){const cfg=normalizeCommercial(c.commercial),pages=publicPages(cfg),name=`${c.hero.first} ${c.hero.last}`,origin=siteOrigin(c.seo.siteUrl,location.origin),url=absoluteUrl(commercialPath(p),origin),image=absoluteUrl(p.image,origin),description=p.seoDescription||p.description;const related=splitSlugs(p.related),projects=splitSlugs(p.projects);const works=c.works.filter(w=>w.visible&&w.caseStudyEnabled!==false&&w.slug&&projects.has(w.slug));const services=pages.filter(x=>x.kind==='services'&&related.has(x.slug)&&x.slug!==p.slug);const schema={ '@context':'https://schema.org','@graph':[{ '@type':'BreadcrumbList',itemListElement:[{ '@type':'ListItem',position:1,name:'Home',item:origin+'/'},{ '@type':'ListItem',position:2,name:kindLabels[p.kind],item:origin+'/'+p.kind},{ '@type':'ListItem',position:3,name:p.title,item:url}]},...(p.kind==='services'?[{'@type':'Service',name:p.title,description:p.description,url,provider:{'@type':'Person',name}}]:p.kind==='films'?[{'@type':'VideoObject',name:p.title,description:p.description,thumbnailUrl:[image],uploadDate:p.uploadDate,...(/^PT(?:\d+H)?(?:\d+M)?(?:\d+S)?$/.test(p.duration)&&p.duration!=='PT'?{duration:p.duration}:{}),...(embedUrl(p.video)?{embedUrl:embedUrl(p.video)?.split('?')[0]}:{contentUrl:absoluteUrl(p.video,origin)})}]:[])]};useMeta(p.seoTitle||`${p.title} | ${name}`,description,commercialPath(p),true,p.image,schema);
++function Detail({p,c}:{p:CommercialPage;c:Content}){const cfg=normalizeCommercial(c.commercial),pages=publicPages(cfg),name=`${c.hero.first} ${c.hero.last}`,origin=siteOrigin(c.seo.siteUrl,location.origin),url=absoluteUrl(commercialPath(p),origin),image=absoluteUrl(p.image,origin),description=p.seoDescription||p.description;const related=splitSlugs(p.related),projects=splitSlugs(p.projects);const works=c.works.filter(w=>w.visible&&!isAcademicWork(w)&&w.caseStudyEnabled!==false&&w.slug&&projects.has(w.slug));const services=pages.filter(x=>x.kind==='services'&&related.has(x.slug)&&x.slug!==p.slug);const schema={ '@context':'https://schema.org','@graph':[{ '@type':'BreadcrumbList',itemListElement:[{ '@type':'ListItem',position:1,name:'Home',item:origin+'/'},{ '@type':'ListItem',position:2,name:kindLabels[p.kind],item:origin+'/'+p.kind},{ '@type':'ListItem',position:3,name:p.title,item:url}]},...(p.kind==='services'?[{'@type':'Service',name:p.title,description:p.description,url,provider:{'@type':'Person',name}}]:p.kind==='films'?[{'@type':'VideoObject',name:p.title,description:p.description,thumbnailUrl:[image],uploadDate:p.uploadDate,...(/^PT(?:\d+H)?(?:\d+M)?(?:\d+S)?$/.test(p.duration)&&p.duration!=='PT'?{duration:p.duration}:{}),...(embedUrl(p.video)?{embedUrl:embedUrl(p.video)?.split('?')[0]}:{contentUrl:absoluteUrl(p.video,origin)})}]:[])]};useMeta(p.seoTitle||`${p.title} | ${name}`,description,commercialPath(p),true,p.image,schema);
+  const [prefill,setPrefill]=useState({budget:'',details:'',revision:0});const serviceName=p.kind==='services'?p.title:services[0]?.title??'';const useEstimate=(budget:string,details:string)=>{setPrefill(x=>({budget,details,revision:x.revision+1}));requestAnimationFrame(()=>document.getElementById('commercial-inquiry')?.scrollIntoView());};return <Shell title={p.title} kicker={kindLabels[p.kind]}><p className="max-w-3xl text-xl leading-relaxed text-white/80">{p.description}</p>{p.kind==='films'?<div className="mt-8"><FilmPlayer p={p}/></div>:p.image?<img {...coverImageProps(p.image,'(min-width: 1024px) 1100px, 100vw')} alt={p.imageAlt} className="mt-8 max-h-[65vh] w-full rounded-2xl object-contain bg-black"/>:null}<div className="mt-9 max-w-3xl whitespace-pre-wrap text-base leading-loose text-white/80">{p.body}</div>{works.length>0&&<section className="mt-12"><h2 className="mb-5 text-3xl font-bold">Related work</h2><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{works.map(w=><a className="overflow-hidden rounded-2xl border border-white/15 bg-panel hover:border-acid" href={projectHref(w)} key={w.slug}>{w.image&&<img {...coverImageProps(w.image,'33vw')} alt={w.title} loading="lazy" className="aspect-[4/3] w-full object-cover"/>}<div className="p-4 font-semibold">{w.title} ↗</div></a>)}</div></section>}{services.length>0&&<section className="mt-10"><h2 className="text-2xl font-bold">Related services</h2><div className="mt-4 flex flex-wrap gap-3">{services.map(s=><a key={s.slug} className={button} href={commercialPath(s)}>{s.title} ↗</a>)}</div></section>}{p.kind==='careers'&&<section className="mt-10 grid gap-4"><h2 className="text-2xl font-bold">Professional resources</h2><div className="flex flex-wrap gap-2">{resourceLinks(c.resources).map(r=><a href={r.href} className={button} key={r.key} target="_blank" rel="noreferrer">{r.title} ↗</a>)}<a className={button} href="/#about">About & experience ↗</a></div></section>}<section className="mt-12 grid gap-6 lg:grid-cols-2" id="commercial-inquiry">{p.kind==='services'&&<Estimator p={p} currency={cfg.currency} onUse={useEstimate}/>}<ProjectInquiry key={prefill.revision} initialService={serviceName} initialBudget={prefill.budget} initialDetails={prefill.details}/></section></Shell>;}
+ function Index({kind,pages,c}:{kind:PageKind;pages:CommercialPage[];c:Content}){const title=kindLabels[kind];useMeta(`${title} | ${c.hero.first} ${c.hero.last}`,`Explore published ${title.toLowerCase()} and related creative work.`,`/${kind}`,pages.length>0);return <Shell title={title+'.'} kicker="Commercial portfolio">{pages.length?<div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">{pages.map(p=><PageCard p={p} key={p.slug}/>)}</div>:<p>No pages published yet.</p>}</Shell>;}
+ export function CommercialPageRoute({kind,slug}:{kind:PageKind;slug:string}){const {content:c,loaded}=useContentCtx(),pages=publicPages(c.commercial).filter(p=>p.kind===kind),p=pages.find(p=>p.slug===slug);if(!loaded)return <main className="p-10" role="status">Loading published content…</main>;return slug?p?<Detail p={p} c={c}/>:<NotFound/>:<Index kind={kind} pages={pages} c={c}/>;}
+diff --git a/src/CreativeAdmin.tsx b/src/CreativeAdmin.tsx
+index cb3535d..05f526e 100644
+--- a/src/CreativeAdmin.tsx
++++ b/src/CreativeAdmin.tsx
+@@ -1,3 +1,4 @@
++import { isAcademicWork } from "./workClassification";
+ import {normalizeCreative, type CreativeSettings, type Collection, type PublicAsset} from './creativeConfig';
+ import type {Content} from './content';
+ const field='w-full rounded-lg border border-white/15 bg-ink p-3 text-sm text-white';
+@@ -8,6 +9,6 @@ export default function CreativeAdmin({draft,setDraft}:{draft:Content;setDraft:(
+  const setAsset=(i:number,p:Partial<PublicAsset>)=>update({assets:cfg.assets.map((x,j)=>i===j?{...x,...p}:x)});
+  return <div className="grid gap-6"><section className="rounded-2xl border border-white/10 bg-panel p-5"><h2 className="text-lg font-semibold">Creative experiences</h2><p className="mb-4 text-sm text-white/60">These settings are published with the rest of the website. Only public information belongs here.</p><div className="grid gap-3 sm:grid-cols-2">{([['exhibition','Spatial exhibition'],['collectionsEnabled','Project collections'],['assetsEnabled','Public asset library'],['presentation','Presentation mode'],['themes','Visitor theme selector'],['portalEnabled','Show client portal link (after security tests)'],['sinhala','Sinhala landing page']] as const).map(([k,l])=><label className="flex gap-3 rounded-lg border border-white/10 p-3" key={k}><input type="checkbox" checked={cfg[k]} onChange={e=>update({[k]:e.target.checked})}/>{l}</label>)}</div></section>
+  <section className="rounded-2xl border border-white/10 bg-panel p-5 grid gap-3"><h2 className="text-lg font-semibold">Sinhala landing page</h2>{(['sinhalaTitle','sinhalaIntro','sinhalaAbout'] as const).map(k=><label className="grid gap-2 text-sm" key={k}>{k}<textarea className={field} rows={3} value={cfg[k]} onChange={e=>update({[k]:e.target.value})}/></label>)}<p className="text-xs text-white/60">Separate /si introduction page; project and article content remains in its original language.</p></section>
+- <section className="rounded-2xl border border-white/10 bg-panel p-5 grid gap-4"><h2 className="text-lg font-semibold">Curated collections</h2><p className="text-sm text-white/60">Use published case-study slugs, separated by commas or new lines.</p><details><summary className="text-acid cursor-pointer text-sm">Available project slugs</summary><div className="mt-3 grid gap-1 text-xs">{draft.works.filter(w=>w.visible&&w.caseStudyEnabled!==false).map(w=><p key={w.slug||w.title}>{w.title} — <code>{w.slug||'Publish to generate slug'}</code></p>)}</div></details>{cfg.collections.map((c,i)=><div className="grid gap-3 rounded-xl border border-white/15 p-4" key={i}><label>Title<input className={field} value={c.title} onChange={e=>setCollection(i,{title:e.target.value})}/></label><label>Description<textarea className={field} value={c.description} onChange={e=>setCollection(i,{description:e.target.value})}/></label><label>Project slugs<textarea className={field} value={c.slugs} onChange={e=>setCollection(i,{slugs:e.target.value})}/></label><label><input type="checkbox" checked={c.visible} onChange={e=>setCollection(i,{visible:e.target.checked})}/> Visible</label><button className={button} onClick={()=>update({collections:cfg.collections.filter((_,j)=>i!==j)})} type="button">Remove collection</button></div>)}<button className={button} type="button" disabled={cfg.collections.length>=50} onClick={()=>update({collections:[...cfg.collections,{title:'New collection',description:'',slugs:'',visible:false}]})}>+ Add collection</button></section>
++ <section className="rounded-2xl border border-white/10 bg-panel p-5 grid gap-4"><h2 className="text-lg font-semibold">Curated collections</h2><p className="text-sm text-white/60">Use published case-study slugs, separated by commas or new lines.</p><details><summary className="text-acid cursor-pointer text-sm">Available project slugs</summary><div className="mt-3 grid gap-1 text-xs">{draft.works.filter(w=>w.visible&&!isAcademicWork(w)&&w.caseStudyEnabled!==false).map(w=><p key={w.slug||w.title}>{w.title} — <code>{w.slug||'Publish to generate slug'}</code></p>)}</div></details>{cfg.collections.map((c,i)=><div className="grid gap-3 rounded-xl border border-white/15 p-4" key={i}><label>Title<input className={field} value={c.title} onChange={e=>setCollection(i,{title:e.target.value})}/></label><label>Description<textarea className={field} value={c.description} onChange={e=>setCollection(i,{description:e.target.value})}/></label><label>Project slugs<textarea className={field} value={c.slugs} onChange={e=>setCollection(i,{slugs:e.target.value})}/></label><label><input type="checkbox" checked={c.visible} onChange={e=>setCollection(i,{visible:e.target.checked})}/> Visible</label><button className={button} onClick={()=>update({collections:cfg.collections.filter((_,j)=>i!==j)})} type="button">Remove collection</button></div>)}<button className={button} type="button" disabled={cfg.collections.length>=50} onClick={()=>update({collections:[...cfg.collections,{title:'New collection',description:'',slugs:'',visible:false}]})}>+ Add collection</button></section>
+  <section className="rounded-2xl border border-white/10 bg-panel p-5 grid gap-4"><h2 className="text-lg font-semibold">Public asset library</h2><p className="text-sm text-white/60">Link only files you own or have permission to redistribute. These URLs are public, not private client files. Add clear license terms.</p>{cfg.assets.map((a,i)=><div key={i} className="grid gap-3 rounded-xl border border-white/15 p-4">{(['title','description','url','preview','license'] as const).map(k=><label className="grid gap-1 text-sm" key={k}>{k}<input className={field} value={a[k]} onChange={e=>setAsset(i,{[k]:e.target.value})}/></label>)}<label><input type="checkbox" checked={a.visible} onChange={e=>setAsset(i,{visible:e.target.checked})}/> Visible</label><button className={button} type="button" onClick={()=>update({assets:cfg.assets.filter((_,j)=>i!==j)})}>Remove asset</button></div>)}<button className={button} type="button" disabled={cfg.assets.length>=100} onClick={()=>update({assets:[...cfg.assets,{title:'New resource',description:'',url:'',preview:'',license:'',visible:false}]})}>+ Add asset</button></section></div>;
+ }
+diff --git a/src/CreativeExperiences.tsx b/src/CreativeExperiences.tsx
+index c490396..45865e4 100644
+--- a/src/CreativeExperiences.tsx
++++ b/src/CreativeExperiences.tsx
+@@ -1,3 +1,4 @@
++import { isAcademicWork } from "./workClassification";
+ import ScrollThemeControl from "./ScrollThemeControl";
+ import Playground from "./Playground";
+ import { getLabModels } from "./LabModels";
+@@ -10,7 +11,7 @@ import {useReducedMotion} from './Motion';
+ const button='rounded-full border border-white/25 px-4 py-2.5 text-sm font-medium hover:border-acid hover:text-acid disabled:opacity-40';
+ const primary='rounded-full bg-acid px-4 py-2.5 text-sm font-semibold text-black';
+ export function useCreativeMeta(title:string,lang='en') {useEffect(()=>{const old=document.title,oldLang=document.documentElement.lang;document.title=`${title} · pethum.dev`;document.documentElement.lang=lang;const meta=document.querySelector<HTMLMetaElement>('meta[name="robots"]');const previous=meta?.content;if(meta)meta.content=robotsPolicy(true);setCanonical('');return()=>{document.title=old;document.documentElement.lang=oldLang;if(meta)meta.content=previous??robotsPolicy();};},[title,lang]);}
+-export function creativeTargets(c:Content){const cfg=normalizeCreative(c.creative);const works=c.works.filter(w=>w.visible&&w.caseStudyEnabled!==false&&w.slug);return [
++export function creativeTargets(c:Content){const cfg=normalizeCreative(c.creative);const works=c.works.filter(w=>w.visible&&!isAcademicWork(w)&&w.caseStudyEnabled!==false&&w.slug);return [
+  ...(cfg.exhibition&&(works.length||getLabModels(c).length)?['exhibition']:[]),
+  ...(cfg.collectionsEnabled&&cfg.collections.some(x=>x.visible&&x.title&&collectionProjects(x.slugs,c.works).length)?['collections']:[]),
+  ...(cfg.assetsEnabled&&cfg.assets.some(a=>a.visible&&a.title&&a.url&&a.license)?['assets-library']:[]),
+@@ -21,7 +22,7 @@ export function CreativeLinks(){const c=useContent(),cfg=normalizeCreative(c.cre
+ export const ThemeSelector = ScrollThemeControl;
+ export function CreativeThemeControl({enabled}:{enabled:boolean}){const c=useContent();return <ThemeSelector enabled={enabled&&normalizeCreative(c.creative).themes}/>;}
+ function Shell({title,kicker,children,lang='en'}:{title:string;kicker:string;children:React.ReactNode;lang?:string}){useCreativeMeta(title,lang);return <main data-creative-page className="mx-auto min-h-screen max-w-[1500px] px-5 pb-32 pt-8 md:px-10" style={{cursor:'auto'}}><nav className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-5"><a className="text-acid font-semibold" href="/">pethum.dev ↗</a><a className={button} href="/#archive">Portfolio</a></nav><header className="py-10 md:py-16"><p className="font-mono text-xs uppercase tracking-widest text-acid">{kicker}</p><h1 className="mt-4 break-words text-4xl font-semibold tracking-tight md:text-7xl">{title}</h1></header>{children}</main>;}
+-const publicWorks=(c:Content)=>c.works.filter(w=>w.visible&&w.caseStudyEnabled!==false&&w.slug);
++const publicWorks=(c:Content)=>c.works.filter(w=>w.visible&&!isAcademicWork(w)&&w.caseStudyEnabled!==false&&w.slug);
+ function ProjectCard({w}:{w:Work}){return <a href={projectHref(w)} className="block overflow-hidden rounded-2xl border border-white/10 bg-panel hover:border-acid"><div className="aspect-[4/3] bg-black">{publicUrl(w.image)&&<img alt={w.title} className="h-full w-full object-cover" loading="lazy" {...coverImageProps(w.image,'(min-width: 1024px) 30vw, 90vw')}/>}</div><div className="p-4"><p className="text-xs text-acid">{w.year}</p><h3 className="mt-2 text-lg font-semibold">{w.title} ↗</h3></div></a>;}
+ export function JourneyExplorer({entries}:{entries:Content['journey']}){const [year,setYear]=useState('All');const [open,setOpen]=useState<number|null>(null);const years=[...new Set(entries.flatMap(e=>e.period.match(/(?:19|20)\d{2}/g)??[]))].sort().reverse();return <div><div className="mb-5 flex flex-wrap gap-2" aria-label="Filter timeline">{['All',...years].map(y=><button type="button" key={y} className={`${button} ${year===y?'border-acid text-acid':''}`} aria-pressed={year===y} onClick={()=>{setYear(y);setOpen(null);}}>{y}</button>)}</div><div className="relative border-l border-white/20 pl-6">{entries.map((e,i)=>year==='All'||e.period.includes(year)?<article key={i} className="relative pb-5"><span className="absolute -left-[29px] top-4 h-2.5 w-2.5 rounded-full bg-acid"/><button type="button" className="w-full text-left rounded-xl border border-white/10 bg-panel p-4" aria-expanded={open===i} onClick={()=>setOpen(open===i?null:i)}><span className="block font-mono text-xs text-acid">{e.period}</span><span className="mt-2 block font-semibold">{e.role}</span><span className="block text-sm text-white/60">{e.org} <span aria-hidden="true">{open===i?'−':'+'}</span></span></button>{open===i&&<div className="px-4 py-3 text-sm text-white/70">{e.details||'Additional details have not been published.'}{publicUrl(e.url)&&<a href={publicUrl(e.url)} target="_blank" rel="noopener noreferrer" className="mt-2 block text-acid">Visit organisation ↗</a>}</div>}</article>:null)}</div></div>;}
+ export function CollectionsPage(){const c=useContent(),cfg=normalizeCreative(c.creative);return <Shell title="Curated collections." kicker="Portfolio / collections">{!cfg.collectionsEnabled?<p>Collections are not currently available.</p>:cfg.collections.filter(x=>x.visible&&x.title).map((x,i)=>{const works=collectionProjects(x.slugs,c.works);return works.length?<section className="mb-14" key={i}><h2 className="text-3xl font-semibold">{x.title}</h2><p className="mt-2 max-w-2xl text-white/65">{x.description}</p><div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{works.map(w=><ProjectCard key={w.slug} w={w}/>)}</div></section>:null;})}{cfg.collectionsEnabled&&!cfg.collections.some(x=>x.visible&&x.title&&collectionProjects(x.slugs,c.works).length)&&<p className="text-white/65">No collections published yet.</p>}</Shell>;}
+diff --git a/src/Fx.tsx b/src/Fx.tsx
+index fb7b59d..2daf8a7 100644
+--- a/src/Fx.tsx
++++ b/src/Fx.tsx
+@@ -114,40 +114,57 @@ export function Kinetic({ text, className = "", style }: { text: string; classNa
+   );
+ }
+ 
++/** A decorative halo, never a replacement for the native cursor. */
+ export function Cursor() {
+   const reduced = useReducedMotion();
+-  const dot = useRef<HTMLDivElement>(null);
+   const ring = useRef<HTMLDivElement>(null);
+   useEffect(() => {
+-    if (reduced || window.matchMedia("(pointer: coarse)").matches) return;
+-    let x = 0, y = 0, rx = 0, ry = 0, raf = 0;
+-    const move = (e: PointerEvent) => {
+-      x = e.clientX;
+-      y = e.clientY;
+-      const t = e.target as HTMLElement;
+-      ring.current?.classList.toggle("big", !!t.closest("a,button,[data-hover]"));
++    const el = ring.current;
++    if (reduced || !el) return;
++    const media = window.matchMedia("(any-pointer: fine)");
++    let x = 0, y = 0, rx = 0, ry = 0, raf = 0, active = false;
++    const hide = () => {
++      active = false;
++      delete el.dataset.active;
++      el.classList.remove("big");
++      cancelAnimationFrame(raf); raf = 0;
++    };
++    const draw = () => {
++      raf = 0;
++      if (!active) return;
++      rx += (x - rx) * 0.22; ry += (y - ry) * 0.22;
++      el.style.transform = `translate(${rx}px,${ry}px)`;
++      if (Math.abs(x - rx) + Math.abs(y - ry) > 0.25) raf = requestAnimationFrame(draw);
+     };
+-    const loop = () => {
+-      rx += (x - rx) * 0.15;
+-      ry += (y - ry) * 0.15;
+-      if (dot.current) dot.current.style.transform = `translate(${x}px,${y}px)`;
+-      if (ring.current) ring.current.style.transform = `translate(${rx}px,${ry}px)`;
+-      raf = requestAnimationFrame(loop);
++    const move = (e: PointerEvent) => {
++      const target = e.target instanceof Element ? e.target : null;
++      if (!media.matches || e.pointerType !== "mouse" || document.hidden || document.fullscreenElement || !target || target.closest("input,textarea,select,iframe,video,canvas,[contenteditable],dialog,[role='dialog']") || document.querySelector("dialog[open]")) { hide(); return; }
++      x = e.clientX; y = e.clientY;
++      if (!active) { rx = x; ry = y; el.style.transform = `translate(${x}px,${y}px)`; }
++      active = true; el.dataset.active = "true";
++      el.classList.toggle("big", !!target.closest("a,button,[data-hover]"));
++      if (!raf) raf = requestAnimationFrame(draw);
+     };
+-    window.addEventListener("pointermove", move);
+-    loop();
++    const out = (e: PointerEvent) => { if (!e.relatedTarget) hide(); };
++    window.addEventListener("pointermove", move, { passive: true });
++    window.addEventListener("pointerout", out);
++    window.addEventListener("pointercancel", hide);
++    window.addEventListener("blur", hide);
++    document.addEventListener("visibilitychange", hide);
++    document.addEventListener("fullscreenchange", hide);
++    media.addEventListener("change", hide);
+     return () => {
++      hide();
+       window.removeEventListener("pointermove", move);
+-      cancelAnimationFrame(raf);
++      window.removeEventListener("pointerout", out);
++      window.removeEventListener("pointercancel", hide);
++      window.removeEventListener("blur", hide);
++      document.removeEventListener("visibilitychange", hide);
++      document.removeEventListener("fullscreenchange", hide);
++      media.removeEventListener("change", hide);
+     };
+   }, [reduced]);
+-  if (reduced) return null;
+-  return (
+-    <>
+-      <div className="cursor-ring" ref={ring} />
+-      <div className="cursor-dot" ref={dot} />
+-    </>
+-  );
++  return reduced ? null : <div className="cursor-ring" ref={ring} aria-hidden="true" />;
+ }
+ 
+ export function ScrollBar() {
+diff --git a/src/QuickSearch.tsx b/src/QuickSearch.tsx
+index a0f4d00..7606815 100644
+--- a/src/QuickSearch.tsx
++++ b/src/QuickSearch.tsx
+@@ -1,3 +1,4 @@
++import { isAcademicWork } from "./workClassification";
+ import { publicPages, commercialPath, kindLabels } from "./commercialConfig";
+ import { useEffect, useMemo, useRef, useState } from "react";
+ import { createPortal } from "react-dom";
+@@ -29,7 +30,8 @@ export default function QuickSearch({ open, onClose, available, showreel, onShow
+     if(c.commercial?.productStudio) result.push({id:"product-studio",title:"Product experience studio",detail:"Interactive GLB models",href:"/product-studio"});
+     if (showreel) result.push({ id: "play-reel", title: "Watch showreel", detail: "Video", keywords: "film motion cinema", showreel: true });
+     for (const link of visibleNavigation(c.navigation, availableKey.split("|"))) result.push({ id: `nav-${link.target}`, title: link.label, detail: `Section · ${link.group}`, href: link.href });
+-    for (const [i, w] of c.works.entries()) if (w.visible) result.push({ id: `work-${i}`, title: w.title, detail: `Project · ${[c.categories.find(cat => cat.id === w.category)?.name, w.year].filter(Boolean).join(" · ")}`, keywords: [w.description, w.tags, w.renderer, w.subtitle].filter(Boolean).join(" "), work: w });
++    for (const [i, w] of c.works.entries()) if (w.visible && !isAcademicWork(w)) result.push({ id: `work-${i}`, title: w.title, detail: `Project · ${[c.categories.find(cat => cat.id === w.category)?.name, w.year].filter(Boolean).join(" · ")}`, keywords: [w.description, w.tags, w.renderer, w.subtitle].filter(Boolean).join(" "), work: w });
++    if (c.sections.some(s => s.id === "about" && s.show)) for (const [i, w] of c.works.entries()) if (w.visible && isAcademicWork(w)) result.push({ id: `education-${i}`, title: w.title, detail: `Education · ${w.year}`, keywords: [w.subtitle,w.description,w.tags].filter(Boolean).join(" "), href: "/about#education" });
+     for (const [i, service] of [...new Set([...c.services.map(s => s.name), ...c.capabilities.map(s => s.title)].map(s => s.trim()).filter(s => s && s.length <= 120))].entries()) result.push({ id: `service-${i}`, title: service, detail: "Service · Start an inquiry", keywords: "quote booking project budget", service });
+     return result;
+   }, [c, availableKey, showreel]);
+diff --git a/src/UtilityPages.tsx b/src/UtilityPages.tsx
+index e9367ad..4e43efb 100644
+--- a/src/UtilityPages.tsx
++++ b/src/UtilityPages.tsx
+@@ -1,3 +1,5 @@
++import { publicUrl } from "./creativeConfig";
++import { isAcademicWork } from "./workClassification";
+ import { coverImageProps } from "./coverImages";
+ import { useEffect } from "react";
+ import { useContent, useContentCtx, projectHref } from "./content";
+@@ -39,7 +41,7 @@ export function PrivacyPage(){const c=useContent();usePageMeta("Privacy · pethu
+ /** Crawlable project index once the published content has loaded. */
+ export function WorkIndex() {
+   const { content: c, loaded } = useContentCtx();
+-  const works = c.works.filter(w => w.visible && w.caseStudyEnabled !== false);
++  const works = c.works.filter(w => w.visible && !isAcademicWork(w) && w.caseStudyEnabled !== false);
+   usePageMeta(`Selected work | ${c.hero.first} ${c.hero.last}`, loaded && works.length === 0, "Explore selected CGI, 3D animation, product visualization and creative projects.");
+   return <main className="mx-auto min-h-screen max-w-7xl px-5 py-20 md:px-10">
+     <nav aria-label="Breadcrumb" className="mb-10 flex flex-wrap gap-3 text-sm"><a className="text-acid" href="/">← Home</a><span aria-current="page">Work</span></nav>
+@@ -61,7 +63,13 @@ export function AboutPage() {
+   const name = `${c.hero.first} ${c.hero.last}`;
+   const visible = c.sections.some(s => s.id === "about" && s.show);
+   usePageMeta(`About | ${name}`, loaded && !visible, c.profile.intro);
++  useEffect(() => {
++    if (!loaded || !visible || location.hash !== "#education") return;
++    const frame = requestAnimationFrame(() => document.getElementById("education")?.scrollIntoView({ block: "start" }));
++    return () => cancelAnimationFrame(frame);
++  }, [loaded, visible]);
+   if (!visible) return <NotFound />;
+   const portrait = c.profile.aboutPortrait;
+-  return <main className="mx-auto max-w-5xl px-6 py-20"><a href="/" className="text-acid">← Portfolio</a><h1 className="mt-8 text-5xl font-extrabold">{name}</h1><p className="mt-4 text-xl text-acid">{c.profile.role}</p><div className="mt-10 grid gap-8 md:grid-cols-2"><div className="whitespace-pre-line text-white/80 leading-relaxed"><h2 className="mb-4 text-2xl font-semibold text-white">About</h2><p>{c.profile.about}</p><p className="mt-6">{c.profile.bio}</p></div>{portrait?.enabled && portrait.src && <img src={portrait.src} alt={portrait.alt || name} className="w-full rounded-xl object-contain" loading="lazy" decoding="async" />}</div><div className="mt-10 flex flex-wrap gap-5">{c.links.filter(l=>/^https:\/\//i.test(l.url)).map(l=><a key={l.url} href={l.url} className="text-acid underline" rel="noopener noreferrer">{l.label}</a>)}</div><a className="mt-10 inline-block text-acid underline" href="/work">Explore work →</a></main>;
++  const credentials = c.works.filter(w => w.visible && isAcademicWork(w));
++  return <main className="mx-auto max-w-5xl px-6 py-20"><a href="/" className="text-acid">← Portfolio</a><h1 className="mt-8 text-5xl font-extrabold">{name}</h1><p className="mt-4 text-xl text-acid">{c.profile.role}</p><div className="mt-10 grid gap-8 md:grid-cols-2"><div className="whitespace-pre-line text-white/80 leading-relaxed"><h2 className="mb-4 text-2xl font-semibold text-white">About</h2><p>{c.profile.about}</p><p className="mt-6">{c.profile.bio}</p></div>{portrait?.enabled && portrait.src && <img src={portrait.src} alt={portrait.alt || name} className="w-full rounded-xl object-contain" loading="lazy" decoding="async" />}</div><div className="mt-10 flex flex-wrap gap-5">{c.links.filter(l=>/^https:\/\//i.test(l.url)).map(l=><a key={l.url} href={l.url} className="text-acid underline" rel="noopener noreferrer">{l.label}</a>)}</div>{credentials.length > 0 && <section id="education" aria-labelledby="education-heading" className="mt-16 scroll-mt-24 border-t border-white/15 pt-10"><p className="font-mono text-xs uppercase tracking-widest text-acid">Professional development</p><h2 id="education-heading" className="mt-3 text-3xl font-semibold">Education &amp; qualifications.</h2><div className="mt-6 grid gap-4 sm:grid-cols-2">{credentials.map((w,i) => <article key={w.slug || i} className="rounded-2xl border border-white/15 bg-panel p-5">{w.image && <img {...coverImageProps(w.image, "(min-width:640px) 45vw,100vw")} alt={w.title} loading="lazy" className="mb-4 aspect-video w-full rounded-lg object-contain"/>}<p className="text-xs text-acid">{w.year}</p><h3 className="mt-2 text-lg font-semibold">{w.title}</h3>{w.subtitle && <p className="mt-1 text-sm text-white/75">{w.subtitle}</p>}<p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-white/65">{w.description}</p>{w.highlight && <p className="mt-3 text-xs text-acid">{w.highlight}</p>}{publicUrl(w.link) && <a href={publicUrl(w.link)} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm text-acid underline">{w.linkLabel || "View credential"} ↗</a>}</article>)}</div></section>}<a className="mt-10 inline-block text-acid underline" href="/work">Explore work →</a></main>;
+ }
+diff --git a/src/content.tsx b/src/content.tsx
+index e4b10d2..d080dde 100644
+--- a/src/content.tsx
++++ b/src/content.tsx
+@@ -1,3 +1,4 @@
++import { isAcademicWork } from "./workClassification";
+ import { normalizeCommercial, type CommercialSettings } from "./commercialConfig";
+ import { projectPath } from "./projectRoutes";
+ import { normalizeCreative, type CreativeSettings } from "./creativeConfig";
+@@ -406,7 +407,7 @@ export const defaultContent: Content = {
+       title: "Everything I make,",
+       accent: "and everything I live.",
+       intro:
+-        "Studio renders, university days, everyday moments and academic milestones. Each chapter has its own rhythm. Open any piece for photos, video and the story behind it.",
++        "Studio renders, commercial projects and creative explorations. Open any piece for photos, video and the story behind it.",
+       show: true,
+     },
+     { id: "about", label: "About", title: "", accent: "", intro: "", show: true },
+@@ -1020,7 +1021,7 @@ function merge(saved: Partial<Content> | null): Content {
+     if (!savedSecs.some((x) => x.id === d.id))
+       savedSecs.splice(Math.min(i, savedSecs.length), 0, d);
+   });
+-  out.sections = savedSecs.length ? savedSecs : defaultContent.sections;
++  out.sections = (savedSecs.length ? savedSecs : defaultContent.sections).map(s => s.id === "archive" && s.intro === "Studio renders, university days, everyday moments and academic milestones. Each chapter has its own rhythm. Open any piece for photos, video and the story behind it." ? { ...s, intro: "Studio renders, commercial projects and creative explorations. Open any piece for photos, video and the story behind it." } : s);
+   out.films = saved.films ?? [];
+   out.filmKinds = saved.filmKinds?.length ? saved.filmKinds : defaultContent.filmKinds;
+   out.blog = { ...defaultContent.blog, ...(saved.blog ?? {}) };
+@@ -1160,7 +1161,7 @@ export function useSeo(c: Content) {
+           "@type": "ItemList",
+           name: "Portfolio works",
+           itemListElement: c.works
+-            .filter((w) => w.visible && (c.sections.some(s => s.id === "archive" && s.show) || w.featured))
++            .filter((w) => w.visible && !isAcademicWork(w) && (c.sections.some(s => s.id === "archive" && s.show) || w.featured))
+             .map((w, i) => ({
+               "@type": "ListItem",
+               position: i + 1,
+diff --git a/src/creativeConfig.ts b/src/creativeConfig.ts
+index 2550a53..bb42f71 100644
+--- a/src/creativeConfig.ts
++++ b/src/creativeConfig.ts
+@@ -1,3 +1,4 @@
++import { isAcademicWork } from "./workClassification";
+ export type Collection = { title: string; description: string; slugs: string; visible: boolean };
+ export type PublicAsset = { title: string; description: string; url: string; preview: string; license: string; visible: boolean };
+ export type CreativeSettings = { exhibition: boolean; collectionsEnabled: boolean; assetsEnabled: boolean; presentation: boolean; themes: boolean; portalEnabled: boolean; sinhala: boolean; sinhalaTitle: string; sinhalaIntro: string; sinhalaAbout: string; collections: Collection[]; assets: PublicAsset[] };
+@@ -17,8 +18,8 @@ export function normalizeCreative(v: unknown): CreativeSettings {
+   out.assets = Array.isArray(o.assets) ? o.assets.filter(x=>x && typeof x==='object').slice(0,100).map(x=>({title:text(x.title,120),description:text(x.description),url:publicUrl(x.url),preview:publicUrl(x.preview),license:text(x.license,300),visible:x.visible===true})) : [];
+   return out;
+ }
+-export function collectionProjects<T extends {slug?:string;visible:boolean;caseStudyEnabled?:boolean}>(slugs:string, works:T[]):T[] {
+-  const bySlug = new Map(works.filter(w=>w.visible && w.caseStudyEnabled!==false && w.slug).map(w=>[w.slug!,w]));
++export function collectionProjects<T extends {slug?:string;visible:boolean;caseStudyEnabled?:boolean;category?:string}>(slugs:string, works:T[]):T[] {
++  const bySlug = new Map(works.filter(w=>w.visible && !isAcademicWork(w) && w.caseStudyEnabled!==false && w.slug).map(w=>[w.slug!,w]));
+   return [...new Set(slugs.split(/[,\n]+/).map(s=>s.trim()).filter(Boolean))].flatMap(s=>{const w=bySlug.get(s);return w?[w]:[];});
+ }
+ export const themePresets = { original: null, glacier: {accent:'#73ddff',ink:'#091219',panel:'#12212b'}, amber:{accent:'#ffd083',ink:'#100d0b',panel:'#211913'}, violet:{accent:'#c7b6ff',ink:'#100d19',panel:'#1e182c'} } as const;
+diff --git a/src/index.css b/src/index.css
+index e48cd7e..cfb6858 100644
+--- a/src/index.css
++++ b/src/index.css
+@@ -23,13 +23,8 @@
+     color: #f2f2f5;
+     font-family: var(--font-sans);
+   }
+-  @media (pointer: fine) {
+-    body,
+-    a,
+-    button {
+-      cursor: none;
+-    }
+-  }
++  /* Never hide the native pointer: standalone routes and dialogs may not mount the custom effect. */
++  :where(a[href], button:not(:disabled), summary) { cursor: pointer; }
+   ::selection {
+     background: var(--color-acid);
+     color: #000;
+@@ -44,6 +39,7 @@
+   left: 0;
+   z-index: 100;
+   pointer-events: none;
++  opacity: 0;
+   border-radius: 999px;
+ }
+ .cursor-dot {
+@@ -59,6 +55,7 @@
+   border: 1px solid color-mix(in srgb, var(--color-acid) 60%, transparent);
+   transition: width 0.25s, height 0.25s, margin 0.25s, background 0.25s;
+ }
++.cursor-ring[data-active="true"] { opacity: 1; }
+ .cursor-ring.big {
+   width: 42px;
+   height: 42px;
+diff --git a/src/sitemap.ts b/src/sitemap.ts
+index 006dd23..33d7845 100644
+--- a/src/sitemap.ts
++++ b/src/sitemap.ts
+@@ -1,3 +1,4 @@
++import { isAcademicWork } from "./workClassification";
+ import { commercialPath, pageKinds, publicPages } from "./commercialConfig";
+ import { projectPath } from "./projectRoutes";
+ import { absoluteUrl, canonicalUrl, siteOrigin, validCanonicalOrigin } from "./seoUrls";
+@@ -5,7 +6,8 @@ import { absoluteUrl, canonicalUrl, siteOrigin, validCanonicalOrigin } from "./s
+ export type SitemapContent = {
+   seo: { siteUrl: string };
+   commercial?: unknown;
+-  works: { visible: boolean; caseStudyEnabled?: boolean; slug?: string; image?: string }[];
++  sections?: { id: string; show: boolean }[];
++  works: { visible: boolean; category?: string; caseStudyEnabled?: boolean; slug?: string; image?: string }[];
+ };
+ export type SitemapPost = { slug: string; status: string; publishedAt: string; updatedAt?: string; noindex?: boolean; canonical?: string; cover?: string };
+ const slugOk = (value: string | undefined): value is string => !!value && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+@@ -23,9 +25,10 @@ export function buildSitemap(content: SitemapContent, posts: SitemapPost[], now
+     entries.set(loc, { image: image ? absoluteUrl(image, origin) : undefined, lastmod: Number.isFinite(parsed) && parsed <= now ? new Date(parsed).toISOString() : undefined });
+   };
+   add("/"); add("/blog"); add("/privacy");
+-  if (content.works.some(w => w.visible && w.caseStudyEnabled !== false && slugOk(w.slug))) add("/work");
++  if (content.sections?.some(s => s.id === "about" && s.show)) add("/about");
++  if (content.works.some(w => w.visible && !isAcademicWork(w) && w.caseStudyEnabled !== false && slugOk(w.slug))) add("/work");
+   for (const work of content.works) {
+-    if (work.visible && work.caseStudyEnabled !== false && slugOk(work.slug)) add(projectPath(work.slug), work.image);
++    if (work.visible && !isAcademicWork(work) && work.caseStudyEnabled !== false && slugOk(work.slug)) add(projectPath(work.slug), work.image);
+   }
+   const commercial = publicPages(content.commercial);
+   for (const kind of pageKinds) if (commercial.some(p=>p.kind===kind)) add(`/${kind}`);
+diff --git a/src/workClassification.ts b/src/workClassification.ts
+new file mode 100644
+index 0000000..35c8775
+--- /dev/null
++++ b/src/workClassification.ts
+@@ -0,0 +1,4 @@
++/** Academic entries share the legacy CMS works array, but are not commercial projects. */
++export function isAcademicWork(work: { category?: string } | null | undefined): boolean {
++  return typeof work?.category === "string" && work.category.trim().toLowerCase() === "academic";
++}

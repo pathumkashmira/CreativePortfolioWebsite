@@ -1,3 +1,4 @@
+import { isAcademicWork } from "./workClassification";
 import CommercialAdmin from "./CommercialAdmin";
 import { normalizeCommercial } from "./commercialConfig";
 import { AboutPortraitFigure } from "./AboutPortrait";
@@ -422,7 +423,7 @@ function Overview({ stats, draft, go }: { stats: Stats | null; draft: Content; g
     ["Social links added", draft.links.some((l) => l.url)],
     ["Share image set", !!draft.seo.ogImage],
     ["Meta description is 70–160 characters", draft.seo.description.length >= 70 && draft.seo.description.length <= 160],
-    ["At least 3 visible works", draft.works.filter((w) => w.visible).length >= 3],
+    ["At least 3 visible works", draft.works.filter((w) => w.visible && !isAcademicWork(w)).length >= 3],
     ["Article links added", draft.articles.every((a) => a.url)],
   ] as const;
   return (
@@ -432,7 +433,7 @@ function Overview({ stats, draft, go }: { stats: Stats | null; draft: Content; g
           ["Total page views", stats?.totalViews ?? "—"],
           ["Messages", stats?.messages ?? "—"],
           ["Unread", stats?.unread ?? "—"],
-          ["Visible works (draft)", draft.works.filter((w) => w.visible).length],
+          ["Visible works (draft)", draft.works.filter((w) => w.visible && !isAcademicWork(w)).length],
         ].map(([k, v]) => (
           <div className="rounded-2xl border border-white/10 bg-panel p-5" key={String(k)}>
             <p className="font-mono text-[11px] uppercase tracking-widest text-white/50">{k}</p>
@@ -589,6 +590,7 @@ function WorksPanel({ draft, setDraft, token, notify }: { draft: Content; setDra
   const count = (id: string) => draft.works.filter((w) => w.category === id).length;
   return (
     <div className="grid gap-5">
+      <p className="text-sm text-white/60">Academic entries appear under About → Education &amp; qualifications, not in project galleries or case studies. Keep their Academic category to preserve this separation.</p>
       <div className="flex flex-wrap items-center gap-2">
         {[{ id: "all", name: "All" }, ...draft.categories].map((c) => (
           <button className={`rounded-full border px-4 py-2 text-sm transition ${cat === c.id ? "border-acid bg-acid font-semibold text-black" : "border-white/20 text-white/70 hover:border-acid hover:text-acid"}`} key={c.id} onClick={() => setCat(c.id)} type="button">
@@ -604,7 +606,7 @@ function WorksPanel({ draft, setDraft, token, notify }: { draft: Content; setDra
           { key: "highlight", label: "Highlight badge", hint: "e.g. Award winner, Best project. Leave empty for none" },
           { key: "year", label: "Year / date" }, { key: "location", label: "Location", hint: "optional" },
           { key: "description", label: "Description / story", type: "textarea" },
-          { key: "caseStudyEnabled", label: "Enable full project case study page", type: "bool" },
+          { key: "caseStudyEnabled", label: "Enable full project case study page", hint: "Creative projects only; ignored for Academic entries.", type: "bool" },
           { key: "slug", label: "Project URL slug", hint: "Auto-generated when published if empty. Changing a published slug breaks old links." },
           { key: "caseClient", label: "Client / context", hint: "Use an approved name, Personal project, or leave blank" },
           { key: "caseRole", label: "Your role", hint: "e.g. 3D artist / creative direction" },

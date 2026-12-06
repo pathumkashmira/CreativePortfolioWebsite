@@ -1,3 +1,4 @@
+import { isAcademicWork } from "./workClassification";
 import { coverImageProps, optimizedCover } from "./coverImages";
 import { trackEvent } from "./analytics";
 import { useReducedMotion } from "./Motion";
@@ -319,8 +320,8 @@ const LAYOUT: Record<string, (p: { items: Work[]; onOpen: Open }) => ReactNode> 
 /* ================= section ================= */
 export default function Archive({ n, s }: { n: string; s: Section }) {
   const { works, categories } = useContent();
-  const visible = useMemo(() => works.filter((w) => w.visible), [works]);
-  const cats = categories; // every category is shown, even before it has works
+  const visible = useMemo(() => works.filter((w) => w.visible && !isAcademicWork(w)), [works]);
+  const cats = useMemo(() => categories.filter(c => !isAcademicWork({ category: c.id })), [categories]);
   const highlights = useMemo(() => visible.filter((w) => w.highlight), [visible]);
   const [active, setActive] = useState("all");
   const [query, setQuery] = useState("");
@@ -348,7 +349,7 @@ export default function Archive({ n, s }: { n: string; s: Section }) {
 
   const chapters: { cat: Pick<Category, "id" | "name" | "description" | "layout">; items: Work[] }[] =
     active === "highlights"
-      ? [{ cat: { id: "highlights", name: "Highlights", description: "Standout pieces and milestones from every category.", layout: "bento" }, items: filtered.filter(w=>w.highlight) }]
+      ? [{ cat: { id: "highlights", name: "Highlights", description: "Standout creative projects from every portfolio category.", layout: "bento" }, items: filtered.filter(w=>w.highlight) }]
       : (active === "all" ? cats : cats.filter((c) => c.id === active)).map((c) => ({ cat: c, items: filtered.filter((w) => w.category === c.id) }));
 
   const chips = [{ id: "all", name: "All projects", n: filtered.length }, ...(highlights.length ? [{ id: "highlights", name: "★ Highlights", n: filtered.filter(w=>w.highlight).length }] : []), ...cats.map((c) => ({ id: c.id, name: c.name, n: filtered.filter((w) => w.category === c.id).length }))];

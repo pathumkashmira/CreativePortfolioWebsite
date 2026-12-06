@@ -1,3 +1,4 @@
+import { isAcademicWork } from "./workClassification";
 export type Collection = { title: string; description: string; slugs: string; visible: boolean };
 export type PublicAsset = { title: string; description: string; url: string; preview: string; license: string; visible: boolean };
 export type CreativeSettings = { exhibition: boolean; collectionsEnabled: boolean; assetsEnabled: boolean; presentation: boolean; themes: boolean; portalEnabled: boolean; sinhala: boolean; sinhalaTitle: string; sinhalaIntro: string; sinhalaAbout: string; collections: Collection[]; assets: PublicAsset[] };
@@ -17,8 +18,8 @@ export function normalizeCreative(v: unknown): CreativeSettings {
   out.assets = Array.isArray(o.assets) ? o.assets.filter(x=>x && typeof x==='object').slice(0,100).map(x=>({title:text(x.title,120),description:text(x.description),url:publicUrl(x.url),preview:publicUrl(x.preview),license:text(x.license,300),visible:x.visible===true})) : [];
   return out;
 }
-export function collectionProjects<T extends {slug?:string;visible:boolean;caseStudyEnabled?:boolean}>(slugs:string, works:T[]):T[] {
-  const bySlug = new Map(works.filter(w=>w.visible && w.caseStudyEnabled!==false && w.slug).map(w=>[w.slug!,w]));
+export function collectionProjects<T extends {slug?:string;visible:boolean;caseStudyEnabled?:boolean;category?:string}>(slugs:string, works:T[]):T[] {
+  const bySlug = new Map(works.filter(w=>w.visible && !isAcademicWork(w) && w.caseStudyEnabled!==false && w.slug).map(w=>[w.slug!,w]));
   return [...new Set(slugs.split(/[,\n]+/).map(s=>s.trim()).filter(Boolean))].flatMap(s=>{const w=bySlug.get(s);return w?[w]:[];});
 }
 export const themePresets = { original: null, glacier: {accent:'#73ddff',ink:'#091219',panel:'#12212b'}, amber:{accent:'#ffd083',ink:'#100d0b',panel:'#211913'}, violet:{accent:'#c7b6ff',ink:'#100d19',panel:'#1e182c'} } as const;

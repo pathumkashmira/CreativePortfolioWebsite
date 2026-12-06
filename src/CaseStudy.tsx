@@ -1,3 +1,4 @@
+import { isAcademicWork } from "./workClassification";
 import RenderCompare from "./RenderCompare";
 import { coverImageProps, optimizedCover } from "./coverImages";
 import { trackEvent } from "./analytics";
@@ -74,8 +75,10 @@ function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, n
 
 export default function CaseStudy({ slug }: { slug: string }) {
   const { content: c, loaded } = useContentCtx();
-  const works = c.works.filter(w => w.visible && w.caseStudyEnabled !== false);
+  const works = c.works.filter(w => w.visible && !isAcademicWork(w) && w.caseStudyEnabled !== false);
   const work = works.find(w => w.slug === slug);
+  const moved = loaded && c.sections.some(s => s.id === "about" && s.show) && c.works.some(w => w.visible && isAcademicWork(w) && w.slug === slug);
+  useEffect(() => { if (moved) location.replace("/about#education"); }, [moved]);
   const tracked = useRef(false);
   useEffect(() => { if (loaded && work && !tracked.current) { tracked.current = true; trackEvent("project", work.slug || ""); } }, [loaded, work]);
   const name = `${c.hero.first} ${c.hero.last}`;
@@ -98,6 +101,7 @@ export default function CaseStudy({ slug }: { slug: string }) {
     ["Deliverables", work.caseDeliverables], ["Location", work.location], ["Geometry", work.polygons],
   ].filter(([, val]) => val?.trim()) : [];
   const related = work ? works.filter(w => w.slug !== work.slug).sort((a,b) => Number(b.category === work.category) - Number(a.category === work.category)).slice(0,3) : [];
+  if (moved) return <main className="mx-auto max-w-3xl px-5 py-24"><h1 className="text-3xl font-semibold">Education &amp; qualifications</h1><a href="/about#education" className="mt-5 inline-block text-acid underline">This entry has moved to the professional profile →</a></main>;
   return (
     <main className="min-h-screen text-white">
       <nav className="sticky top-0 z-50 border-b border-white/10 bg-ink/85 backdrop-blur-md">

@@ -1,3 +1,4 @@
+import { isAcademicWork } from "./workClassification";
 import { normalizeCommercial, type CommercialSettings } from "./commercialConfig";
 import { projectPath } from "./projectRoutes";
 import { normalizeCreative, type CreativeSettings } from "./creativeConfig";
@@ -406,7 +407,7 @@ export const defaultContent: Content = {
       title: "Everything I make,",
       accent: "and everything I live.",
       intro:
-        "Studio renders, university days, everyday moments and academic milestones. Each chapter has its own rhythm. Open any piece for photos, video and the story behind it.",
+        "Studio renders, commercial projects and creative explorations. Open any piece for photos, video and the story behind it.",
       show: true,
     },
     { id: "about", label: "About", title: "", accent: "", intro: "", show: true },
@@ -1020,7 +1021,7 @@ function merge(saved: Partial<Content> | null): Content {
     if (!savedSecs.some((x) => x.id === d.id))
       savedSecs.splice(Math.min(i, savedSecs.length), 0, d);
   });
-  out.sections = savedSecs.length ? savedSecs : defaultContent.sections;
+  out.sections = (savedSecs.length ? savedSecs : defaultContent.sections).map(s => s.id === "archive" && s.intro === "Studio renders, university days, everyday moments and academic milestones. Each chapter has its own rhythm. Open any piece for photos, video and the story behind it." ? { ...s, intro: "Studio renders, commercial projects and creative explorations. Open any piece for photos, video and the story behind it." } : s);
   out.films = saved.films ?? [];
   out.filmKinds = saved.filmKinds?.length ? saved.filmKinds : defaultContent.filmKinds;
   out.blog = { ...defaultContent.blog, ...(saved.blog ?? {}) };
@@ -1160,7 +1161,7 @@ export function useSeo(c: Content) {
           "@type": "ItemList",
           name: "Portfolio works",
           itemListElement: c.works
-            .filter((w) => w.visible && (c.sections.some(s => s.id === "archive" && s.show) || w.featured))
+            .filter((w) => w.visible && !isAcademicWork(w) && (c.sections.some(s => s.id === "archive" && s.show) || w.featured))
             .map((w, i) => ({
               "@type": "ListItem",
               position: i + 1,

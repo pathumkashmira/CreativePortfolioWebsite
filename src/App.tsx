@@ -1,3 +1,4 @@
+import { isAcademicWork } from "./workClassification";
 import { parseCommercialPath, publicPages } from "./commercialConfig";
 import CommercialLinks from "./CommercialLinks";
 import { projectSlugFromPath } from "./projectRoutes";
@@ -154,7 +155,7 @@ function SectionHead({ n, s, className = "" }: { n: string; s: Section; classNam
 function Gallery({ n, s }: { n: string; s: Section }) {
   const { works: allWorks, categories } = useContent();
   const reduced = useReducedMotion();
-  const works = allWorks.filter((w) => w.visible && w.featured);
+  const works = allWorks.filter((w) => w.visible && !isAcademicWork(w) && w.featured);
   const outer = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -495,7 +496,7 @@ function Site() {
     && (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0)
     && (x.id !== "playground" || labModels.length > 0));
   const num = (id: string) => String(sections.findIndex((x) => x.id === id) + 1).padStart(2, "0");
-  const navigationTargets = [...sections.filter((s) => s.id !== "featured" || c.works.some((w) => w.visible && w.featured)).map((s) => s.id), ...(hasShowreel && reel.showSection ? ["showreel"] : []), ...creativeTargets(c), ...new Set(publicPages(c.commercial).map(p=>`commercial-${p.kind}`)), ...(c.commercial?.productStudio?["product-studio"]:[])];
+  const navigationTargets = [...sections.filter((s) => s.id !== "featured" || c.works.some((w) => w.visible && !isAcademicWork(w) && w.featured)).map((s) => s.id), ...(hasShowreel && reel.showSection ? ["showreel"] : []), ...creativeTargets(c), ...new Set(publicPages(c.commercial).map(p=>`commercial-${p.kind}`)), ...(c.commercial?.productStudio?["product-studio"]:[])];
 
   const render: Record<string, (s: Section) => ReactNode> = {
     clients: (s) => (
@@ -642,6 +643,7 @@ function Site() {
             </div>
           </Reveal>
         </div>
+        {c.works.some(w => w.visible && isAcademicWork(w)) && <a href="/about#education" className="mt-10 inline-flex rounded-full border border-white/20 px-5 py-3 text-sm font-medium text-acid hover:border-acid">Education & qualifications ↗</a>}
         <ResourceCards resources={c.resources} />
       </section>
     ),
