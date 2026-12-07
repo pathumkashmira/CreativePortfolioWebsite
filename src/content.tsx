@@ -1,3 +1,4 @@
+import { normalizeAssetType, type AssetType } from "./sceneAssetPolicy";
 import { isAcademicWork } from "./workClassification";
 import { normalizeCommercial, type CommercialSettings } from "./commercialConfig";
 import { projectPath } from "./projectRoutes";
@@ -146,6 +147,8 @@ export type LabModel = {
   url: string;
   poster: string;
   visible: boolean;
+  assetType?: AssetType;
+  disableHero?: boolean;
   disableMaterials?: boolean;
   disableParts?: boolean;
 };
@@ -1000,6 +1003,8 @@ function merge(saved: Partial<Content> | null): Content {
         url: reviewText(m.url),
         poster: reviewText(m.poster),
         visible: m.visible === true,
+        assetType: normalizeAssetType(m.assetType),
+        disableHero: m.disableHero === true,
         disableMaterials: m.disableMaterials === true,
         disableParts: m.disableParts === true,
       })) : [];

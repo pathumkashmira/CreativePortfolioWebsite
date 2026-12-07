@@ -3,7 +3,7 @@ import type { Content, LabModel } from "./content";
 const files = import.meta.glob<string>("./assets/models/**/*.glb", { eager: true, query: "?url", import: "default" });
 const posters = import.meta.glob<string>("./assets/model-previews/**/*.{webp,png,jpg,jpeg}", { eager: true, query: "?url", import: "default" });
 // Optional per-file overrides for local bundled models; use the path relative to assets/models.
-const bundledFeatureOverrides: Record<string, Pick<LabModel, "disableMaterials" | "disableParts">> = {
+const bundledFeatureOverrides: Record<string, Pick<LabModel, "disableMaterials" | "disableParts" | "assetType" | "disableHero">> = {
   // "example.glb": { disableMaterials: true, disableParts: true },
 };
 const bundledModels: LabModel[] = Object.entries(files).sort(([a], [b]) => a.localeCompare(b)).map(([path, url]) => {

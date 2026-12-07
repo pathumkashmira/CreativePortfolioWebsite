@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { nextShape, morphProgress } from "./particleMotion";
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { loadModel } from "./modelLoader";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 export type HeroVariant = "liquid" | "particles" | "knot" | "particle-cinema";
@@ -210,7 +210,6 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
   // Temporary, clean geometric placeholders only while real files load.
   const fallback = [makeShape([new THREE.SphereGeometry(2,64,48)]),makeShape([new THREE.TorusKnotGeometry(1.3,.45,160,24)],.2)];
   let current = fallback[0], next = fallback[1];
-  const loader = new GLTFLoader();
   const bundledSources = Object.entries(bundledModels).sort(([a],[b]) => a.localeCompare(b)).map(([path,url]) => ({ url, ...(MODEL_ROTATIONS[path.split("/").pop() || ""] || {}) }));
   const candidates: { url: string; yaw?: number; pitch?: number; roll?: number }[] = [
     ...(modelUrls ? modelUrls.map(url => bundledSources.find(source => source.url === url) ?? { url }) : bundledSources),
@@ -225,10 +224,10 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
   }
   // A failed or stalled remote model must not permanently block the rest of the queue.
   function loadWithDeadline(url: string) {
-    return new Promise<Awaited<ReturnType<GLTFLoader["loadAsync"]>>>((resolve, reject) => {
+    return new Promise<Awaited<ReturnType<typeof loadModel>>>((resolve, reject) => {
       let expired = false;
       const timer = window.setTimeout(() => { expired = true; reject(new Error("Model load timed out")); }, 45000);
-      loader.loadAsync(url).then(gltf => {
+      loadModel(url).then(gltf => {
         window.clearTimeout(timer);
         if (expired) releaseSource(gltf.scene); else resolve(gltf);
       }, error => { window.clearTimeout(timer); if (!expired) reject(error); });
@@ -246,6 +245,11 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
         if (disposed) return;
         const gltf = await loadWithDeadline(source.url); root = gltf.scene;
         if (disposed) continue;
+        // A complete scene or animated character is not a static product silhouette.
+        // Exclude even legacy/auto assets if they contain authored cameras/lights/animation.
+        let fullScene = gltf.cameras.length > 0 || gltf.animations.length > 0;
+        root.traverse(o => { if (o instanceof THREE.Light || o instanceof THREE.Camera) fullScene = true; });
+        if (fullScene) continue;
         root.updateMatrixWorld(true);
         const correction = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(source.pitch ?? 0), THREE.MathUtils.degToRad(source.yaw ?? 0), THREE.MathUtils.degToRad(source.roll ?? 0)));
         root.traverse(o => {

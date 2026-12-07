@@ -16,6 +16,7 @@ import { MotionProvider, useReducedMotion } from "./Motion";
 import { ResourceCards, ResourceFooterLinks } from "./Resources";
 import Playground from "./Playground";
 import { getLabModels } from "./LabModels";
+import { heroAssetAllowed } from "./sceneAssetPolicy";
 import { TestimonialGrid, visibleTestimonials } from "./Testimonials";
 import { CollaborationGrid, visibleCollaborations } from "./Clients";
 
@@ -490,7 +491,7 @@ function Site() {
   }, []);
 
   const labModels = useMemo(() => getLabModels(c), [c.labModels, c.labIncludeBundled]);
-  const heroModelUrls = useMemo(() => labModels.map(model => model.url), [labModels]);
+  const heroModelUrls = useMemo(() => labModels.filter(heroAssetAllowed).map(model => model.url), [labModels]);
   const sections = c.sections.filter((x) => x.show
     && (x.id !== "clients" || visibleCollaborations(c.collaborations).length > 0)
     && (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0)

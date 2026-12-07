@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { appliesMaterialOverride, type CameraView, type LabStats, type Mode, type ViewerActions, type ViewerSettings, type MaterialChoice, type MaterialSettings, type LabPart } from "./LabModes";
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { loadModel } from "./modelLoader";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { MeshSurfaceSampler } from "three/examples/jsm/math/MeshSurfaceSampler.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -265,7 +265,7 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
     onMaterials([]);
     onParts([]); onSelection("");
     onStatus("Loading 3D model…");
-    new GLTFLoader().loadAsync(url, event => { if (!disposed && !contextLost && event.total > 0) onStatus(`Loading 3D model… ${Math.min(99, Math.round(event.loaded / event.total * 100))}%`); }).then(gltf => {
+    loadModel(url, event => { if (!disposed && !contextLost && event.total > 0) onStatus(event.loaded >= event.total ? `Decoding 3D model…` : `Loading 3D model… ${Math.min(99,Math.round(event.loaded/event.total*100))}%`); }).then(gltf => {
       if (disposed || contextLost) { disposeSource(gltf.scene); return; }
       const source = gltf.scene;
       source.updateMatrixWorld(true);

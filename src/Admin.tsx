@@ -1027,12 +1027,14 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
               { key:"url", label:"GLB model file", type:"model", wide:true },
               { key:"poster", label:"Preview image (recommended)", type:"image", hint:"16:10 WebP or PNG, e.g. 800 × 500" },
               { key:"visible", label:"Show on website", type:"bool" },
+              { key:"assetType", label:"Asset type", type:"select", choices:[{value:"auto",label:"Auto / legacy"},{value:"model",label:"Individual model"},{value:"scene",label:"Full scene"},{value:"character",label:"Animated character"},{value:"configurator",label:"Product configurator"}] },
+              { key:"disableHero", label:"Exclude from Hero particle morphing", type:"bool" },
               { key:"disableMaterials", label:"Hide Material Studio for this model", type:"bool" },
               { key:"disableParts", label:"Hide part inspection for this model", type:"bool" },
             ]} />
           </Card>
           <Card title="Bundled models">
-            <div className="flex items-center justify-between gap-4"><div><p className="text-sm font-semibold">Include models from src/assets/models</p><p className="mt-1 text-xs text-white/50">Keep the original automatic detection, or disable it to show only the models managed above. This setting does not change the Hero animation.</p></div><button type="button" aria-pressed={draft.labIncludeBundled} className={btnGhost} onClick={()=>p("labIncludeBundled")(!draft.labIncludeBundled)}>{draft.labIncludeBundled?"Included":"Excluded"}</button></div>
+            <div className="flex items-center justify-between gap-4"><div><p className="text-sm font-semibold">Include models from src/assets/models</p><p className="mt-1 text-xs text-white/50">Keep the original automatic detection, or disable it to show only the models managed above. This setting also affects the bundled models offered to the Hero.</p></div><button type="button" aria-pressed={draft.labIncludeBundled} className={btnGhost} onClick={()=>p("labIncludeBundled")(!draft.labIncludeBundled)}>{draft.labIncludeBundled?"Included":"Excluded"}</button></div>
           </Card>
         </div>;
       case "testimonials":

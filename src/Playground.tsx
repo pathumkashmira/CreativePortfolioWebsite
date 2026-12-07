@@ -15,7 +15,7 @@ function ModelPoster({ model, className = "" }: { model: LabModel; className?: s
       <svg aria-hidden="true" viewBox="0 0 100 100" className="h-20 w-20 text-acid sm:h-24 sm:w-24" fill="none" stroke="currentColor" strokeWidth="1"><path d="M50 8 90 29 90 72 50 93 10 72 10 29Z M50 50V93 M10 29 50 50 90 29 M50 8V50 M10 72 90 29 M90 72 10 29"/><circle cx="50" cy="50" r="47" strokeDasharray="1 5" opacity=".5"/></svg>
       <span className="font-mono text-[10px] uppercase tracking-widest text-white/55">GLB / interactive asset</span>
     </div>}
-    <span className="absolute left-3 top-3 rounded-full border border-white/20 bg-black/70 px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-white/80">GLB · 3D</span>
+    <span className="absolute left-3 top-3 rounded-full border border-white/20 bg-black/70 px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-white/80">{model.assetType === "scene" ? "GLB · Scene" : model.assetType === "character" ? "GLB · Character" : "GLB · 3D"}</span>
   </div>;
 }
 
@@ -77,7 +77,7 @@ export default function Playground({ accent, models }: { accent: string; models:
   }, [selected, model?.id]);
   const open = (m: LabModel, e: React.MouseEvent<HTMLButtonElement>) => {
     lastTrigger.current = e.currentTarget;
-    if (selected !== m.id) { setStatus("Loading 3D model…"); setStats(null); setMaterials([]); setParts([]); setPart(""); setIsolated(""); setPartSearch(""); setFullscreenError(""); setSelected(m.id); setStudioTab("scene"); resetStudio(); }
+    if (selected !== m.id) { setStatus("Loading 3D model…"); setStats(null); setMaterials([]); setParts([]); setPart(""); setIsolated(""); setPartSearch(""); setFullscreenError(""); setSelected(m.id); setStudioTab(m.assetType === "model" || m.assetType === "configurator" ? "model" : "scene"); resetStudio(); }
     else viewport.current?.scrollIntoView({ block: "start" });
   };
   useEffect(()=>{if(mode==="Particles"||isolated){setExploded(0);actions.current?.explode(0);}},[mode,isolated]);
