@@ -1,6 +1,6 @@
 import { publicPages } from "./commercialConfig";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, useContent } from "./content";
+import { api, useContentCtx } from "./content";
 
 const steps = ["Scope", "Project brief", "Contact", "Review"] as const;
 const other = "Something else";
@@ -21,8 +21,8 @@ export function validReference(value: string) {
   try { const u = new URL(value.trim()); return ["https:", "http:"].includes(u.protocol) && !!u.hostname && !u.username && !u.password; } catch { return false; }
 }
 
-export default function ProjectInquiry({initialService="", initialBudget="", initialDetails=""}: {initialService?:string; initialBudget?:string; initialDetails?:string} = {}) {
-  const c = useContent();
+export default function ProjectInquiry({initialService="", initialBudget="", initialDetails="", allowSearchPrefill=false}: {initialService?:string; initialBudget?:string; initialDetails?:string; allowSearchPrefill?:boolean} = {}) {
+  const {content:c,loaded} = useContentCtx();
   const options = [...new Set([...c.services.map(s => s.name), ...c.capabilities.map(s => s.title), ...publicPages(c.commercial).filter(p=>p.kind==="services").map(p=>p.title)].map(s => s.trim()).filter(s => s && s !== other && s.length <= 120)), other];
   const optionKey = JSON.stringify(options);
   const [brief, setBrief] = useState<Brief>(()=>({...initial, service:options.includes(initialService)?initialService:"", budget:initialBudget.slice(0,120), details:initialDetails.slice(0,3000)}));
@@ -49,6 +49,14 @@ export default function ProjectInquiry({initialService="", initialBudget="", ini
     window.addEventListener("pk-prefill", onPrefill);
     return () => window.removeEventListener("pk-prefill", onPrefill);
   }, [optionKey]);
+  useEffect(()=>{
+    if (!allowSearchPrefill || !loaded) return;
+    let service = '';
+    try { service = sessionStorage.getItem('pk-inquiry-service') || ''; sessionStorage.removeItem('pk-inquiry-service'); } catch { return; }
+    if (!service || service.length > 120) return;
+    const available: string[] = JSON.parse(optionKey);
+    setBrief(b=>b.service ? b : {...b,service:available.includes(service)?service:other,details:b.details || `Hi, I'm interested in ${service}.`});
+  },[allowSearchPrefill,loaded,optionKey]);
   const message = formatInquiry(brief);
   const mailto = `mailto:${c.profile.email}?subject=${encodeURIComponent(`Project inquiry: ${brief.service}`)}&body=${encodeURIComponent(`${message}\n\n${brief.name.trim()} (${brief.email.trim()})`)}`;
 

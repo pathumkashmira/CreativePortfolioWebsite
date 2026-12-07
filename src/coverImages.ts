@@ -2,7 +2,7 @@
  *  Do not rewrite remote CMS URLs, other files, or the original stored image path.
  */
 function builtInStem(src: string | undefined): string | undefined {
-  return src?.match(/^\/works\/([1-6])\.png$/)?.[1];
+  return src?.match(/^\/works\/([1-6])\.(?:png|webp)$/)?.[1];
 }
 export function optimizedCover(src?: string): string | undefined {
   const stem = builtInStem(src);

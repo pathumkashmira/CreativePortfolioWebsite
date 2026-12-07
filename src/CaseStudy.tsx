@@ -23,7 +23,7 @@ function CaseMedia({ work }: { work: Work }) {
           : <video autoPlay controls playsInline className="max-h-[75vh] w-full" poster={optimizedCover(work.image || undefined)} src={video} />
       ) : (
         <>
-          {work.image ? <img alt={`${work.title} — project cover`} className="max-h-[75vh] w-full object-contain" {...coverImageProps(work.image, "(min-width: 1280px) 1152px, 100vw")} /> : <div className="aspect-video bg-panel" />}
+          {work.image ? <img alt={`${work.title} — project cover`} className="max-h-[75vh] w-full object-contain" fetchPriority="high" {...coverImageProps(work.image, "(min-width: 1280px) 1152px, 100vw")} /> : <div className="aspect-video bg-panel" />}
           {video && <button aria-label={`Play ${work.title} video`} className="absolute inset-0 flex items-center justify-center bg-black/30 transition hover:bg-black/50" onClick={() => setPlay(true)} type="button"><span className="flex h-16 w-16 items-center justify-center rounded-full bg-acid text-xl text-black md:h-20 md:w-20">▶</span></button>}
         </>
       )}
@@ -104,12 +104,7 @@ export default function CaseStudy({ slug }: { slug: string }) {
   if (moved) return <main className="mx-auto max-w-3xl px-5 py-24"><h1 className="text-3xl font-semibold">Education &amp; qualifications</h1><a href="/about#education" className="mt-5 inline-block text-acid underline">This entry has moved to the professional profile →</a></main>;
   return (
     <main className="min-h-screen text-white">
-      <nav className="sticky top-0 z-50 border-b border-white/10 bg-ink/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1500px] items-center justify-between gap-4 px-5 md:px-10">
-          <a className="flex items-center gap-3 font-semibold" href="/"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-acid text-xs text-black">PK</span><span>pethum<span className="text-acid">.dev</span></span></a>
-          <a className="font-mono text-[10px] uppercase tracking-wider text-white/70 hover:text-acid" href={back}>← All work</a>
-        </div>
-      </nav>
+      <div className="mx-auto max-w-[1500px] px-5 pt-6 md:px-10"><a className="font-mono text-xs uppercase tracking-wider text-acid hover:underline" href={back}>← All work</a></div>
       {!loaded ? <p className="mx-auto max-w-5xl px-5 py-24 text-white/60" role="status">Loading project…</p> : !work ? (
         <section className="mx-auto max-w-3xl px-5 py-24"><p className={label}>Portfolio / 404</p><h1 className="mt-5 text-4xl font-semibold md:text-6xl">Project not found.</h1><p className="mt-5 text-white/65">This project may have been renamed or unpublished.</p><a className={`${button} mt-8`} href={back}>Return to portfolio ↗</a></section>
       ) : (

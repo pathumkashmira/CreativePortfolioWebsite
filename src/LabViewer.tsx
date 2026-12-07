@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { appliesMaterialOverride, type CameraView, type LabStats, type Mode, type ViewerActions, type ViewerSettings, type MaterialChoice, type MaterialSettings, type LabPart } from "./LabModes";
+import type { Configuration } from "./productConfiguration";
 import * as THREE from "three";
 import { loadModel } from "./modelLoader";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -77,13 +78,14 @@ function makeParticles(root: THREE.Object3D, color: string, count: number) {
   } finally { for (const entry of entries) entry.geometry.dispose(); samplingMaterial.dispose(); }
 }
 
-export default function Viewer({ url, accent, mode, settings, materialSettings, actions, onStatus, onStats, onMaterials, onParts, onSelection, allowParts }: { url: string; accent: string; mode: Mode; settings: ViewerSettings; materialSettings: MaterialSettings; actions: React.MutableRefObject<ViewerActions | null>; onStatus: (status: string) => void; onStats: (stats: LabStats | null) => void; onMaterials: (materials: MaterialChoice[]) => void; onParts: (parts: LabPart[]) => void; onSelection: (id: string) => void; allowParts: boolean }) {
+export default function Viewer({ url, accent, mode, settings, materialSettings, configuration, actions, onStatus, onStats, onMaterials, onParts, onSelection, allowParts }: { url: string; accent: string; mode: Mode; settings: ViewerSettings; materialSettings: MaterialSettings; configuration?: Configuration; actions: React.MutableRefObject<ViewerActions | null>; onStatus: (status: string) => void; onStats: (stats: LabStats | null) => void; onMaterials: (materials: MaterialChoice[]) => void; onParts: (parts: LabPart[]) => void; onSelection: (id: string) => void; allowParts: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const modeRef = useRef(mode);
   const settingsRef = useRef(settings);
   const materialRef = useRef(materialSettings);
+  const configurationRef = useRef(configuration);
   const refreshMaterial = useRef<(() => void) | null>(null);
-  useEffect(() => { materialRef.current = materialSettings; refreshMaterial.current?.(); }, [materialSettings]);
+  useEffect(() => { materialRef.current = materialSettings; configurationRef.current = configuration; refreshMaterial.current?.(); }, [materialSettings, configuration]);
   useEffect(() => { settingsRef.current = settings; actions.current?.settings(settings); }, [settings, actions]);
   useEffect(() => { modeRef.current = mode; actions.current?.mode(mode); }, [mode, actions]);
   useEffect(() => {
@@ -171,8 +173,12 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
     // Original mesh assignments remain available for a lossless reset.
     const solidMaterial = (material: THREE.Material): THREE.Material => {
       if (!(material instanceof THREE.MeshStandardMaterial)) return material;
-      const entry = editable.get(material), next = materialRef.current;
-      if (!entry || !appliesMaterialOverride(next, entry.id)) return material;
+      const entry = editable.get(material);
+      if (!entry) return material;
+      const overrides = configurationRef.current;
+      const configured = overrides?.[entry.id];
+      const next = overrides ? (configured ? { target: entry.id, ...configured } : null) : materialRef.current;
+      if (!next || !appliesMaterialOverride(next, entry.id)) return material;
       const copy = entry.clone ?? (entry.clone = material.clone());
       copy.color.copy(material.color);
       if (next.color !== null && /^#[0-9a-f]{6}$/i.test(next.color)) copy.color.set(next.color);

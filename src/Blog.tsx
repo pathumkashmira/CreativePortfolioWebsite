@@ -63,21 +63,7 @@ function Shell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-ink text-white">
       <Cursor />
       <ScrollBar />
-      <nav className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-ink/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1300px] items-center justify-between px-5 md:px-10">
-          <Link className="flex items-center gap-3 text-sm font-semibold" to="/">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-acid text-xs font-bold text-black">{(c.hero.first[0] ?? "P") + (c.hero.last[0] ?? "K")}</span>
-            <span className="hidden sm:block">{c.hero.first} {c.hero.last}</span>
-          </Link>
-          <div className="flex items-center gap-5 font-mono text-[11px] uppercase tracking-widest text-white/70 md:gap-8">
-            <a className="hover:text-acid" href="/">Home</a>
-            <a className="hidden hover:text-acid sm:block" href="/#work">Work</a>
-            <Link className="text-acid" to="/blog">Blog</Link>
-            <a className="rounded-full bg-white px-4 py-2 text-black transition hover:bg-acid" href="/#contact">Hire me</a>
-          </div>
-        </div>
-      </nav>
-      <div className="pt-16">{children}</div>
+      <div>{children}</div>
       <footer className="mt-24 border-t border-white/10 bg-black px-5 py-12 md:px-10">
         <div className="mx-auto flex max-w-[1300px] flex-col justify-between gap-6 md:flex-row md:items-center">
           <p className="font-mono text-[11px] uppercase tracking-widest text-white/50">© {new Date().getFullYear()} {c.hero.first} {c.hero.last} · {c.profile.location}</p>
@@ -95,7 +81,7 @@ export function PostCard({ p, big = false }: { p: Post; big?: boolean }) {
   return (
     <article className={`group relative overflow-hidden rounded-3xl border border-white/10 bg-panel transition-colors hover:border-acid/50 ${big ? "md:grid md:grid-cols-[1.2fr_1fr]" : ""}`}>
       <Link aria-label={p.title} className={`block overflow-hidden ${big ? "aspect-[16/10] md:aspect-auto" : "aspect-[16/10]"}`} to={`/blog/${p.slug}`}>
-        {p.cover ? <img alt={p.coverAlt || p.title} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy" src={p.cover} /> : <div className="h-full w-full bg-gradient-to-br from-panel to-ink" />}
+        {p.cover ? <img alt={p.coverAlt || p.title} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy" decoding="async" src={p.cover} /> : <div className="h-full w-full bg-gradient-to-br from-panel to-ink" />}
       </Link>
       <div className={`flex flex-col p-6 ${big ? "md:p-10" : ""}`}>
         <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] uppercase tracking-widest">
@@ -284,7 +270,7 @@ export function BlogPost({ slug }: { slug: string }) {
 
         {post.cover && (
           <div className="mx-auto max-w-[1300px] px-5 md:px-10">
-            <img alt={post.coverAlt} className="aspect-[16/8] w-full rounded-3xl border border-white/10 object-cover" src={post.cover} />
+            <img alt={post.coverAlt} className="aspect-[16/8] w-full rounded-3xl border border-white/10 object-cover" decoding="async" fetchPriority="high" src={post.cover} />
           </div>
         )}
 

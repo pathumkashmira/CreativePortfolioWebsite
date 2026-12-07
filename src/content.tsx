@@ -150,6 +150,7 @@ export type LabModel = {
   assetType?: AssetType;
   disableHero?: boolean;
   disableMaterials?: boolean;
+  configuratorColors?: string;
   disableParts?: boolean;
 };
 
@@ -1006,6 +1007,7 @@ function merge(saved: Partial<Content> | null): Content {
         assetType: normalizeAssetType(m.assetType),
         disableHero: m.disableHero === true,
         disableMaterials: m.disableMaterials === true,
+        configuratorColors: reviewText(m.configuratorColors).slice(0,500),
         disableParts: m.disableParts === true,
       })) : [];
   out.theme = { ...defaultContent.theme, ...(saved.theme ?? {}) };

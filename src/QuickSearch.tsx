@@ -2,10 +2,12 @@ import { isAcademicWork } from "./workClassification";
 import { publicPages, commercialPath, kindLabels } from "./commercialConfig";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { projectHref, useContent, type Work } from "./content";
+import { api, projectHref, useContent, type Work } from "./content";
 import { visibleNavigation } from "./navConfig";
+import { publicHref } from "./publicNavigation";
 import { coverImageProps } from "./coverImages";
 
+type ArticleSummary = { slug: string; title: string; excerpt?: string; category?: string; tags?: string[] };
 type Result = { id: string; title: string; detail: string; keywords?: string; href?: string; work?: Work; service?: string; showreel?: boolean };
 export function searchResults(items: Result[], query: string) {
   const text = query.trim().toLowerCase();
@@ -15,8 +17,8 @@ export function searchResults(items: Result[], query: string) {
     .map((item, i) => ({ item, i, rank: item.title.toLowerCase() === text ? 0 : item.title.toLowerCase().startsWith(text) ? 1 : item.title.toLowerCase().includes(text) ? 2 : 3 }))
     .sort((a, b) => a.rank - b.rank || a.i - b.i).slice(0, 30).map(x => x.item);
 }
-export default function QuickSearch({ open, onClose, available, showreel, onShowreel, onProject, onService }: {
-  open: boolean; onClose: () => void; available: string[]; showreel: boolean; onShowreel: () => void; onProject: (work: Work) => void; onService: (service: string) => void;
+export default function QuickSearch({ open, onClose, available, showreel, onShowreel, onProject, onService, home = true }: {
+  home?: boolean; open: boolean; onClose: () => void; available: string[]; showreel: boolean; onShowreel: () => void; onProject: (work: Work) => void; onService: (service: string) => void;
 }) {
   const c = useContent();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -24,17 +26,32 @@ export default function QuickSearch({ open, onClose, available, showreel, onShow
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const availableKey = available.join("|");
+  const [articles, setArticles] = useState<ArticleSummary[]>([]);
+  const blogEnabled = availableKey.split('|').includes('blog');
+  useEffect(() => {
+    if (!open || !blogEnabled) return;
+    let cancelled = false;
+    setArticles([]);
+    api<{ posts: ArticleSummary[] }>('/posts').then(r => {
+      if (!cancelled) setArticles(Array.isArray(r.posts) ? r.posts.filter(p => p && typeof p.title === 'string' && typeof p.slug === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(p.slug)) : []);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [open, blogEnabled]);
   const entries = useMemo<Result[]>(() => {
-    const result: Result[] = [{ id: "home", title: "Home", detail: "Page", href: "#top" }, { id: "contact", title: c.navigation.cta || "Contact", detail: "Page · Start a project", keywords: "hire inquiry contact email", href: "#contact" }];
+    const result: Result[] = [{ id: "home", title: "Home", detail: "Page", href: home ? "#top" : "/" }, { id: "contact", title: c.navigation.cta || "Contact", detail: "Page · Start a project", keywords: "hire inquiry contact email", href: publicHref("#contact", home) }];
+    const links = visibleNavigation(c.navigation, availableKey.split("|"));
+    const directory = links.find(l => l.target === 'experiences');
+    if (directory) result.push({ id:'nav-experiences',title:directory.label,detail:'Page · Feature directory',href:directory.href });
     for(const p of publicPages(c.commercial)) result.push({id:commercialPath(p),title:p.title,detail:kindLabels[p.kind],keywords:p.description,href:commercialPath(p)});
-    if(c.commercial?.productStudio) result.push({id:"product-studio",title:"Product experience studio",detail:"Interactive GLB models",href:"/product-studio"});
+    if(availableKey.split("|").includes("product-studio")) result.push({id:"product-studio",title:"Product experience studio",detail:"Interactive GLB models",href:"/product-studio"});
     if (showreel) result.push({ id: "play-reel", title: "Watch showreel", detail: "Video", keywords: "film motion cinema", showreel: true });
-    for (const link of visibleNavigation(c.navigation, availableKey.split("|"))) result.push({ id: `nav-${link.target}`, title: link.label, detail: `Section · ${link.group}`, href: link.href });
+    for (const link of links) if(link.target !== "product-studio" && link.target !== "experiences") result.push({ id: `nav-${link.target}`, title: link.label, detail: `Section · ${link.group}`, href: publicHref(link.href, home) });
     for (const [i, w] of c.works.entries()) if (w.visible && !isAcademicWork(w)) result.push({ id: `work-${i}`, title: w.title, detail: `Project · ${[c.categories.find(cat => cat.id === w.category)?.name, w.year].filter(Boolean).join(" · ")}`, keywords: [w.description, w.tags, w.renderer, w.subtitle].filter(Boolean).join(" "), work: w });
     if (c.sections.some(s => s.id === "about" && s.show)) for (const [i, w] of c.works.entries()) if (w.visible && isAcademicWork(w)) result.push({ id: `education-${i}`, title: w.title, detail: `Education · ${w.year}`, keywords: [w.subtitle,w.description,w.tags].filter(Boolean).join(" "), href: "/about#education" });
     for (const [i, service] of [...new Set([...c.services.map(s => s.name), ...c.capabilities.map(s => s.title)].map(s => s.trim()).filter(s => s && s.length <= 120))].entries()) result.push({ id: `service-${i}`, title: service, detail: "Service · Start an inquiry", keywords: "quote booking project budget", service });
+    if (blogEnabled) for (const article of articles) result.push({id:`article-${article.slug}`,title:article.title,detail:`Article · ${article.category || 'Journal'}`,keywords:[article.excerpt,...(Array.isArray(article.tags)?article.tags:[])].filter(Boolean).join(' '),href:`/blog/${encodeURIComponent(article.slug)}`});
     return result;
-  }, [c, availableKey, showreel]);
+  }, [c, availableKey, showreel, home, blogEnabled, articles]);
   const results = searchResults(entries, query);
   const active = Math.min(selected, Math.max(0, results.length - 1));
   useEffect(() => {

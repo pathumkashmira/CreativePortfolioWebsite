@@ -1,3 +1,4 @@
+import { MAX_MODEL_BYTES } from "./mediaPolicy";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -13,6 +14,18 @@ const pending = new Map<string, Promise<Download>>();
 const listeners = new Map<string, Set<(event: Progress) => void>>();
 let cachedBytes = 0;
 let draco: DRACOLoader | undefined;
+// Two simultaneous fetches and two parses at most, shared across viewers.
+export function createModelQueue(limit:number) {
+  let running=0;
+  const queue: Array<()=>void>=[];
+  return function run<T>(task:()=>Promise<T>):Promise<T>{
+    return new Promise<T>((resolve,reject)=>{
+      const start=()=>{running++; Promise.resolve().then(task).then(resolve,reject).finally(()=>{running--;queue.shift()?.();});};
+      if(running<limit)start();else queue.push(start);
+    });
+  };
+}
+const fetchQueue=createModelQueue(2), parseQueue=createModelQueue(2);
 function remove(key: string) { const item = cache.get(key); if (item) cachedBytes -= item.bytes.byteLength; cache.delete(key); }
 function remember(key: string, bytes: ArrayBuffer, base: string) {
   if (bytes.byteLength > LIMIT) return;
@@ -22,13 +35,16 @@ function remember(key: string, bytes: ArrayBuffer, base: string) {
 }
 async function downloadBytes(response: Response, notify: (event: Progress)=>void) {
   const total=Number(response.headers.get("content-length"));
-  // Only buffer progress chunks for moderate, known-length unencoded responses.
-  // Large or unknown responses use the browser's native buffer path.
-  if (!response.body || !Number.isSafeInteger(total) || total<=0 || total>LIMIT || response.headers.get("content-encoding")) return response.arrayBuffer();
+  if (Number.isFinite(total) && total>MAX_MODEL_BYTES) {await response.body?.cancel().catch(()=>{});throw new Error("Model exceeds 64 MiB; export a smaller GLB.");}
+  if (!response.body) {const bytes=await response.arrayBuffer();if(bytes.byteLength>MAX_MODEL_BYTES)throw new Error("Model exceeds 64 MiB.");return bytes;}
   const reader=response.body.getReader(), chunks: Uint8Array[]=[];
   let loaded=0;
-  try { for(;;){const {done,value}=await reader.read();if(done)break;chunks.push(value);loaded+=value.byteLength;notify({loaded,total:Math.max(total,loaded)});} }
-  finally {reader.releaseLock();}
+  try {
+    for(;;){const {done,value}=await reader.read();if(done)break;loaded+=value.byteLength;
+      if(loaded>MAX_MODEL_BYTES){await reader.cancel();throw new Error("Model exceeds 64 MiB; export a smaller GLB.");}
+      chunks.push(value);if(total>0&&!response.headers.get("content-encoding"))notify({loaded,total:Math.max(total,loaded)});
+    }
+  } finally {reader.releaseLock();}
   const result=new Uint8Array(loaded);let offset=0;for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.byteLength;}return result.buffer;
 }
 export async function loadModel(url: string, onProgress?: (event: Progress) => void) {
@@ -44,16 +60,16 @@ export async function loadModel(url: string, onProgress?: (event: Progress) => v
     if(onProgress)callbacks.add(onProgress);
     let job = pending.get(key);
     if (!job) {
-      job = (async () => {
+      job = fetchQueue(async () => {
         const response = await fetch(key, { signal: AbortSignal.timeout(40_000) });
         if (!response.ok) throw new Error(`Model request failed (${response.status})`);
-        const bytes = await downloadBytes(response,event=>{for(const listener of listeners.get(key)??[]) listener(event);});
+        const bytes = await downloadBytes(response,event=>{for(const listener of listeners.get(key)??[]) {try {listener(event);} catch {/* a progress observer cannot break the shared fetch */}}});
         const source = response.url || key;
         const base = /^https?:/i.test(source) ? new URL(".", source).href : document.baseURI;
         // No private or explicitly non-cacheable responses are retained in memory.
         if (!/no-store|private/i.test(response.headers.get("cache-control") || "")) remember(key, bytes, base);
         return { bytes, base };
-      })();
+      });
       pending.set(key, job);
     }
     try { data = await job; } finally { if (onProgress) callbacks.delete(onProgress); if (pending.get(key) === job) { pending.delete(key); listeners.delete(key); } }
@@ -63,5 +79,5 @@ export async function loadModel(url: string, onProgress?: (event: Progress) => v
   draco ??= new DRACOLoader().setWorkerLimit(2);
   const loader = new GLTFLoader().setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
   // The parser may transfer buffers to a worker; copy retained bytes for isolation.
-  return loader.parseAsync(data.bytes.slice(0), data.base);
+  return parseQueue(() => loader.parseAsync(data.bytes.slice(0), data.base));
 }

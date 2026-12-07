@@ -15,14 +15,29 @@ export const isDirectVideo = (url?: string) => !!url && !embedUrl(url);
 
 // One decorative video at a time, with the most visible candidate winning.
 // Explicit playback in a lightbox/showreel is not managed by this scheduler.
-const previews = new Map<HTMLVideoElement, { src: string; ratio: number }>();
+type Preview={src:string;ratio:number;inactiveSince?:number};
+const previews = new Map<HTMLVideoElement, Preview>();
+let current:HTMLVideoElement|undefined;
+let releaseTimer:ReturnType<typeof setTimeout>|undefined;
+const RELEASE_DELAY=4500;
+function unloadPreview(video:HTMLVideoElement){if(video.hasAttribute("src")){video.removeAttribute("src");video.load();}}
 function syncPreviews() {
-  const active = document.hidden ? undefined : [...previews].filter(([, v]) => v.ratio >= .35).sort((a,b) => b[1].ratio - a[1].ratio)[0];
-  for (const [video, item] of previews) {
-    if (active?.[0] !== video) { video.pause(); if (item.ratio === 0 && video.hasAttribute("src")) { video.removeAttribute("src"); video.load(); } continue; }
-    if (video.getAttribute("src") !== item.src) video.setAttribute("src", item.src);
-    void video.play().catch(() => {});
+  clearTimeout(releaseTimer); releaseTimer=undefined;
+  const now=Date.now();
+  const best=[...previews].filter(([,v])=>v.ratio>=.35).sort((a,b)=>b[1].ratio-a[1].ratio)[0];
+  const previous=current&&previews.get(current);
+  // Avoid switching repeatedly when two cards have nearly equal visibility.
+  const active=document.hidden?undefined:previous&&previous.ratio>=.35&&best&&best[1].ratio-previous.ratio<.12?current:best?.[0];
+  current=active;
+  let nextRelease=Infinity;
+  for(const [video,item] of previews){
+    if(active===video){item.inactiveSince=undefined;if(video.getAttribute("src")!==item.src)video.setAttribute("src",item.src);if(video.paused)void video.play().catch(()=>{});continue;}
+    video.pause();item.inactiveSince??=now;
+    const remaining=RELEASE_DELAY-(now-item.inactiveSince);
+    if(document.hidden||remaining<=0)unloadPreview(video);
+    else if(video.hasAttribute("src"))nextRelease=Math.min(nextRelease,remaining);
   }
+  if(Number.isFinite(nextRelease))releaseTimer=setTimeout(syncPreviews,Math.max(20,nextRelease));
 }
 /** Muted looping video that only plays while on screen */
 export function AutoVideo({ src, poster, className = "", refCb }: { src: string; poster?: string; className?: string; refCb?: (el: HTMLVideoElement | null) => void }) {
@@ -44,8 +59,7 @@ export function AutoVideo({ src, poster, className = "", refCb }: { src: string;
     document.addEventListener("visibilitychange", visibility);
     return () => {
       io?.disconnect(); document.removeEventListener("visibilitychange", visibility);
-      previews.delete(v); v.pause();
-      if (v.hasAttribute("src")) { v.removeAttribute("src"); v.load(); }
+      previews.delete(v); v.pause(); unloadPreview(v);
       syncPreviews();
     };
   }, [src, reduced]);

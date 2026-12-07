@@ -1,9 +1,14 @@
+import { RevisionHistory, WebsiteDiagnostics } from "./StudioManagement";
+import { changedSections } from "./studioDiagnostics";
+import { FeatureReadiness } from "./FeatureDiscovery";
 import { isAcademicWork } from "./workClassification";
 import CommercialAdmin from "./CommercialAdmin";
 import { normalizeCommercial } from "./commercialConfig";
 import { AboutPortraitFigure } from "./AboutPortrait";
 import { aboutImageUrl, normalizeAboutPortrait, type AboutPortraitSettings } from "./aboutPortrait";
 import { optimizePublicImage } from "./optimizeUpload";
+import { formatBytes, PUBLIC_IMAGE_LIMIT, type ImageProfile } from "./mediaPolicy";
+import MediaInventory from "./MediaInventory";
 import {normalizeCreative} from "./creativeConfig";
 import CreativeAdmin from "./CreativeAdmin";
 import ClientPortalAdmin from "./ClientPortalAdmin";
@@ -36,7 +41,7 @@ const ADMIN_NAV_GROUPS: { label: string; items: [string, string][] }[] = [
   { label: "Portfolio", items: [["works", "Works"], ["categories", "Categories"], ["films", "Films & AI"], ["posts", "Blog posts"], ["lab", "3D Lab models"], ["creative", "Creative experiences"]] },
   { label: "Brand & website", items: [["site", "Hero & theme"], ["sections", "Sections & text"], ["navigation", "Navigation"], ["profile", "Profile & links"], ["ventures", "Ventures"], ["clients", "Clients & collaborations"], ["testimonials", "Client testimonials"], ["resources", "CV & media kit"]] },
   { label: "Services & expertise", items: [["capabilities", "Capabilities"], ["services", "Pricing"], ["commercial", "Commercial growth & SEO"], ["process", "Process"], ["tools", "Toolkit"], ["faqs", "FAQ"], ["journey", "Journey"], ["articles", "Writing links"]] },
-  { label: "Settings", items: [["workspace", "Backup & drafts"], ["seo", "SEO"], ["security", "Security"]] },
+  { label: "Settings", items: [["workspace", "Backup & drafts"], ["revisions", "Publication history"], ["diagnostics", "Website diagnostics"], ["media", "Media inventory"], ["seo", "SEO"], ["security", "Security"]] },
  ];
 const NAV = ADMIN_NAV_GROUPS.flatMap((group) => group.items);
 const ADMIN_TAB_KEY = "pk_admin_last_panel";
@@ -122,21 +127,24 @@ function Label({ children, hint }: { children: ReactNode; hint?: string }) {
 function ImageInput({ value, onChange, token, notify, kind = "image" }: { value: string; onChange: (v: string) => void; token: string; notify: (m: string, k?: "ok" | "err") => void; kind?: "image" | "video" }) {
   const [busy, setBusy] = useState(false);
   const [optimize, setOptimize] = useState(true);
+  const [profile, setProfile] = useState<ImageProfile>("web");
   const ref = useRef<HTMLInputElement>(null);
   const isVideo = kind === "video";
   const upload = async (file: File) => {
-    if (isVideo && file.size > 50 * 1024 * 1024) return notify("Video must be under 50 MB. Compress it or paste a YouTube/Vimeo link.", "err");
+    if (isVideo && file.size > 50 * 1024 * 1024) {if(ref.current)ref.current.value="";return notify("Video must be under 50 MB. Compress it or paste a YouTube/Vimeo link.", "err");}
     setBusy(true);
     try {
       const form = new FormData();
-      form.append("file", !isVideo && optimize ? await optimizePublicImage(file) : file);
+      const prepared = !isVideo && optimize ? await optimizePublicImage(file, profile) : file;
+      if (!isVideo && prepared.size > PUBLIC_IMAGE_LIMIT) throw new Error("Image exceeds 8 MiB after preparation. Resize or compress it first.");
+      form.append("file", prepared);
       const r = await api<{ url: string }>("/admin/upload", { form, token });
       onChange(r.url);
-      notify(isVideo ? "Video uploaded" : "Image uploaded");
+      notify(isVideo ? `Video uploaded (${formatBytes(prepared.size)})` : `Image uploaded (${formatBytes(file.size)} → ${formatBytes(prepared.size)})`);
     } catch (e) {
       notify((e as Error).message, "err");
     } finally {
-      setBusy(false);
+      setBusy(false); if (ref.current) ref.current.value = "";
     }
   };
   const isEmbed = /youtu|vimeo/.test(value);
@@ -152,12 +160,13 @@ function ImageInput({ value, onChange, token, notify, kind = "image" }: { value:
         )}
       </div>
       <div className="grid flex-1 gap-2">
-        <input className={inputCls} onChange={(e) => onChange(e.target.value)} placeholder={isVideo ? "Video URL (MP4/WebM, YouTube or Vimeo) or upload" : "Image URL or upload"} value={value} />
+        <input className={inputCls} disabled={busy} onChange={(e) => onChange(e.target.value)} placeholder={isVideo ? "Video URL (MP4/WebM, YouTube or Vimeo) or upload" : "Image URL or upload"} value={value} />
         <div className="flex flex-wrap items-center gap-2">
           <input accept={isVideo ? "video/mp4,video/webm,video/quicktime" : "image/png,image/jpeg,image/webp,image/gif,image/avif"} className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} ref={ref} type="file" />
           <button className={`${btnGhost} !px-3 !py-1.5 text-xs`} disabled={busy} onClick={() => ref.current?.click()} type="button">{busy ? "Uploading..." : isVideo ? "Upload video" : "Upload image"}</button>
-          {value && <button className={`${btnGhost} !px-3 !py-1.5 text-xs`} onClick={() => onChange("")} type="button">Remove</button>}
-          {!isVideo && <label className="flex items-center gap-2 text-[11px] text-white/55"><input type="checkbox" checked={optimize} onChange={e=>setOptimize(e.target.checked)} disabled={busy} /> Optimize large PNG/JPEG to WebP</label>}
+          {value && <button className={`${btnGhost} !px-3 !py-1.5 text-xs`} disabled={busy} onClick={() => onChange("")} type="button">Remove</button>}
+          {!isVideo && <label className="flex items-center gap-2 text-[11px] text-white/55"><input type="checkbox" checked={optimize} onChange={e=>setOptimize(e.target.checked)} disabled={busy} /> Optimize still PNG/JPEG to WebP</label>}
+          {!isVideo && optimize && <label className="flex items-center gap-2 text-xs text-white/65">Image size <select aria-label="Image optimization profile" className="rounded border border-white/20 bg-ink p-1" disabled={busy} value={profile} onChange={e=>setProfile(e.target.value as ImageProfile)}><option value="web">Web · 1920px</option><option value="thumbnail">Thumbnail · 640px</option><option value="detail">Detail · 2560px</option></select></label>}
           {isVideo && <span className="text-[11px] text-white/40">MP4/WebM under 50 MB. Short loops (5–15 s) work best.</span>}
         </div>
       </div>
@@ -168,6 +177,7 @@ function ImageInput({ value, onChange, token, notify, kind = "image" }: { value:
 function GalleryInput({ value, onChange, token, notify }: { value: string[]; onChange: (v: string[]) => void; token: string; notify: (m: string, k?: "ok" | "err") => void }) {
   const [busy, setBusy] = useState(false);
   const [optimize, setOptimize] = useState(true);
+  const [profile, setProfile] = useState<ImageProfile>("web");
   const ref = useRef<HTMLInputElement>(null);
   const add = async (files: FileList) => {
     setBusy(true);
@@ -175,14 +185,16 @@ function GalleryInput({ value, onChange, token, notify }: { value: string[]; onC
     for (const file of Array.from(files)) {
       try {
         const form = new FormData();
-        form.append("file", optimize ? await optimizePublicImage(file) : file);
+        const prepared=optimize ? await optimizePublicImage(file, profile) : file;
+        if (prepared.size > PUBLIC_IMAGE_LIMIT) throw new Error("Image exceeds 8 MiB. Resize or compress it first.");
+        form.append("file", prepared);
         urls.push((await api<{ url: string }>("/admin/upload", { form, token })).url);
       } catch (e) {
         notify(`${file.name}: ${(e as Error).message}`, "err");
       }
     }
     if (urls.length) { onChange([...value, ...urls]); notify(`${urls.length} photo${urls.length > 1 ? "s" : ""} uploaded`); }
-    setBusy(false);
+    setBusy(false); if (ref.current) ref.current.value="";
   };
   return (
     <div>
@@ -190,13 +202,14 @@ function GalleryInput({ value, onChange, token, notify }: { value: string[]; onC
         {value.map((u, i) => (
           <div className="group relative h-20 w-28 overflow-hidden rounded-lg border border-white/15" key={u + i}>
             <img alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" src={u} />
-            <button aria-label="Remove photo" className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-full bg-black/80 text-xs text-white" onClick={() => onChange(value.filter((_, x) => x !== i))} type="button">✕</button>
+            <button aria-label="Remove photo" className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-full bg-black/80 text-xs text-white" disabled={busy} onClick={() => onChange(value.filter((_, x) => x !== i))} type="button">✕</button>
           </div>
         ))}
         <input accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className="hidden" multiple onChange={(e) => e.target.files?.length && add(e.target.files)} ref={ref} type="file" />
         <button className="flex h-20 w-28 items-center justify-center rounded-lg border border-dashed border-white/30 text-xs text-white/60 transition hover:border-acid hover:text-acid" disabled={busy} onClick={() => ref.current?.click()} type="button">{busy ? "Uploading..." : "+ Add photos"}</button>
       </div>
-      <label className="mt-2 flex items-center gap-2 text-xs text-white/55"><input type="checkbox" checked={optimize} disabled={busy} onChange={e=>setOptimize(e.target.checked)} /> Optimize large PNG/JPEG to WebP</label>
+      <label className="mt-2 flex items-center gap-2 text-xs text-white/55"><input type="checkbox" checked={optimize} disabled={busy} onChange={e=>setOptimize(e.target.checked)} /> Optimize still PNG/JPEG to WebP</label>
+      {optimize && <label className="flex items-center gap-2 text-xs text-white/65">Image size <select aria-label="Image optimization profile" className="rounded border border-white/20 bg-ink p-1" disabled={busy} value={profile} onChange={e=>setProfile(e.target.value as ImageProfile)}><option value="web">Web · 1920px</option><option value="thumbnail">Thumbnail · 640px</option><option value="detail">Detail · 2560px</option></select></label>}
       <p className="mt-2 text-[11px] text-white/40">Select several photos at once. They appear as a carousel in the work's detail view.</p>
     </div>
   );
@@ -224,7 +237,7 @@ function ModelInput({ value, onChange, token, notify }: { value: string; onChang
       <button className={btnGhost} type="button" disabled={busy} onClick={()=>input.current?.click()}>{busy?"Uploading model…":"Upload GLB"}</button>
       {value && <button className={btnGhost} type="button" disabled={busy} onClick={()=>onChange("")}>Remove link</button>}
     </div>
-    <p className="text-xs text-white/45">Static GLB 2.0, up to 20 MB. Direct uploads require the updated Supabase Edge Function. External URLs must allow CORS. Public files can be downloaded by visitors.</p>
+    <p className="text-xs text-white/45">GLB 2.0 (including supported animation), up to 20 MB. Direct uploads require the updated Supabase Edge Function. External URLs must allow CORS. Public files can be downloaded by visitors.</p>
   </div>;
 }
 
@@ -755,6 +768,9 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
       case "commercial": return <CommercialAdmin draft={draft} setDraft={setDraft} />;
       case "creative": return <CreativeAdmin draft={draft} setDraft={setDraft} />;
       case "clientportal": return <ClientPortalAdmin token={token} />;
+      case "media": return <MediaInventory draft={draft} published={JSON.parse(saved)} />;
+      case "revisions": return <RevisionHistory token={token} updatedAt={publishedAt} published={JSON.parse(saved)} draft={draft} onRestore={setDraft} notify={notify} />;
+      case "diagnostics": return <WebsiteDiagnostics draft={draft} published={JSON.parse(saved)} go={go} />;
       case "overview": return <Overview draft={draft} go={go} stats={stats} />;
       case "analytics": return <AnalyticsDashboard token={token} />;
       case "workspace": return <ContentWorkspace draft={draft} published={JSON.parse(saved)} updatedAt={publishedAt} token={token} notify={notify} disabled={loadError||saving} onRestore={setDraft} />;
@@ -947,6 +963,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
               <p className="mb-4 text-sm leading-relaxed text-white/60">Organize the public menu into Work, About, Services and Explore. Hidden website sections automatically disappear from the menu. Moving or hiding a navigation item does not change the order or visibility of the page sections.</p>
               <label className="block max-w-md"><Label>Contact button label</Label><input className={inputCls} maxLength={24} value={draft.navigation.cta} onChange={(e) => p("navigation")({ ...draft.navigation, cta: e.target.value })} /></label>
             </Card>
+            <FeatureReadiness draft={draft} />
             <Card title="Menu links">
               <p className="mb-4 text-xs text-white/50">Use the arrows to reorder links within their assigned group. Group names and destination URLs are fixed; customize each label, group and visibility. Changes appear after Publish changes.</p>
               <ListEditor<NavItem> {...tk} fixed items={draft.navigation.items} itemKey={(item) => item.target} fields={[
@@ -1020,6 +1037,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
         return <div className="grid gap-6">
           <Card title="3D Lab / Model collection">
             <p className="mb-4 text-sm leading-relaxed text-white/65">Upload a GLB model or paste its direct URL, add a thumbnail, then enable visibility and publish. Gallery cards load images first; the 3D renderer opens only when a visitor selects a model. Only upload models you can distribute publicly.</p>
+            <p className="mb-4 rounded-xl border border-white/10 p-3 text-xs leading-relaxed text-white/65">Hero walker: upload a character-only rigged GLB with an in-place Walk animation, select Animated character, enable visibility, leave Exclude from Hero unchecked and publish. The first eligible character is used; Hero style must be Particles. Keep the character under 100k vertices / 200k triangles. No floor, cameras or lights.</p>
             <ListEditor<LabModel> {...tk} items={draft.labModels} itemKey={x=>x.id} onFieldChange={(item,key,value)=>setDraft(prev=>({...prev,labModels:prev.labModels.map(x=>x.id===item.id?{...x,[key]:value}:x)}))} onChange={p("labModels")} noun="model" titleOf={x=>x.name} make={()=>({id:crypto.randomUUID(),name:"",category:"3D model",description:"",url:"",poster:"",visible:false})} fields={[
               { key:"name", label:"Model name" },
               { key:"category", label:"Category", hint:"e.g. Product CGI, hard surface, character" },
@@ -1028,8 +1046,9 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
               { key:"poster", label:"Preview image (recommended)", type:"image", hint:"16:10 WebP or PNG, e.g. 800 × 500" },
               { key:"visible", label:"Show on website", type:"bool" },
               { key:"assetType", label:"Asset type", type:"select", choices:[{value:"auto",label:"Auto / legacy"},{value:"model",label:"Individual model"},{value:"scene",label:"Full scene"},{value:"character",label:"Animated character"},{value:"configurator",label:"Product configurator"}] },
-              { key:"disableHero", label:"Exclude from Hero particle morphing", type:"bool" },
-              { key:"disableMaterials", label:"Hide Material Studio for this model", type:"bool" },
+              { key:"disableHero", label:"Exclude from Hero particle morphing / walker", type:"bool" },
+              { key:"disableMaterials", label:"Hide material controls for this model", type:"bool" },
+              { key:"configuratorColors", label:"Configurator colour palette (optional)", hint:"Product configurator only. Comma-separated hex colours, e.g. #222222, #ffffff, #c6ff3d. Up to 12." },
               { key:"disableParts", label:"Hide part inspection for this model", type:"bool" },
             ]} />
           </Card>
@@ -1212,6 +1231,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
           </div>
           <div className="mx-auto mt-2 flex max-w-[1300px] flex-wrap items-center gap-x-3 gap-y-1 text-xs" role="status">
             <span className={`inline-flex items-center gap-2 ${loadError ? "text-red-300" : dirty ? "text-acid" : "text-white/65"}`}><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />{status}</span>
+            {dirty && !loadError && ready && <button type="button" className="text-acid underline" onClick={()=>go("revisions")}>{changedSections(draft, JSON.parse(saved)).length} changed sections</button>}
             {publishedAt && !loadError && <span className="text-white/45">Last published: {new Date(publishedAt).toLocaleString()}</span>}
           </div>
         </header>

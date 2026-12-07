@@ -11,6 +11,7 @@
     { "source": "/si", "destination": "/app-shell" },
     { "source": "/presentation", "destination": "/app-shell" },
     { "source": "/client-portal", "destination": "/app-shell" },
-    { "source": "/product-studio", "destination": "/app-shell" }
+    { "source": "/product-studio", "destination": "/app-shell" },
+    { "source": "/experiences", "destination": "/app-shell" }
   ]
 }

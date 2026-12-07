@@ -76,7 +76,7 @@ export function Detail({ items, index, onIndex, onClose, catName }: { items: Wor
                 <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
                   {media.map((x, i) => (
                     <button aria-label={`Show media ${i + 1}`} className={`relative h-16 w-24 shrink-0 overflow-hidden rounded-lg border-2 transition ${i === m ? "border-acid" : "border-transparent opacity-60 hover:opacity-100"}`} key={i} onClick={() => setM(i)} type="button">
-                      {x.type === "video" ? (w.image ? <img alt="" className="h-full w-full object-cover" {...coverImageProps(w.image, "96px")} /> : <span className="flex h-full items-center justify-center bg-panel text-xs">Video</span>) : <img alt="" className="h-full w-full object-cover" loading="lazy" {...coverImageProps(x.src, "96px")} />}
+                      {x.type === "video" ? (w.image ? <img alt="" className="h-full w-full object-cover" loading="lazy" {...coverImageProps(w.image, "96px")} /> : <span className="flex h-full items-center justify-center bg-panel text-xs">Video</span>) : <img alt="" className="h-full w-full object-cover" loading="lazy" {...coverImageProps(x.src, "96px")} />}
                       {x.type === "video" && <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-sm">▶</span>}
                     </button>
                   ))}

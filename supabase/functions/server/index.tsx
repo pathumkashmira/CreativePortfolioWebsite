@@ -1,3 +1,4 @@
+import { appendRevision, revisionHistory, revisionSummaries } from "./revisions.ts";
 import { requestSeoDeploy } from "./seoDeploy.ts";
 import { registerPortal } from "./portal.ts";
 import { analyticsDays, recordAnalytics, events, type EventName } from "./analytics.ts";
@@ -280,14 +281,23 @@ app.put(`${P}/admin/workspace/draft`, limit(3 * MiB), async (c) => {
   await kv.set("site:workspace:draft",{content,base,at:new Date().toISOString()});return c.json({ok:true});
 });
 app.delete(`${P}/admin/workspace/draft`, async (c) => {await kv.del("site:workspace:draft");return c.json({ok:true});});
+app.get(`${P}/admin/revisions`, async (c) => {
+  return c.json({ revisions: revisionSummaries(await kv.get("site:workspace:revisions")) });
+});
+app.get(`${P}/admin/revisions/:id`, async (c) => {
+  const revision = revisionHistory(await kv.get("site:workspace:revisions")).find(r => r.id === c.req.param("id"));
+  if (!revision) return c.json({ error: "Revision no longer available. Refresh the history." }, 404);
+  return c.json({ revision });
+});
 app.put(`${P}/admin/content`, limit(3 * MiB), async (c) => {
   try {
     const { content, expectedUpdatedAt } = await c.req.json();
     if (!validSiteContent(content)) return c.json({ error: "Invalid content or content exceeds size limit" }, 400);
-    const [previous, oldAt] = await Promise.all([kv.get("site:content"),kv.get("site:content:updatedAt")]);
+    const [previous, oldAt, history] = await Promise.all([kv.get("site:content"),kv.get("site:content:updatedAt"),kv.get("site:workspace:revisions")]);
     if(expectedUpdatedAt !== undefined && expectedUpdatedAt !== (oldAt??null)) return c.json({error:"Published content changed in another session. Export your draft, reload and review before publishing again."},409);
     const updatedAt=new Date().toISOString();
-    await kv.mset(["site:content","site:content:updatedAt","site:workspace:previous"],[content,updatedAt,{content:previous??null,at:updatedAt,base:oldAt??null}]);
+    const revisions = appendRevision(history, previous, updatedAt, oldAt??null, rand(16));
+    await kv.mset(["site:content","site:content:updatedAt","site:workspace:previous","site:workspace:revisions"],[content,updatedAt,{content:previous??null,at:updatedAt,base:oldAt??null},revisions]);
     return c.json({ ok: true, updatedAt, seoDeploy: await requestSeoDeploy() });
   } catch (e) { console.log("save error", e); return c.json({ error: "Could not save" }, 500); }
 });

@@ -4,6 +4,9 @@ export type NavItem = { target: string; label: string; group: NavGroup; visible:
 export type NavigationSettings = { cta: string; items: NavItem[] };
 
 export const NAV_TARGETS: readonly { target: string; label: string; group: NavGroup; anchor: string; href?: string }[] = [
+  { target: "work-index", label: "Project case studies", group: "Work", anchor: "work-index", href: "/work" },
+  { target: "about-page", label: "Professional profile", group: "About", anchor: "about-page", href: "/about" },
+  { target: "experiences", label: "Explore all features", group: "Explore", anchor: "experiences", href: "/experiences" },
   { target: "featured", label: "Featured work", group: "Work", anchor: "work" },
   { target: "archive", label: "All projects", group: "Work", anchor: "archive" },
   { target: "showreel", label: "Showreel", group: "Work", anchor: "showreel" },

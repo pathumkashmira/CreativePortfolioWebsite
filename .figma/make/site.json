@@ -1,11 +1,16 @@
 {
-  "description": "Pethum Kashmira is a Sri Lankan 3D artist and creative director working across CGI, product animation, creative advertising and digital experiences.",
+  "description": "Explore a vibrant creative portfolio showcasing standout projects, designer services, and experience through expressive visuals and engaging motion.",
   "robots": {
-    "index": true
+    "index": false
+  },
+  "icons": {
+    "icon": "/.figma/make/favicon.png"
+  },
+  "openGraph": {
+    "image": "/.figma/make/social-image.png"
   },
   "accessibility": {
     "addBypassLinks": false,
     "ignoreReducedMotion": false
-  },
-  "title": "Pethum Kashmira | CGI & Creative Direction"
+  }
 }

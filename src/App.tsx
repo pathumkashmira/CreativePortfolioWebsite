@@ -1,8 +1,8 @@
 import { isAcademicWork } from "./workClassification";
-import { parseCommercialPath, publicPages } from "./commercialConfig";
+import { parseCommercialPath } from "./commercialConfig";
 import CommercialLinks from "./CommercialLinks";
 import { projectSlugFromPath } from "./projectRoutes";
-import {creativeTargets, CreativeLinks, CreativeThemeControl, JourneyExplorer, ExhibitionPage, CollectionsPage, AssetLibraryPage, SinhalaPage, PresentationPage} from "./CreativeExperiences";
+import {CreativeLinks, CreativeThemeControl, JourneyExplorer, ExhibitionPage, CollectionsPage, AssetLibraryPage, SinhalaPage, PresentationPage} from "./CreativeExperiences";
 import ClientPortal from "./ClientPortal";
 import QuickSearch from "./QuickSearch";
 import FitHeroName from "./FitHeroName";
@@ -12,6 +12,9 @@ import { NotFound, PrivacyPage, WorkIndex, AboutPage } from "./UtilityPages";
 import { AnalyticsTracker, AnalyticsPrivacy } from "./AnalyticsTracker";
 import { analyticsAllowed, trackEvent } from "./analytics";
 import Navigation from "./Navigation";
+import GlobalNavigation, { useSearchShortcut } from "./GlobalNavigation";
+import { publicNavigationTargets } from "./publicNavigation";
+import { FeatureDiscovery, ExperiencesPage } from "./FeatureDiscovery";
 import { MotionProvider, useReducedMotion } from "./Motion";
 import { ResourceCards, ResourceFooterLinks } from "./Resources";
 import Playground from "./Playground";
@@ -31,7 +34,7 @@ import Archive, { Detail } from "./Archive";
 import Films from "./Films";
 
 import { AutoVideo, Glass, VideoBg, isDirectVideo } from "./Video";
-import { ContentProvider, api, useContent, useSeo, TOOL_GROUPS, toolGroup, type StudioTool, type Section, type Work } from "./content";
+import { ContentProvider, api, useContent, useContentCtx, useSeo, TOOL_GROUPS, toolGroup, type StudioTool, type Section, type Work } from "./content";
 import { Scramble, SplitTitle, Typewriter } from "./Text";
 import { Cursor, CountUp, Reveal, ScrollBar, TiltCard } from "./Fx";
 import {
@@ -467,20 +470,17 @@ function BackToTop() {
 }
 
 function Site() {
-  const c = useContent();
+  const {content:c,loaded} = useContentCtx();
+  useEffect(()=>{
+    if(!loaded || !/^#[a-z][a-z0-9-]*$/i.test(location.hash)) return;
+    const frame = requestAnimationFrame(()=>document.getElementById(location.hash.slice(1))?.scrollIntoView({block:'start'}));
+    return ()=>cancelAnimationFrame(frame);
+  },[loaded]);
   const [showreelOpen, setShowreelOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickProject, setQuickProject] = useState<Work | null>(null);
   const openSearch = () => setSearchOpen(true);
-  useEffect(() => {
-    const shortcut = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k" || e.altKey || e.shiftKey || e.repeat || e.isComposing) return;
-      if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
-      e.preventDefault(); setSearchOpen(true);
-    };
-    window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
-  }, []);
+  useSearchShortcut(openSearch);
   const reel = c.showreel;
   const hasShowreel = reel.enabled && !!showreelSource(reel.video);
   useSeo(c);
@@ -492,12 +492,13 @@ function Site() {
 
   const labModels = useMemo(() => getLabModels(c), [c.labModels, c.labIncludeBundled]);
   const heroModelUrls = useMemo(() => labModels.filter(heroAssetAllowed).map(model => model.url), [labModels]);
+  const heroWalkerUrl = labModels.find(model => model.assetType === "character" && !model.disableHero)?.url;
   const sections = c.sections.filter((x) => x.show
     && (x.id !== "clients" || visibleCollaborations(c.collaborations).length > 0)
     && (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0)
     && (x.id !== "playground" || labModels.length > 0));
   const num = (id: string) => String(sections.findIndex((x) => x.id === id) + 1).padStart(2, "0");
-  const navigationTargets = [...sections.filter((s) => s.id !== "featured" || c.works.some((w) => w.visible && !isAcademicWork(w) && w.featured)).map((s) => s.id), ...(hasShowreel && reel.showSection ? ["showreel"] : []), ...creativeTargets(c), ...new Set(publicPages(c.commercial).map(p=>`commercial-${p.kind}`)), ...(c.commercial?.productStudio?["product-studio"]:[])];
+  const navigationTargets = publicNavigationTargets(c);
 
   const render: Record<string, (s: Section) => ReactNode> = {
     clients: (s) => (
@@ -963,6 +964,7 @@ function Site() {
     accent={c.theme.accent}
     variant={c.hero.style}
     modelUrls={c.hero.style === "particles" ? heroModelUrls : undefined}
+    walkerUrl={c.hero.style === "particles" ? heroWalkerUrl : undefined}
   />
 )}
         <div
@@ -1021,6 +1023,7 @@ function Site() {
         <Marquee items={c.keywords.length ? c.keywords : ["3D"]} />
       </section>
 
+      <FeatureDiscovery compact />
       {hasShowreel && reel.showSection && <ShowreelSection reel={reel} onPlay={() => { trackEvent("showreel"); setShowreelOpen(true); }} />}
       {sections.map((s) => render[s.id]?.(s))}
       {hasShowreel && showreelOpen && <ShowreelPlayer reel={reel} onClose={() => setShowreelOpen(false)} />}
@@ -1081,7 +1084,7 @@ function Site() {
               </dl>
             </Reveal>
             <Reveal delay={100}>
-              <ProjectInquiry />
+              <ProjectInquiry allowSearchPrefill />
             </Reveal>
           </div>
           <div className="mt-20 flex flex-wrap gap-3 font-mono text-xs uppercase tracking-widest">
@@ -1202,6 +1205,8 @@ export default function App() {
     <AdminMeta><Admin /></AdminMeta>
   ) : commercialRoute ? <CommercialPageRoute {...commercialRoute} /> : pathname === "/product-studio" ? <ProductStudioPage /> : project !== null ? (
     <CaseStudy key={project} slug={project} />
+  ) : pathname === "/experiences" ? (
+    <ExperiencesPage />
   ) : pathname === "/about" ? (
     <AboutPage />
   ) : pathname === "/work" ? (
@@ -1223,6 +1228,8 @@ export default function App() {
   ) : (
     <NotFound />
   );
+  const withNav = !admin && pathname !== "/client-portal" && (!!pathname || project !== null);
+  const publicPage = withNav ? <GlobalNavigation>{page}</GlobalNavigation> : page;
   return (
   <ContentProvider>
     <ThemeApplier />
@@ -1230,7 +1237,7 @@ export default function App() {
     <MotionProvider enabled={!admin && pathname !== "/client-portal"} displayOptions={<CreativeThemeControl enabled={!admin && pathname !== "/client-portal"} />}>
     <LoadBoundary key={`${admin ? "admin" : path}`} fallback={<PageError />}>
       <Suspense fallback={<PageLoading />}>
-        {publicBackdrop ? <PublicParticleShell>{page}</PublicParticleShell> : page}
+        {publicBackdrop ? <PublicParticleShell>{publicPage}</PublicParticleShell> : publicPage}
       </Suspense>
     </LoadBoundary>
     </MotionProvider>

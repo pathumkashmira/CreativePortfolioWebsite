@@ -1,0 +1,432 @@
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index 66ebcb5..b969816 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -5,6 +5,8 @@ import { normalizeCommercial } from "./commercialConfig";
+ import { AboutPortraitFigure } from "./AboutPortrait";
+ import { aboutImageUrl, normalizeAboutPortrait, type AboutPortraitSettings } from "./aboutPortrait";
+ import { optimizePublicImage } from "./optimizeUpload";
++import { formatBytes, PUBLIC_IMAGE_LIMIT, type ImageProfile } from "./mediaPolicy";
++import MediaInventory from "./MediaInventory";
+ import {normalizeCreative} from "./creativeConfig";
+ import CreativeAdmin from "./CreativeAdmin";
+ import ClientPortalAdmin from "./ClientPortalAdmin";
+@@ -37,7 +39,7 @@ const ADMIN_NAV_GROUPS: { label: string; items: [string, string][] }[] = [
+   { label: "Portfolio", items: [["works", "Works"], ["categories", "Categories"], ["films", "Films & AI"], ["posts", "Blog posts"], ["lab", "3D Lab models"], ["creative", "Creative experiences"]] },
+   { label: "Brand & website", items: [["site", "Hero & theme"], ["sections", "Sections & text"], ["navigation", "Navigation"], ["profile", "Profile & links"], ["ventures", "Ventures"], ["clients", "Clients & collaborations"], ["testimonials", "Client testimonials"], ["resources", "CV & media kit"]] },
+   { label: "Services & expertise", items: [["capabilities", "Capabilities"], ["services", "Pricing"], ["commercial", "Commercial growth & SEO"], ["process", "Process"], ["tools", "Toolkit"], ["faqs", "FAQ"], ["journey", "Journey"], ["articles", "Writing links"]] },
+-  { label: "Settings", items: [["workspace", "Backup & drafts"], ["seo", "SEO"], ["security", "Security"]] },
++  { label: "Settings", items: [["workspace", "Backup & drafts"], ["media", "Media inventory"], ["seo", "SEO"], ["security", "Security"]] },
+  ];
+ const NAV = ADMIN_NAV_GROUPS.flatMap((group) => group.items);
+ const ADMIN_TAB_KEY = "pk_admin_last_panel";
+@@ -123,21 +125,24 @@ function Label({ children, hint }: { children: ReactNode; hint?: string }) {
+ function ImageInput({ value, onChange, token, notify, kind = "image" }: { value: string; onChange: (v: string) => void; token: string; notify: (m: string, k?: "ok" | "err") => void; kind?: "image" | "video" }) {
+   const [busy, setBusy] = useState(false);
+   const [optimize, setOptimize] = useState(true);
++  const [profile, setProfile] = useState<ImageProfile>("web");
+   const ref = useRef<HTMLInputElement>(null);
+   const isVideo = kind === "video";
+   const upload = async (file: File) => {
+-    if (isVideo && file.size > 50 * 1024 * 1024) return notify("Video must be under 50 MB. Compress it or paste a YouTube/Vimeo link.", "err");
++    if (isVideo && file.size > 50 * 1024 * 1024) {if(ref.current)ref.current.value="";return notify("Video must be under 50 MB. Compress it or paste a YouTube/Vimeo link.", "err");}
+     setBusy(true);
+     try {
+       const form = new FormData();
+-      form.append("file", !isVideo && optimize ? await optimizePublicImage(file) : file);
++      const prepared = !isVideo && optimize ? await optimizePublicImage(file, profile) : file;
++      if (!isVideo && prepared.size > PUBLIC_IMAGE_LIMIT) throw new Error("Image exceeds 8 MiB after preparation. Resize or compress it first.");
++      form.append("file", prepared);
+       const r = await api<{ url: string }>("/admin/upload", { form, token });
+       onChange(r.url);
+-      notify(isVideo ? "Video uploaded" : "Image uploaded");
++      notify(isVideo ? `Video uploaded (${formatBytes(prepared.size)})` : `Image uploaded (${formatBytes(file.size)} → ${formatBytes(prepared.size)})`);
+     } catch (e) {
+       notify((e as Error).message, "err");
+     } finally {
+-      setBusy(false);
++      setBusy(false); if (ref.current) ref.current.value = "";
+     }
+   };
+   const isEmbed = /youtu|vimeo/.test(value);
+@@ -153,12 +158,13 @@ function ImageInput({ value, onChange, token, notify, kind = "image" }: { value:
+         )}
+       </div>
+       <div className="grid flex-1 gap-2">
+-        <input className={inputCls} onChange={(e) => onChange(e.target.value)} placeholder={isVideo ? "Video URL (MP4/WebM, YouTube or Vimeo) or upload" : "Image URL or upload"} value={value} />
++        <input className={inputCls} disabled={busy} onChange={(e) => onChange(e.target.value)} placeholder={isVideo ? "Video URL (MP4/WebM, YouTube or Vimeo) or upload" : "Image URL or upload"} value={value} />
+         <div className="flex flex-wrap items-center gap-2">
+           <input accept={isVideo ? "video/mp4,video/webm,video/quicktime" : "image/png,image/jpeg,image/webp,image/gif,image/avif"} className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} ref={ref} type="file" />
+           <button className={`${btnGhost} !px-3 !py-1.5 text-xs`} disabled={busy} onClick={() => ref.current?.click()} type="button">{busy ? "Uploading..." : isVideo ? "Upload video" : "Upload image"}</button>
+-          {value && <button className={`${btnGhost} !px-3 !py-1.5 text-xs`} onClick={() => onChange("")} type="button">Remove</button>}
+-          {!isVideo && <label className="flex items-center gap-2 text-[11px] text-white/55"><input type="checkbox" checked={optimize} onChange={e=>setOptimize(e.target.checked)} disabled={busy} /> Optimize large PNG/JPEG to WebP</label>}
++          {value && <button className={`${btnGhost} !px-3 !py-1.5 text-xs`} disabled={busy} onClick={() => onChange("")} type="button">Remove</button>}
++          {!isVideo && <label className="flex items-center gap-2 text-[11px] text-white/55"><input type="checkbox" checked={optimize} onChange={e=>setOptimize(e.target.checked)} disabled={busy} /> Optimize still PNG/JPEG to WebP</label>}
++          {!isVideo && optimize && <label className="flex items-center gap-2 text-xs text-white/65">Image size <select aria-label="Image optimization profile" className="rounded border border-white/20 bg-ink p-1" disabled={busy} value={profile} onChange={e=>setProfile(e.target.value as ImageProfile)}><option value="web">Web · 1920px</option><option value="thumbnail">Thumbnail · 640px</option><option value="detail">Detail · 2560px</option></select></label>}
+           {isVideo && <span className="text-[11px] text-white/40">MP4/WebM under 50 MB. Short loops (5–15 s) work best.</span>}
+         </div>
+       </div>
+@@ -169,6 +175,7 @@ function ImageInput({ value, onChange, token, notify, kind = "image" }: { value:
+ function GalleryInput({ value, onChange, token, notify }: { value: string[]; onChange: (v: string[]) => void; token: string; notify: (m: string, k?: "ok" | "err") => void }) {
+   const [busy, setBusy] = useState(false);
+   const [optimize, setOptimize] = useState(true);
++  const [profile, setProfile] = useState<ImageProfile>("web");
+   const ref = useRef<HTMLInputElement>(null);
+   const add = async (files: FileList) => {
+     setBusy(true);
+@@ -176,14 +183,16 @@ function GalleryInput({ value, onChange, token, notify }: { value: string[]; onC
+     for (const file of Array.from(files)) {
+       try {
+         const form = new FormData();
+-        form.append("file", optimize ? await optimizePublicImage(file) : file);
++        const prepared=optimize ? await optimizePublicImage(file, profile) : file;
++        if (prepared.size > PUBLIC_IMAGE_LIMIT) throw new Error("Image exceeds 8 MiB. Resize or compress it first.");
++        form.append("file", prepared);
+         urls.push((await api<{ url: string }>("/admin/upload", { form, token })).url);
+       } catch (e) {
+         notify(`${file.name}: ${(e as Error).message}`, "err");
+       }
+     }
+     if (urls.length) { onChange([...value, ...urls]); notify(`${urls.length} photo${urls.length > 1 ? "s" : ""} uploaded`); }
+-    setBusy(false);
++    setBusy(false); if (ref.current) ref.current.value="";
+   };
+   return (
+     <div>
+@@ -191,13 +200,14 @@ function GalleryInput({ value, onChange, token, notify }: { value: string[]; onC
+         {value.map((u, i) => (
+           <div className="group relative h-20 w-28 overflow-hidden rounded-lg border border-white/15" key={u + i}>
+             <img alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" src={u} />
+-            <button aria-label="Remove photo" className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-full bg-black/80 text-xs text-white" onClick={() => onChange(value.filter((_, x) => x !== i))} type="button">✕</button>
++            <button aria-label="Remove photo" className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-full bg-black/80 text-xs text-white" disabled={busy} onClick={() => onChange(value.filter((_, x) => x !== i))} type="button">✕</button>
+           </div>
+         ))}
+         <input accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className="hidden" multiple onChange={(e) => e.target.files?.length && add(e.target.files)} ref={ref} type="file" />
+         <button className="flex h-20 w-28 items-center justify-center rounded-lg border border-dashed border-white/30 text-xs text-white/60 transition hover:border-acid hover:text-acid" disabled={busy} onClick={() => ref.current?.click()} type="button">{busy ? "Uploading..." : "+ Add photos"}</button>
+       </div>
+-      <label className="mt-2 flex items-center gap-2 text-xs text-white/55"><input type="checkbox" checked={optimize} disabled={busy} onChange={e=>setOptimize(e.target.checked)} /> Optimize large PNG/JPEG to WebP</label>
++      <label className="mt-2 flex items-center gap-2 text-xs text-white/55"><input type="checkbox" checked={optimize} disabled={busy} onChange={e=>setOptimize(e.target.checked)} /> Optimize still PNG/JPEG to WebP</label>
++      {optimize && <label className="flex items-center gap-2 text-xs text-white/65">Image size <select aria-label="Image optimization profile" className="rounded border border-white/20 bg-ink p-1" disabled={busy} value={profile} onChange={e=>setProfile(e.target.value as ImageProfile)}><option value="web">Web · 1920px</option><option value="thumbnail">Thumbnail · 640px</option><option value="detail">Detail · 2560px</option></select></label>}
+       <p className="mt-2 text-[11px] text-white/40">Select several photos at once. They appear as a carousel in the work's detail view.</p>
+     </div>
+   );
+@@ -225,7 +235,7 @@ function ModelInput({ value, onChange, token, notify }: { value: string; onChang
+       <button className={btnGhost} type="button" disabled={busy} onClick={()=>input.current?.click()}>{busy?"Uploading model…":"Upload GLB"}</button>
+       {value && <button className={btnGhost} type="button" disabled={busy} onClick={()=>onChange("")}>Remove link</button>}
+     </div>
+-    <p className="text-xs text-white/45">Static GLB 2.0, up to 20 MB. Direct uploads require the updated Supabase Edge Function. External URLs must allow CORS. Public files can be downloaded by visitors.</p>
++    <p className="text-xs text-white/45">GLB 2.0 (including supported animation), up to 20 MB. Direct uploads require the updated Supabase Edge Function. External URLs must allow CORS. Public files can be downloaded by visitors.</p>
+   </div>;
+ }
+ 
+@@ -756,6 +766,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+       case "commercial": return <CommercialAdmin draft={draft} setDraft={setDraft} />;
+       case "creative": return <CreativeAdmin draft={draft} setDraft={setDraft} />;
+       case "clientportal": return <ClientPortalAdmin token={token} />;
++      case "media": return <MediaInventory draft={draft} />;
+       case "overview": return <Overview draft={draft} go={go} stats={stats} />;
+       case "analytics": return <AnalyticsDashboard token={token} />;
+       case "workspace": return <ContentWorkspace draft={draft} published={JSON.parse(saved)} updatedAt={publishedAt} token={token} notify={notify} disabled={loadError||saving} onRestore={setDraft} />;
+diff --git a/src/Archive.tsx b/src/Archive.tsx
+index 438fdcd..5285f69 100644
+--- a/src/Archive.tsx
++++ b/src/Archive.tsx
+@@ -76,7 +76,7 @@ export function Detail({ items, index, onIndex, onClose, catName }: { items: Wor
+                 <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                   {media.map((x, i) => (
+                     <button aria-label={`Show media ${i + 1}`} className={`relative h-16 w-24 shrink-0 overflow-hidden rounded-lg border-2 transition ${i === m ? "border-acid" : "border-transparent opacity-60 hover:opacity-100"}`} key={i} onClick={() => setM(i)} type="button">
+-                      {x.type === "video" ? (w.image ? <img alt="" className="h-full w-full object-cover" {...coverImageProps(w.image, "96px")} /> : <span className="flex h-full items-center justify-center bg-panel text-xs">Video</span>) : <img alt="" className="h-full w-full object-cover" loading="lazy" {...coverImageProps(x.src, "96px")} />}
++                      {x.type === "video" ? (w.image ? <img alt="" className="h-full w-full object-cover" loading="lazy" {...coverImageProps(w.image, "96px")} /> : <span className="flex h-full items-center justify-center bg-panel text-xs">Video</span>) : <img alt="" className="h-full w-full object-cover" loading="lazy" {...coverImageProps(x.src, "96px")} />}
+                       {x.type === "video" && <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-sm">▶</span>}
+                     </button>
+                   ))}
+diff --git a/src/Blog.tsx b/src/Blog.tsx
+index c5ea11f..ba269e5 100644
+--- a/src/Blog.tsx
++++ b/src/Blog.tsx
+@@ -81,7 +81,7 @@ export function PostCard({ p, big = false }: { p: Post; big?: boolean }) {
+   return (
+     <article className={`group relative overflow-hidden rounded-3xl border border-white/10 bg-panel transition-colors hover:border-acid/50 ${big ? "md:grid md:grid-cols-[1.2fr_1fr]" : ""}`}>
+       <Link aria-label={p.title} className={`block overflow-hidden ${big ? "aspect-[16/10] md:aspect-auto" : "aspect-[16/10]"}`} to={`/blog/${p.slug}`}>
+-        {p.cover ? <img alt={p.coverAlt || p.title} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy" src={p.cover} /> : <div className="h-full w-full bg-gradient-to-br from-panel to-ink" />}
++        {p.cover ? <img alt={p.coverAlt || p.title} className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" loading="lazy" decoding="async" src={p.cover} /> : <div className="h-full w-full bg-gradient-to-br from-panel to-ink" />}
+       </Link>
+       <div className={`flex flex-col p-6 ${big ? "md:p-10" : ""}`}>
+         <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] uppercase tracking-widest">
+@@ -270,7 +270,7 @@ export function BlogPost({ slug }: { slug: string }) {
+ 
+         {post.cover && (
+           <div className="mx-auto max-w-[1300px] px-5 md:px-10">
+-            <img alt={post.coverAlt} className="aspect-[16/8] w-full rounded-3xl border border-white/10 object-cover" src={post.cover} />
++            <img alt={post.coverAlt} className="aspect-[16/8] w-full rounded-3xl border border-white/10 object-cover" decoding="async" fetchPriority="high" src={post.cover} />
+           </div>
+         )}
+ 
+diff --git a/src/CaseStudy.tsx b/src/CaseStudy.tsx
+index e1fa6e3..b5843f6 100644
+--- a/src/CaseStudy.tsx
++++ b/src/CaseStudy.tsx
+@@ -23,7 +23,7 @@ function CaseMedia({ work }: { work: Work }) {
+           : <video autoPlay controls playsInline className="max-h-[75vh] w-full" poster={optimizedCover(work.image || undefined)} src={video} />
+       ) : (
+         <>
+-          {work.image ? <img alt={`${work.title} — project cover`} className="max-h-[75vh] w-full object-contain" {...coverImageProps(work.image, "(min-width: 1280px) 1152px, 100vw")} /> : <div className="aspect-video bg-panel" />}
++          {work.image ? <img alt={`${work.title} — project cover`} className="max-h-[75vh] w-full object-contain" fetchPriority="high" {...coverImageProps(work.image, "(min-width: 1280px) 1152px, 100vw")} /> : <div className="aspect-video bg-panel" />}
+           {video && <button aria-label={`Play ${work.title} video`} className="absolute inset-0 flex items-center justify-center bg-black/30 transition hover:bg-black/50" onClick={() => setPlay(true)} type="button"><span className="flex h-16 w-16 items-center justify-center rounded-full bg-acid text-xl text-black md:h-20 md:w-20">▶</span></button>}
+         </>
+       )}
+diff --git a/src/MediaInventory.tsx b/src/MediaInventory.tsx
+new file mode 100644
+index 0000000..3b141b6
+--- /dev/null
++++ b/src/MediaInventory.tsx
+@@ -0,0 +1,16 @@
++import {useMemo,useState} from 'react';
++import type {Content} from './content';
++import {mediaReferences} from './mediaPolicy';
++export default function MediaInventory({draft}:{draft:Content}) {
++  const entries=useMemo(()=>mediaReferences(draft),[draft]);
++  const [query,setQuery]=useState(''),[kind,setKind]=useState('all');
++  const filtered=entries.filter(e=>(kind==='all'||e.kind===kind)&&`${e.url} ${e.fields.join(' ')}`.toLowerCase().includes(query.toLowerCase().trim()));
++  return <section className="grid gap-5 rounded-2xl border border-white/10 bg-panel p-5">
++    <div><h2 className="text-xl font-semibold">Media inventory</h2><p className="mt-2 text-sm text-white/65">Read-only inventory of media URLs in the current CMS draft. No remote requests, deletion or automatic replacement. Includes unpublished entries; excludes separate blog records and private client files. URL extensions determine type; file sizes and storage usage are not measured.</p></div>
++    <div className="grid grid-cols-2 gap-2 md:grid-cols-4">{['image','video','model','document'].map(k=><div key={k} className="rounded-lg border border-white/10 p-3"><p className="text-xs capitalize text-white/60">{k}s</p><p className="text-2xl text-acid">{entries.filter(e=>e.kind===k).length}</p></div>)}</div>
++    <div className="flex flex-wrap gap-3"><input aria-label="Search media references" className="min-w-0 flex-1 rounded border border-white/20 bg-ink p-2" placeholder="Find URL or CMS field…" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="Media type" className="rounded border border-white/20 bg-ink p-2" value={kind} onChange={e=>setKind(e.target.value)}>{['all','image','video','model','document'].map(k=><option key={k} value={k}>{k}</option>)}</select></div>
++    <p className="text-sm text-white/60">{filtered.length} of {entries.length} unique references · {entries.reduce((n,e)=>n+e.fields.length,0)} total uses</p>
++    <div className="grid max-h-[65vh] gap-2 overflow-auto">{filtered.map(e=><article key={e.url} className="min-w-0 rounded-lg border border-white/10 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs uppercase text-acid">{e.kind}</span><span className="text-xs text-white/60">{e.fields.length} use(s)</span></div><p className="mt-2 break-all text-sm">{e.url}</p><p className="mt-2 break-words text-xs text-white/55">{e.fields.join(' · ')}</p></article>)}</div>
++    {!filtered.length&&<p className="text-sm text-white/60">No matching references.</p>}
++  </section>;
++}
+diff --git a/src/RenderCompare.tsx b/src/RenderCompare.tsx
+index 7bc4aed..173e3fc 100644
+--- a/src/RenderCompare.tsx
++++ b/src/RenderCompare.tsx
+@@ -4,5 +4,5 @@ export default function RenderCompare({before,after,beforeLabel='Before',afterLa
+   const [split,setSplit]=useState(50); const [failed,setFailed]=useState(false);
+   const a=publicUrl(before), b=publicUrl(after); if(!a||!b)return null;
+   if(failed)return <p className="mt-8 text-sm text-white/60" role="status">Comparison images could not be loaded.</p>;
+-  return <section className="mx-auto mt-16 max-w-5xl" aria-label="Render comparison"><h2 className="mb-3 text-3xl font-semibold">From process to final.</h2><p className="mb-5 text-sm text-white/60">Move the slider to compare two aligned renders.</p><div className="relative aspect-video overflow-hidden rounded-2xl border border-white/10 bg-black"><img alt={afterLabel} src={b} onError={()=>setFailed(true)} className="absolute inset-0 h-full w-full object-contain" loading="lazy"/><img alt={beforeLabel} src={a} onError={()=>setFailed(true)} className="absolute inset-0 h-full w-full object-contain" style={{clipPath:`inset(0 ${100-split}% 0 0)`}} loading="lazy"/><div aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-0.5 bg-acid" style={{left:`${split}%`}}/><span className="absolute left-3 top-3 rounded-full bg-black/80 px-3 py-1 text-xs">{beforeLabel}</span><span className="absolute right-3 top-3 rounded-full bg-black/80 px-3 py-1 text-xs">{afterLabel}</span></div><label className="mt-4 flex items-center gap-3 text-sm">{beforeLabel}<input className="min-w-0 flex-1 accent-[var(--color-acid)]" aria-label="Comparison split" type="range" min={0} max={100} value={split} onChange={e=>setSplit(+e.target.value)}/>{afterLabel}<span className="tabular-nums">{split}%</span></label><div className="mt-3 flex gap-2">{[0,50,100].map(n=><button className="rounded-full border border-white/20 px-3 py-2 text-xs" key={n} onClick={()=>setSplit(n)} type="button">{n===0?afterLabel:n===100?beforeLabel:'Split'}</button>)}</div></section>;
++  return <section className="mx-auto mt-16 max-w-5xl" aria-label="Render comparison"><h2 className="mb-3 text-3xl font-semibold">From process to final.</h2><p className="mb-5 text-sm text-white/60">Move the slider to compare two aligned renders.</p><div className="relative aspect-video overflow-hidden rounded-2xl border border-white/10 bg-black"><img alt={afterLabel} src={b} onError={()=>setFailed(true)} className="absolute inset-0 h-full w-full object-contain" loading="lazy" decoding="async"/><img alt={beforeLabel} src={a} onError={()=>setFailed(true)} className="absolute inset-0 h-full w-full object-contain" style={{clipPath:`inset(0 ${100-split}% 0 0)`}} loading="lazy" decoding="async"/><div aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-0.5 bg-acid" style={{left:`${split}%`}}/><span className="absolute left-3 top-3 rounded-full bg-black/80 px-3 py-1 text-xs">{beforeLabel}</span><span className="absolute right-3 top-3 rounded-full bg-black/80 px-3 py-1 text-xs">{afterLabel}</span></div><label className="mt-4 flex items-center gap-3 text-sm">{beforeLabel}<input className="min-w-0 flex-1 accent-[var(--color-acid)]" aria-label="Comparison split" type="range" min={0} max={100} value={split} onChange={e=>setSplit(+e.target.value)}/>{afterLabel}<span className="tabular-nums">{split}%</span></label><div className="mt-3 flex gap-2">{[0,50,100].map(n=><button className="rounded-full border border-white/20 px-3 py-2 text-xs" key={n} onClick={()=>setSplit(n)} type="button">{n===0?afterLabel:n===100?beforeLabel:'Split'}</button>)}</div></section>;
+ }
+diff --git a/src/Video.tsx b/src/Video.tsx
+index 9844625..ccdf020 100644
+--- a/src/Video.tsx
++++ b/src/Video.tsx
+@@ -15,14 +15,29 @@ export const isDirectVideo = (url?: string) => !!url && !embedUrl(url);
+ 
+ // One decorative video at a time, with the most visible candidate winning.
+ // Explicit playback in a lightbox/showreel is not managed by this scheduler.
+-const previews = new Map<HTMLVideoElement, { src: string; ratio: number }>();
++type Preview={src:string;ratio:number;inactiveSince?:number};
++const previews = new Map<HTMLVideoElement, Preview>();
++let current:HTMLVideoElement|undefined;
++let releaseTimer:ReturnType<typeof setTimeout>|undefined;
++const RELEASE_DELAY=4500;
++function unloadPreview(video:HTMLVideoElement){if(video.hasAttribute("src")){video.removeAttribute("src");video.load();}}
+ function syncPreviews() {
+-  const active = document.hidden ? undefined : [...previews].filter(([, v]) => v.ratio >= .35).sort((a,b) => b[1].ratio - a[1].ratio)[0];
+-  for (const [video, item] of previews) {
+-    if (active?.[0] !== video) { video.pause(); if (item.ratio === 0 && video.hasAttribute("src")) { video.removeAttribute("src"); video.load(); } continue; }
+-    if (video.getAttribute("src") !== item.src) video.setAttribute("src", item.src);
+-    void video.play().catch(() => {});
++  clearTimeout(releaseTimer); releaseTimer=undefined;
++  const now=Date.now();
++  const best=[...previews].filter(([,v])=>v.ratio>=.35).sort((a,b)=>b[1].ratio-a[1].ratio)[0];
++  const previous=current&&previews.get(current);
++  // Avoid switching repeatedly when two cards have nearly equal visibility.
++  const active=document.hidden?undefined:previous&&previous.ratio>=.35&&best&&best[1].ratio-previous.ratio<.12?current:best?.[0];
++  current=active;
++  let nextRelease=Infinity;
++  for(const [video,item] of previews){
++    if(active===video){item.inactiveSince=undefined;if(video.getAttribute("src")!==item.src)video.setAttribute("src",item.src);if(video.paused)void video.play().catch(()=>{});continue;}
++    video.pause();item.inactiveSince??=now;
++    const remaining=RELEASE_DELAY-(now-item.inactiveSince);
++    if(document.hidden||remaining<=0)unloadPreview(video);
++    else if(video.hasAttribute("src"))nextRelease=Math.min(nextRelease,remaining);
+   }
++  if(Number.isFinite(nextRelease))releaseTimer=setTimeout(syncPreviews,Math.max(20,nextRelease));
+ }
+ /** Muted looping video that only plays while on screen */
+ export function AutoVideo({ src, poster, className = "", refCb }: { src: string; poster?: string; className?: string; refCb?: (el: HTMLVideoElement | null) => void }) {
+@@ -44,8 +59,7 @@ export function AutoVideo({ src, poster, className = "", refCb }: { src: string;
+     document.addEventListener("visibilitychange", visibility);
+     return () => {
+       io?.disconnect(); document.removeEventListener("visibilitychange", visibility);
+-      previews.delete(v); v.pause();
+-      if (v.hasAttribute("src")) { v.removeAttribute("src"); v.load(); }
++      previews.delete(v); v.pause(); unloadPreview(v);
+       syncPreviews();
+     };
+   }, [src, reduced]);
+diff --git a/src/coverImages.ts b/src/coverImages.ts
+index 828f078..5eb3cf1 100644
+--- a/src/coverImages.ts
++++ b/src/coverImages.ts
+@@ -2,7 +2,7 @@
+  *  Do not rewrite remote CMS URLs, other files, or the original stored image path.
+  */
+ function builtInStem(src: string | undefined): string | undefined {
+-  return src?.match(/^\/works\/([1-6])\.png$/)?.[1];
++  return src?.match(/^\/works\/([1-6])\.(?:png|webp)$/)?.[1];
+ }
+ export function optimizedCover(src?: string): string | undefined {
+   const stem = builtInStem(src);
+diff --git a/src/mediaPolicy.ts b/src/mediaPolicy.ts
+new file mode 100644
+index 0000000..a08435d
+--- /dev/null
++++ b/src/mediaPolicy.ts
+@@ -0,0 +1,33 @@
++export const MiB = 1024 * 1024;
++export const MAX_MODEL_BYTES = 64 * MiB;
++export const PUBLIC_IMAGE_LIMIT = 8 * MiB;
++export const IMAGE_PROFILES = { web: {edge:1920, quality:.86}, thumbnail:{edge:640,quality:.82}, detail:{edge:2560,quality:.9} } as const;
++export type ImageProfile = keyof typeof IMAGE_PROFILES;
++export function fitImage(w:number,h:number,edge:number) {
++  if (![w,h,edge].every(n=>Number.isFinite(n)&&n>0)) throw new Error('Invalid image dimensions');
++  const scale=Math.min(1,edge/Math.max(w,h));
++  return {width:Math.max(1,Math.round(w*scale)),height:Math.max(1,Math.round(h*scale))};
++}
++// APNG acTL must precede IDAT. Unknown/truncated headers are not converted.
++export function isStillPng(bytes:Uint8Array):boolean {
++  if (bytes.length<33 || ![137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n)) return false;
++  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
++  for(let p=8;p+8<=bytes.length;) {
++    const length=view.getUint32(p), type=String.fromCharCode(...bytes.subarray(p+4,p+8));
++    if(type==='acTL')return false;
++    if(type==='IDAT')return true;
++    if(length>bytes.length-p-12)return false;
++    p+=length+12;
++  }
++  return false;
++}
++export function formatBytes(n:number){return n>=MiB?`${(n/MiB).toFixed(2)} MiB`:`${(n/1024).toFixed(0)} KiB`;}
++export function mediaKind(value:string):'image'|'video'|'model'|'document'|undefined {
++  if(!/^https?:\/\//i.test(value)&&!/^\/(?!\/)/.test(value))return;
++  try {const u=new URL(value,'https://local.invalid');if(u.username||u.password)return;const p=u.pathname.toLowerCase();if(/\.(png|jpe?g|webp|avif|gif|svg)$/.test(p))return 'image';if(/\.(mp4|webm|mov|m4v)$/.test(p))return 'video';if(/\.glb$/.test(p))return 'model';if(/\.pdf$/.test(p))return 'document';} catch {return;}
++}
++export function mediaReferences(data:unknown){
++  const found=new Map<string,{url:string;kind:NonNullable<ReturnType<typeof mediaKind>>;fields:string[]}>();
++  function visit(value:unknown,path:string){if(typeof value==='string'){const url=value.trim();const kind=mediaKind(url);if(kind){const previous=found.get(url);if(previous)previous.fields.push(path);else found.set(url,{url,kind,fields:[path]});}}else if(Array.isArray(value))value.forEach((v,i)=>visit(v,`${path}[${i+1}]`));else if(value&&typeof value==='object')Object.entries(value).forEach(([k,v])=>visit(v,path?`${path}.${k}`:k));}
++  visit(data,'');return [...found.values()];
++}
+diff --git a/src/modelLoader.ts b/src/modelLoader.ts
+index 3cc3f9f..549804b 100644
+--- a/src/modelLoader.ts
++++ b/src/modelLoader.ts
+@@ -1,3 +1,4 @@
++import { MAX_MODEL_BYTES } from "./mediaPolicy";
+ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+ import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+@@ -13,6 +14,18 @@ const pending = new Map<string, Promise<Download>>();
+ const listeners = new Map<string, Set<(event: Progress) => void>>();
+ let cachedBytes = 0;
+ let draco: DRACOLoader | undefined;
++// Two simultaneous fetches and two parses at most, shared across viewers.
++export function createModelQueue(limit:number) {
++  let running=0;
++  const queue: Array<()=>void>=[];
++  return function run<T>(task:()=>Promise<T>):Promise<T>{
++    return new Promise<T>((resolve,reject)=>{
++      const start=()=>{running++; Promise.resolve().then(task).then(resolve,reject).finally(()=>{running--;queue.shift()?.();});};
++      if(running<limit)start();else queue.push(start);
++    });
++  };
++}
++const fetchQueue=createModelQueue(2), parseQueue=createModelQueue(2);
+ function remove(key: string) { const item = cache.get(key); if (item) cachedBytes -= item.bytes.byteLength; cache.delete(key); }
+ function remember(key: string, bytes: ArrayBuffer, base: string) {
+   if (bytes.byteLength > LIMIT) return;
+@@ -22,13 +35,16 @@ function remember(key: string, bytes: ArrayBuffer, base: string) {
+ }
+ async function downloadBytes(response: Response, notify: (event: Progress)=>void) {
+   const total=Number(response.headers.get("content-length"));
+-  // Only buffer progress chunks for moderate, known-length unencoded responses.
+-  // Large or unknown responses use the browser's native buffer path.
+-  if (!response.body || !Number.isSafeInteger(total) || total<=0 || total>LIMIT || response.headers.get("content-encoding")) return response.arrayBuffer();
++  if (Number.isFinite(total) && total>MAX_MODEL_BYTES) {await response.body?.cancel().catch(()=>{});throw new Error("Model exceeds 64 MiB; export a smaller GLB.");}
++  if (!response.body) {const bytes=await response.arrayBuffer();if(bytes.byteLength>MAX_MODEL_BYTES)throw new Error("Model exceeds 64 MiB.");return bytes;}
+   const reader=response.body.getReader(), chunks: Uint8Array[]=[];
+   let loaded=0;
+-  try { for(;;){const {done,value}=await reader.read();if(done)break;chunks.push(value);loaded+=value.byteLength;notify({loaded,total:Math.max(total,loaded)});} }
+-  finally {reader.releaseLock();}
++  try {
++    for(;;){const {done,value}=await reader.read();if(done)break;loaded+=value.byteLength;
++      if(loaded>MAX_MODEL_BYTES){await reader.cancel();throw new Error("Model exceeds 64 MiB; export a smaller GLB.");}
++      chunks.push(value);if(total>0&&!response.headers.get("content-encoding"))notify({loaded,total:Math.max(total,loaded)});
++    }
++  } finally {reader.releaseLock();}
+   const result=new Uint8Array(loaded);let offset=0;for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.byteLength;}return result.buffer;
+ }
+ export async function loadModel(url: string, onProgress?: (event: Progress) => void) {
+@@ -44,16 +60,16 @@ export async function loadModel(url: string, onProgress?: (event: Progress) => v
+     if(onProgress)callbacks.add(onProgress);
+     let job = pending.get(key);
+     if (!job) {
+-      job = (async () => {
++      job = fetchQueue(async () => {
+         const response = await fetch(key, { signal: AbortSignal.timeout(40_000) });
+         if (!response.ok) throw new Error(`Model request failed (${response.status})`);
+-        const bytes = await downloadBytes(response,event=>{for(const listener of listeners.get(key)??[]) listener(event);});
++        const bytes = await downloadBytes(response,event=>{for(const listener of listeners.get(key)??[]) {try {listener(event);} catch {/* a progress observer cannot break the shared fetch */}}});
+         const source = response.url || key;
+         const base = /^https?:/i.test(source) ? new URL(".", source).href : document.baseURI;
+         // No private or explicitly non-cacheable responses are retained in memory.
+         if (!/no-store|private/i.test(response.headers.get("cache-control") || "")) remember(key, bytes, base);
+         return { bytes, base };
+-      })();
++      });
+       pending.set(key, job);
+     }
+     try { data = await job; } finally { if (onProgress) callbacks.delete(onProgress); if (pending.get(key) === job) { pending.delete(key); listeners.delete(key); } }
+@@ -63,5 +79,5 @@ export async function loadModel(url: string, onProgress?: (event: Progress) => v
+   draco ??= new DRACOLoader().setWorkerLimit(2);
+   const loader = new GLTFLoader().setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
+   // The parser may transfer buffers to a worker; copy retained bytes for isolation.
+-  return loader.parseAsync(data.bytes.slice(0), data.base);
++  return parseQueue(() => loader.parseAsync(data.bytes.slice(0), data.base));
+ }
+diff --git a/src/optimizeUpload.ts b/src/optimizeUpload.ts
+index 6e3ef4b..144b848 100644
+--- a/src/optimizeUpload.ts
++++ b/src/optimizeUpload.ts
+@@ -1,21 +1,22 @@
+-/** Optional, local browser compression for public still-image uploads.
+- *  Do not change animated GIF/WebP, AVIF, original source files or remote URLs.
+- */
+-export async function optimizePublicImage(file: File): Promise<File> {
+-  if (!['image/jpeg', 'image/png'].includes(file.type) || file.size < 400_000) return file;
++import { fitImage, IMAGE_PROFILES, isStillPng, MiB, type ImageProfile } from './mediaPolicy';
++/** Local conversion only. Never flatten known animated formats or replace a source file. */
++export async function optimizePublicImage(file: File, profile: ImageProfile='web'): Promise<File> {
++  if (!['image/jpeg', 'image/png'].includes(file.type) || file.size>32*MiB) return file;
+   let bitmap: ImageBitmap | undefined;
+   try {
++    if(file.type==='image/png' && !isStillPng(new Uint8Array(await file.slice(0,256*1024).arrayBuffer())))return file;
+     bitmap = await createImageBitmap(file);
+-    const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
++    const {edge,quality}=IMAGE_PROFILES[profile];
++    if(bitmap.width*bitmap.height>40_000_000)return file;
++    const {width,height}=fitImage(bitmap.width,bitmap.height,edge);
++    if(width===bitmap.width && height===bitmap.height && file.size<160_000)return file;
+     const canvas = document.createElement('canvas');
+-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+-    const ctx = canvas.getContext('2d');
+-    if (!ctx) return file;
+-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+-    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', .86));
+-    if (!blob || blob.type !== 'image/webp' || blob.size >= file.size) return file;
+-    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.webp', {type: blob.type});
+-  } catch { return file; }
+-  finally { bitmap?.close(); }
++    canvas.width=width; canvas.height=height;
++    const ctx=canvas.getContext('2d'); if(!ctx)return file;
++    ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,0,0,width,height);
++    const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',quality));
++    canvas.width=canvas.height=1;
++    if(!blob||blob.type!=='image/webp'||(blob.size>=file.size&&width===bitmap.width&&height===bitmap.height))return file;
++    return new File([blob],file.name.replace(/\.[^.]+$/,'')+'.webp',{type:blob.type});
++  } catch {return file;} finally {bitmap?.close();}
+ }

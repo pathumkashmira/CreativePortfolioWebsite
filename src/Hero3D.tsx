@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { nextShape, morphProgress } from "./particleMotion";
 import * as THREE from "three";
 import { loadModel } from "./modelLoader";
+import { makeWalker, makeWalkerTrail, type WalkerShape } from "./ParticleWalker";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 export type HeroVariant = "liquid" | "particles" | "knot" | "particle-cinema";
@@ -143,10 +144,10 @@ const MODEL_ROTATIONS: Record<string, { yaw?: number; pitch?: number; roll?: num
   // "car.glb": { yaw: 35 },
 };
 
-type ModelShape = { pos: Float32Array; normal: Float32Array; shell: THREE.Group; angle: number };
+type ModelShape = { pos: Float32Array; normal: Float32Array; shell: THREE.Group; angle: number; walker?: WalkerShape; release?: () => void };
 
 /** Sample actual GLB mesh surfaces and morph between models, not approximations. */
-function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRenderer, mobile: boolean, onReady: () => void, modelUrls?: readonly string[]): Rig {
+function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRenderer, mobile: boolean, onReady: () => void, modelUrls?: readonly string[], walkerUrl?: string): Rig {
   const N = mobile ? 24000 : 80000;
   let seed = 7189, disposed = false;
   const rand = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
@@ -211,11 +212,13 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
   const fallback = [makeShape([new THREE.SphereGeometry(2,64,48)]),makeShape([new THREE.TorusKnotGeometry(1.3,.45,160,24)],.2)];
   let current = fallback[0], next = fallback[1];
   const bundledSources = Object.entries(bundledModels).sort(([a],[b]) => a.localeCompare(b)).map(([path,url]) => ({ url, ...(MODEL_ROTATIONS[path.split("/").pop() || ""] || {}) }));
-  const candidates: { url: string; yaw?: number; pitch?: number; roll?: number }[] = [
+  const candidates: { url: string; yaw?: number; pitch?: number; roll?: number; walk?: boolean }[] = [
     ...(modelUrls ? modelUrls.map(url => bundledSources.find(source => source.url === url) ?? { url }) : bundledSources),
     ...PUBLIC_MODELS.map(({file,...rotation}) => ({ url: `${import.meta.env.BASE_URL}models/${file.split("/").map(encodeURIComponent).join("/")}`, ...rotation })),
   ];
-  const modelSources = [...new Map(candidates.map(source => [source.url, source])).values()];
+  const modelSources = [...new Map(candidates.filter(source => source.url !== walkerUrl).map(source => [source.url, source])).values()];
+  // Put the walker after the first product, then continue through the other products.
+  if (walkerUrl) modelSources.splice(Math.min(1, modelSources.length), 0, {url:walkerUrl,walk:true});
   function releaseSource(root: THREE.Object3D) {
     const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>(), textures = new Set<THREE.Texture>();
     root.traverse(o => { if (o instanceof THREE.Mesh) { geometries.add(o.geometry); (Array.isArray(o.material) ? o.material : [o.material]).forEach(m=>materials.add(m)); } });
@@ -245,6 +248,13 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
         if (disposed) return;
         const gltf = await loadWithDeadline(source.url); root = gltf.scene;
         if (disposed) continue;
+        if (source.walk) {
+          const walker = makeWalker(root, gltf.animations, N, depthMat, rand);
+          const ownedRoot = root;
+          const shape: ModelShape = {...walker, walker, release:()=>{walker.dispose();releaseSource(ownedRoot);}};
+          group.add(shape.shell); shapes.push(shape); loaded.push(shape); root = undefined;
+          onReady(); continue;
+        }
         // A complete scene or animated character is not a static product silhouette.
         // Exclude even legacy/auto assets if they contain authored cameras/lights/animation.
         let fullScene = gltf.cameras.length > 0 || gltf.animations.length > 0;
@@ -283,7 +293,9 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
   const dust=stars(scene,accent);(dust.material as THREE.PointsMaterial).opacity=.22;
 
   let holdStart = 0, morphStart: number | null = null;
-  const hold = 3.3, transition = 1.2;
+  const hold = 3.3, transition = 1.2, walkHold = 5.2;
+  const trail = walkerUrl ? makeWalkerTrail(group, accent, mobile, rand) : undefined;
+  let lastPose = -1;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function syncAttributes() {
     fromAttr.array.set(current.pos); toAttr.array.set(next.pos);
@@ -296,19 +308,34 @@ function particles(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRend
       if (loaded.length && current !== loaded[0]) { current.shell.visible = false; current = next = loaded[0]; syncAttributes(); }
       morphStart = null;
     } else if (morphStart !== null && t - morphStart >= transition) {
-      current.shell.visible = false; current = next; morphStart = null; holdStart = t; syncAttributes();
+      current.shell.visible = false; current = next; morphStart = null; holdStart = t; lastPose = -1; syncAttributes();
     }
-    if (!reduced && morphStart === null && (t - holdStart >= hold || (loaded.length > 0 && !loaded.includes(current)))) {
+    if (!reduced && morphStart === null && (t - holdStart >= (current.walker ? walkHold : hold) || (loaded.length > 0 && !loaded.includes(current)))) {
       const candidate = nextShape(current, loaded, fallback);
-      if (candidate !== current) { next = candidate; morphStart = t; syncAttributes(); }
+      if (candidate !== current) {
+        next = candidate;
+        // Reset incoming character to the exact entry pose before morphing.
+        next.walker?.pose(0, -.45);
+        morphStart = t; syncAttributes();
+      }
     }
+    const walking = !reduced && !!current.walker && morphStart === null;
+    if (walking && (lastPose < 0 || t-lastPose >= 1/(mobile?15:24))) {
+      const walkTime = Math.max(0,t-holdStart);
+      // Small travel keeps the complete silhouette inside the hero viewport.
+      current.walker!.pose(walkTime, loaded.length === 1 ? -.45 : -.45 + .9 * Math.min(1,walkTime/walkHold));
+      fromAttr.array.set(current.pos);fromNormal.array.set(current.normal);
+      fromAttr.needsUpdate=fromNormal.needsUpdate=true;
+      lastPose=t;
+    }
+    trail?.update(t, walking ? current.pos : undefined);
     const ease = morphStart === null ? 0 : morphProgress(t - morphStart, transition);
     uniforms.uMix.value = ease;
     current.shell.visible = morphStart === null || ease < .015;
     group.rotation.y=THREE.MathUtils.lerp(current.angle,next.angle,ease)+Math.sin(t*.8)*.14+m.x*.12;
     group.rotation.x=-.04+Math.sin(t*.6)*.06+m.y*.07;group.rotation.z=Math.sin(t*.3)*.02;
     group.position.y=.12+Math.sin(t*.8)*.06+scroll*.35;group.scale.setScalar(1-Math.min(scroll,1)*.12);dust.rotation.y=t*.02;
-  },dispose(){disposed=true;scene.remove(group,dust);for(const s of shapes)s.shell.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});depthMat.dispose();g.dispose();mat.dispose();dust.geometry.dispose();(dust.material as THREE.Material).dispose();}};
+  },dispose(){disposed=true;scene.remove(group,dust);trail?.dispose();for(const s of shapes){if(s.release)s.release();else s.shell.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose();});}depthMat.dispose();g.dispose();mat.dispose();dust.geometry.dispose();(dust.material as THREE.Material).dispose();}};
 }
 
 /** Full-bleed GPU choreography: eight ambient patterns, five hero patterns. */
@@ -600,7 +627,7 @@ function knot(scene: THREE.Scene, accent: number, renderer: THREE.WebGLRenderer)
   };
 }
 
-export default function Hero3D({ variant = "liquid", accent = "#c6ff3d", ambient = false, modelUrls }: { variant?: HeroVariant; accent?: string; ambient?: boolean; modelUrls?: readonly string[] }) {
+export default function Hero3D({ variant = "liquid", accent = "#c6ff3d", ambient = false, modelUrls, walkerUrl }: { variant?: HeroVariant; accent?: string; ambient?: boolean; modelUrls?: readonly string[]; walkerUrl?: string }) {
   const mount = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = mount.current;
@@ -618,7 +645,7 @@ export default function Hero3D({ variant = "liquid", accent = "#c6ff3d", ambient
     const col = new THREE.Color(accent).getHex();
     const mobile = compact;
     const rig = variant === "particle-cinema" ? particleCinema(scene,col,renderer,mobile,ambient)
-      : variant === "particles" ? particles(scene,col,renderer,mobile,()=>{if(reduce)draw();},modelUrls)
+      : variant === "particles" ? particles(scene,col,renderer,mobile,()=>{if(reduce)draw();},modelUrls,walkerUrl)
       : variant === "knot" ? knot(scene,col,renderer) : liquid(scene,col);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const mouse: PointerState = { x:0, y:0, speed:0, active:false };
@@ -699,6 +726,6 @@ export default function Hero3D({ variant = "liquid", accent = "#c6ff3d", ambient
     document.addEventListener("visibilitychange",sync);
     resize();sync();
     return()=>{cancelAnimationFrame(raf);observer.disconnect();ro.disconnect();window.removeEventListener("pointermove",onMove);window.removeEventListener("pointerdown",onPulse);document.documentElement.removeEventListener("pointerleave",clearPointer);window.removeEventListener("pointercancel",clearPointer);window.removeEventListener("blur",clearPointer);document.removeEventListener("visibilitychange",sync);rig.dispose();renderer.dispose();renderer.domElement.remove();};
-  },[variant,accent,ambient,modelUrls]);
+  },[variant,accent,ambient,modelUrls,walkerUrl]);
   return <div aria-hidden="true" className="pointer-events-none absolute inset-0" ref={mount}/>;
 }

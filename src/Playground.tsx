@@ -3,6 +3,8 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { LabModel } from "./content";
 import { modes, cameraViews, defaultViewerSettings, defaultMaterialSettings, type MaterialSettings, type MaterialChoice, type LabStats, type LabPart, type Mode, type ViewerActions } from "./LabModes";
 import MaterialStudio from "./MaterialStudio";
+import ProductConfigurator from "./ProductConfigurator";
+import type {Configuration} from "./productConfiguration";
 import { LoadBoundary } from "./Deferred";
 const Viewer = lazy(() => import("./LabViewer"));
 const SceneStudio = lazy(() => import("./SceneStudio"));
@@ -15,7 +17,7 @@ function ModelPoster({ model, className = "" }: { model: LabModel; className?: s
       <svg aria-hidden="true" viewBox="0 0 100 100" className="h-20 w-20 text-acid sm:h-24 sm:w-24" fill="none" stroke="currentColor" strokeWidth="1"><path d="M50 8 90 29 90 72 50 93 10 72 10 29Z M50 50V93 M10 29 50 50 90 29 M50 8V50 M10 72 90 29 M90 72 10 29"/><circle cx="50" cy="50" r="47" strokeDasharray="1 5" opacity=".5"/></svg>
       <span className="font-mono text-[10px] uppercase tracking-widest text-white/55">GLB / interactive asset</span>
     </div>}
-    <span className="absolute left-3 top-3 rounded-full border border-white/20 bg-black/70 px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-white/80">{model.assetType === "scene" ? "GLB · Scene" : model.assetType === "character" ? "GLB · Character" : "GLB · 3D"}</span>
+    <span className="absolute left-3 top-3 rounded-full border border-white/20 bg-black/70 px-2.5 py-1 font-mono text-[10px] uppercase tracking-widest text-white/80">{model.assetType === "scene" ? "GLB · Scene" : model.assetType === "character" ? "GLB · Character" : model.assetType === "configurator" ? "GLB · Configurator" : "GLB · 3D"}</span>
   </div>;
 }
 
@@ -33,6 +35,7 @@ export default function Playground({ accent, models }: { accent: string; models:
   const [partSearch, setPartSearch] = useState("");
   const [materials, setMaterials] = useState<MaterialChoice[]>([]);
   const [materialSettings, setMaterialSettings] = useState<MaterialSettings>({ ...defaultMaterialSettings });
+  const [configuration, setConfiguration] = useState<Configuration>({});
   const [rotating, setRotating] = useState(false);
   const [exposure, setExposure] = useState(1);
   const [grid, setGrid] = useState(false);
@@ -65,7 +68,7 @@ export default function Playground({ accent, models }: { accent: string; models:
   };
   const resetStudio = () => {
     setMode("Solid"); setRotating(defaultViewerSettings.rotating); setExposure(defaultViewerSettings.exposure); setGrid(defaultViewerSettings.grid);
-    setMaterialSettings({ ...defaultMaterialSettings });
+    setMaterialSettings({ ...defaultMaterialSettings }); setConfiguration({});
     setExploded(0); actions.current?.explode(0); setPart(""); setIsolated(""); setPartSearch(""); actions.current?.isolatePart(""); actions.current?.selectPart("");
     actions.current?.reset();
   };
@@ -84,7 +87,7 @@ export default function Playground({ accent, models }: { accent: string; models:
   const close = () => {
     setExploded(0);
     if (document.fullscreenElement === viewport.current && viewport.current) void document.exitFullscreen().catch(() => {});
-    setSelected(null); setStatus(""); setStats(null); setMaterials([]); setParts([]); setPart(""); setIsolated(""); setPartSearch(""); setMaterialSettings({ ...defaultMaterialSettings }); setRotating(false); setFullscreenError(""); lastTrigger.current?.focus();
+    setSelected(null); setStatus(""); setStats(null); setMaterials([]); setParts([]); setPart(""); setIsolated(""); setPartSearch(""); setMaterialSettings({ ...defaultMaterialSettings }); setConfiguration({}); setRotating(false); setFullscreenError(""); lastTrigger.current?.focus();
   };
   if (!models.length) return null;
   const control = "min-h-11 rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-white/80 transition hover:border-acid hover:text-acid focus-visible:outline-2 focus-visible:outline-acid disabled:opacity-35";
@@ -122,7 +125,7 @@ export default function Playground({ accent, models }: { accent: string; models:
       <div className={`relative min-w-0 overflow-hidden bg-[#101416] ${fullscreen ? "h-[58dvh] min-h-48" : "h-[340px] sm:h-[480px] lg:h-[min(64vh,720px)]"}`} style={{backgroundImage:"radial-gradient(ellipse at 50% 48%, rgba(160,180,170,.12), transparent 65%)"}}>
         {status && <ModelPoster model={model} className="absolute inset-0 opacity-35" />}
         <LoadBoundary key={model.id} fallback={<p role="alert" className="absolute inset-x-4 top-16 rounded-lg bg-black/85 p-3 text-center text-sm">The viewer module could not load. Refresh this page and try again.</p>}>
-          <Suspense fallback={null}><Viewer key={model.id} url={model.url} accent={accent} mode={mode} settings={settings} materialSettings={materialSettings} actions={actions} onStatus={setStatus} onStats={setStats} onMaterials={setMaterials} onParts={setParts} onSelection={setPart} allowParts={!model.disableParts} /></Suspense>
+          <Suspense fallback={null}><Viewer key={model.id} url={model.url} accent={accent} mode={mode} settings={settings} materialSettings={materialSettings} configuration={model.assetType === "configurator" && !model.disableMaterials ? configuration : undefined} actions={actions} onStatus={setStatus} onStats={setStats} onMaterials={setMaterials} onParts={setParts} onSelection={setPart} allowParts={!model.disableParts} /></Suspense>
         </LoadBoundary>
         {status && <p role="status" className="pointer-events-none absolute inset-x-4 top-4 rounded-lg border border-white/15 bg-black/80 p-3 text-center text-sm text-white">{status}</p>}
         <span className="pointer-events-none absolute bottom-3 left-4 font-mono text-[10px] uppercase tracking-widest text-white/60">Drag: orbit · Right drag / two-finger drag: pan · Scroll: zoom</span>
@@ -148,7 +151,8 @@ export default function Playground({ accent, models }: { accent: string; models:
           <button type="button" disabled={!stats} className={control} onClick={resetStudio}>Reset studio</button>
           <label className="flex min-h-11 flex-1 items-center gap-3 text-xs text-white/75 sm:min-w-48">Exposure <input disabled={!stats} className="min-w-0 flex-1 accent-[var(--color-acid)]" type="range" min="0.4" max="2" step="0.1" value={exposure} onChange={e => setExposure(Number(e.target.value))} /><span className="w-8 tabular-nums">{exposure.toFixed(1)}</span></label>
         </div>
-        {!model.disableMaterials && materials.length > 0 && mode === "Solid" && !!stats && <details className="rounded-xl border border-white/10"><summary className="cursor-pointer p-4 text-sm font-medium text-acid">Material Studio · {materials.length} editable {materials.length === 1 ? "material" : "materials"}</summary><MaterialStudio materials={materials} settings={materialSettings} onChange={setMaterialSettings} enabled /></details>}
+        {!model.disableMaterials && materials.length > 0 && mode === "Solid" && !!stats && model.assetType !== "configurator" && <details className="rounded-xl border border-white/10"><summary className="cursor-pointer p-4 text-sm font-medium text-acid">Material Studio · {materials.length} editable {materials.length === 1 ? "material" : "materials"}</summary><MaterialStudio materials={materials} settings={materialSettings} onChange={setMaterialSettings} enabled /></details>}
+        {model.assetType === "configurator" && !model.disableMaterials && materials.length > 0 && mode === "Solid" && !!stats && <ProductConfigurator key={model.id} name={model.name} materials={materials} colors={model.configuratorColors} configuration={configuration} onChange={setConfiguration}/>}
         {reduced && <p className="text-xs text-white/50">Auto rotation is disabled by your motion preference. Manual controls are available.</p>}
       </div>
       </>}
