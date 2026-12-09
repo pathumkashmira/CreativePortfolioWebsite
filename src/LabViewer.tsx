@@ -114,6 +114,9 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, 1, .01, 100);
     const clay = new THREE.MeshStandardMaterial({ color: 0xb7bdc1, roughness: .85, metalness: 0 });
     const wire = new THREE.MeshBasicMaterial({ color: accent, wireframe: true });
+    const edgeSurface = new THREE.MeshBasicMaterial({color:0x15191b,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+    const edgeMaterial = new THREE.LineBasicMaterial({color:accent});
+    const edgeLines = new Map<THREE.Mesh,THREE.LineSegments>();
     const depth = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setClearColor(0x000000, 0);
@@ -204,7 +207,14 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
       try {
         if (next === "Particles") explode(0);
         if (next === "Particles" && !points) { points = makeParticles(root, accent, el.clientWidth < 700 ? 30000 : 100000); points.frustumCulled = false; points.renderOrder = 1; scene.add(points); }
-        for (const [mesh, material] of original) mesh.material = next === "Clay" ? clay : next === "Wireframe" ? wire : next === "Particles" ? depth : material;
+        for (const [mesh, material] of original) {
+          const supported=!(mesh instanceof THREE.SkinnedMesh)&&!(mesh instanceof THREE.InstancedMesh)&&!mesh.morphTargetInfluences?.length;
+          if(next==="Feature edges"&&supported&&!edgeLines.has(mesh)){
+            const edges=new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 12),edgeMaterial);mesh.add(edges);edgeLines.set(mesh,edges);
+          }
+          const line=edgeLines.get(mesh);if(line)line.visible=next==="Feature edges";
+          mesh.material = next === "Clay" ? clay : next === "Wireframe" ? wire : next === "Feature edges" ? supported?edgeSurface:wire : next === "Particles" ? depth : material;
+        }
         if (points) points.visible = next === "Particles";
         if (next === "Solid") applySolidMaterials();
         if (selectedPart) selectPart(selectedPart);
@@ -349,6 +359,7 @@ export default function Viewer({ url, accent, mode, settings, materialSettings, 
       editable.clear();
       if (root) disposeSource(root);
       if (points) { points.geometry.dispose(); points.material.dispose(); }
+      for(const line of edgeLines.values()){line.removeFromParent();line.geometry.dispose();}edgeMaterial.dispose();edgeSurface.dispose();
       clay.dispose(); wire.dispose(); depth.dispose(); envTarget.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove();
     };
   }, [url, accent, actions, onStatus, onStats, onMaterials, onParts, onSelection, allowParts]);

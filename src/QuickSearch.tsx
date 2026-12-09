@@ -1,3 +1,5 @@
+import {labPageEntries} from "./labExperiments";
+import {getLabModels} from "./LabModels";
 import { isAcademicWork } from "./workClassification";
 import { publicPages, commercialPath, kindLabels } from "./commercialConfig";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -44,6 +46,7 @@ export default function QuickSearch({ open, onClose, available, showreel, onShow
     if (directory) result.push({ id:'nav-experiences',title:directory.label,detail:'Page · Feature directory',href:directory.href });
     for(const p of publicPages(c.commercial)) result.push({id:commercialPath(p),title:p.title,detail:kindLabels[p.kind],keywords:p.description,href:commercialPath(p)});
     if(availableKey.split("|").includes("product-studio")) result.push({id:"product-studio",title:"Product experience studio",detail:"Interactive GLB models",href:"/product-studio"});
+    if (availableKey.split("|").includes("playground")) for (const m of labPageEntries(getLabModels(c),c.labMedia)) result.push({id:`lab-${m.path}`,title:m.name,detail:`Creative Lab · ${m.category || m.kind}`,keywords:[m.description,m.tools,m.notes].join(" "),href:m.path});
     if (showreel) result.push({ id: "play-reel", title: "Watch showreel", detail: "Video", keywords: "film motion cinema", showreel: true });
     for (const link of links) if(link.target !== "product-studio" && link.target !== "experiences") result.push({ id: `nav-${link.target}`, title: link.label, detail: `Section · ${link.group}`, href: publicHref(link.href, home) });
     for (const [i, w] of c.works.entries()) if (w.visible && !isAcademicWork(w)) result.push({ id: `work-${i}`, title: w.title, detail: `Project · ${[c.categories.find(cat => cat.id === w.category)?.name, w.year].filter(Boolean).join(" · ")}`, keywords: [w.description, w.tags, w.renderer, w.subtitle].filter(Boolean).join(" "), work: w });

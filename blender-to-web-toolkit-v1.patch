@@ -1,0 +1,430 @@
+diff --git a/scripts/blender/pethum_web_toolkit.py b/scripts/blender/pethum_web_toolkit.py
+new file mode 100644
+index 0000000..ccd90fe
+--- /dev/null
++++ b/scripts/blender/pethum_web_toolkit.py
+@@ -0,0 +1,165 @@
++"""Install as a legacy Blender add-on; exports only deliberately selected data."""
++bl_info = {
++    'name': 'Pethum Web Toolkit', 'author': 'pethum.dev', 'version': (1, 0, 0),
++    'blender': (4, 2, 0), 'location': 'Node Editor > Sidebar > Pethum Web',
++    'description': 'Export a node-tree reference JSON and selected scene GLB', 'category': 'Import-Export',
++}
++import json
++import math
++from pathlib import Path
++
++SOURCE_LIMIT = 48000
++
++
++def safe_value(value):
++    """Numbers, booleans and short numeric vectors only; omit strings/paths/IDs."""
++    if isinstance(value, bool):
++        return value
++    if isinstance(value, (float, int)):
++        return value if math.isfinite(value) else None
++    if isinstance(value, (str, bytes)) or value is None:
++        return None
++    try:
++        seq = list(value)
++    except (TypeError, ValueError):
++        return None
++    return seq if 1 <= len(seq) <= 4 and all(isinstance(v, (float, int)) and not isinstance(v, bool) and math.isfinite(v) for v in seq) else None
++
++
++def socket_data(socket):
++    return {'name': str(socket.name)[:80], 'value': safe_value(getattr(socket, 'default_value', None))}
++
++
++def snapshot(tree, scene, version):
++    nodes = list(tree.nodes)
++    if not 1 <= len(nodes) <= 100 or len(tree.links) > 240:
++        raise ValueError('Choose a tree with 1–100 nodes and at most 240 links.')
++    ids = {n.as_pointer(): f'n{i}' for i, n in enumerate(nodes)}
++    data = []
++    sockets = {}
++    for n in nodes:
++        if len(n.inputs) > 40 or len(n.outputs) > 40:
++            raise ValueError('A node exceeds the 40 socket-per-direction limit.')
++        loc = getattr(n, 'location_absolute', n.location)
++        ni = ids[n.as_pointer()]
++        for direction, collection in [('in', n.inputs), ('out', n.outputs)]:
++            for i, socket in enumerate(collection):
++                sockets[(ni, direction, socket.as_pointer())] = i
++        data.append({'id': ni, 'name': str(n.name)[:120], 'label': str(n.label)[:120],
++                     'type': str(n.bl_idname)[:120], 'operation': str(getattr(n, 'operation', ''))[:120],
++                     'clamp': bool(getattr(n, 'use_clamp', False)), 'muted': bool(n.mute),
++                     'x': float(loc.x), 'y': float(loc.y),
++                     'inputs': [socket_data(s) for s in n.inputs], 'outputs': [socket_data(s) for s in n.outputs]})
++    links = []
++    for l in tree.links:
++        a, b = ids[l.from_node.as_pointer()], ids[l.to_node.as_pointer()]
++        links.append({'from': a, 'out': sockets[(a, 'out', l.from_socket.as_pointer())],
++                      'to': b, 'input': sockets[(b, 'in', l.to_socket.as_pointer())],
++                      'inactive': bool(getattr(l, 'is_muted', False)) or not bool(getattr(l, 'is_valid', True))})
++    return {'format': 'pethum-blender-source-v1', 'name': str(tree.name)[:120],
++            'treeType': str(tree.bl_idname)[:120], 'version': str(version)[:40],
++            'animated': tree.animation_data is not None, 'fps': scene.render.fps / scene.render.fps_base,
++            'start': scene.frame_start, 'end': scene.frame_end, 'nodes': data, 'links': links}
++
++
++def encode_snapshot(data):
++    raw = json.dumps(data, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
++    if len(raw) > SOURCE_LIMIT:
++        raise ValueError('JSON exceeds 48 KB; export a smaller node tree.')
++    return raw
++
++
++# Pure snapshot functions above are testable outside Blender.
++try:
++    import bpy
++    from bpy_extras.io_utils import ExportHelper
++except ImportError:
++    bpy = None
++
++if bpy is not None:
++    class PETHUM_OT_export_nodes(bpy.types.Operator, ExportHelper):
++        bl_idname = 'pethum.export_web_nodes'
++        bl_label = 'Export node reference JSON'
++        filename_ext = '.json'
++        filter_glob: bpy.props.StringProperty(default='*.json', options={'HIDDEN'})
++
++        @classmethod
++        def poll(cls, context):
++            return context.space_data is not None and getattr(context.space_data, 'edit_tree', None) is not None
++
++        def invoke(self, context, event):
++            # Capture the active tree before the file browser changes context.
++            try:
++                self._payload = encode_snapshot(snapshot(context.space_data.edit_tree, context.scene, bpy.app.version_string))
++            except Exception as exc:
++                self.report({'ERROR'}, str(exc))
++                return {'CANCELLED'}
++            self.filepath = bpy.path.abspath('//blender-node-reference.json')
++            return ExportHelper.invoke(self, context, event)
++
++        def execute(self, context):
++            try:
++                payload = getattr(self, '_payload', None)
++                if payload is None:
++                    payload = encode_snapshot(snapshot(context.space_data.edit_tree, context.scene, bpy.app.version_string))
++                Path(bpy.path.ensure_ext(self.filepath, '.json')).write_bytes(payload)
++            except Exception as exc:
++                self.report({'ERROR'}, str(exc))
++                return {'CANCELLED'}
++            self.report({'INFO'}, 'Node reference exported. Review before publishing.')
++            return {'FINISHED'}
++
++    class PETHUM_OT_export_scene(bpy.types.Operator, ExportHelper):
++        bl_idname = 'pethum.export_web_scene'
++        bl_label = 'Export selected scene GLB'
++        filename_ext = '.glb'
++        filter_glob: bpy.props.StringProperty(default='*.glb', options={'HIDDEN'})
++
++        @classmethod
++        def poll(cls, context):
++            return bool(context.selected_objects)
++
++        def invoke(self, context, event):
++            self.filepath = bpy.path.abspath('//web-scene.glb')
++            return ExportHelper.invoke(self, context, event)
++
++        def execute(self, context):
++            if not context.selected_objects:
++                self.report({'ERROR'}, 'Select the required objects, camera and lights first.')
++                return {'CANCELLED'}
++            try:
++                result = bpy.ops.export_scene.gltf(filepath=bpy.path.ensure_ext(self.filepath, '.glb'), export_format='GLB',
++                    use_selection=True, export_cameras=True, export_lights=True, export_animations=True, export_yup=True)
++                if 'FINISHED' not in result:
++                    raise RuntimeError('glTF exporter did not finish')
++            except Exception as exc:
++                self.report({'ERROR'}, str(exc))
++                return {'CANCELLED'}
++            self.report({'INFO'}, 'Selected scene exported. Review supported materials and animations.')
++            return {'FINISHED'}
++
++    class PETHUM_PT_web(bpy.types.Panel):
++        bl_label = 'Blender to Web'
++        bl_idname = 'PETHUM_PT_web'
++        bl_space_type = 'NODE_EDITOR'
++        bl_region_type = 'UI'
++        bl_category = 'Pethum Web'
++
++        def draw(self, context):
++            self.layout.operator('pethum.export_web_nodes')
++            self.layout.operator('pethum.export_web_scene')
++            self.layout.label(text='Tag scalar nodes: web:amplitude')
++            self.layout.label(text='Review JSON before publishing')
++
++    CLASSES = (PETHUM_OT_export_nodes, PETHUM_OT_export_scene, PETHUM_PT_web)
++
++    def register():
++        for cls in CLASSES:
++            bpy.utils.register_class(cls)
++
++    def unregister():
++        for cls in reversed(CLASSES):
++            bpy.utils.unregister_class(cls)
++
++    if __name__ == '__main__':
++        register()
+diff --git a/scripts/prerender-seo.mjs b/scripts/prerender-seo.mjs
+index 1da343f..7af6885 100644
+--- a/scripts/prerender-seo.mjs
++++ b/scripts/prerender-seo.mjs
+@@ -1,3 +1,4 @@
++import {parseBlenderSource} from '../src/blenderSource.ts';
+ import {labPageEntries,customLabPageModels,bundledLabName,labKindLabels,parseGraph,geometryShapeNames,materialPatternNames} from "../src/labExperiments.ts";
+ import { isAcademicWork } from "../src/workClassification.ts";
+ // Optional production build step, Node 22+. Uses public published data only.
+@@ -67,7 +68,8 @@ if(experiments.length){
+   put('/lab',`Creative Lab | ${name}`,'Explore published 3D, motion, image and procedural node experiments.',experimentCards(experiments)+graphNav,{h1:'Creative Lab',images:experiments.map(e=>e.poster),schema:graph(bread('/lab','Creative Lab'))});
+   for(const e of experiments){const m=e.media,g=m?.kind==='nodes'?parseGraph(m.graph):null;const images=[...new Set([e.poster,m?.kind!=='video'?m?.image:'',m?.kind==='nodes'?m.graphImage:'',...e.gallery].filter(Boolean))];
+     const video=m&&m.kind!=='image'&&absolute(m.video)?`<video controls preload="none" src="${esc(absolute(m.video))}"${absolute(m.poster)?` poster="${esc(absolute(m.poster))}"`:''} style="max-width:100%;height:auto"></video>`:'';
+-    const tech=[labKindLabels[e.kind],e.category,e.tools,g?`${g.nodes.length} browser graph nodes`:'',g?.geometry?geometryShapeNames[g.geometry.shape]:'',g?.material?materialPatternNames[g.material.pattern]:''].filter(Boolean);
++    const source=m?.kind==='nodes'?parseBlenderSource(m.blenderSource):null;
++    const tech=[source?`Blender ${source.version}: ${source.nodes.length} source nodes / ${source.links.length} links (reference only)`:'',labKindLabels[e.kind],e.category,e.tools,g?`${g.nodes.length} browser graph nodes`:'',g?.geometry?geometryShapeNames[g.geometry.shape]:'',g?.material?materialPatternNames[g.material.pattern]:''].filter(Boolean);
+     const related=experiments.filter(v=>v.path!==e.path).sort((a,b)=>Number(b.category===e.category)-Number(a.category===e.category)||Number(b.kind===e.kind)-Number(a.kind===e.kind)).slice(0,4);
+     put(e.path,`${e.name} | ${name}`,clean(e.description).slice(0,160)||labKindLabels[e.kind],list([link('/lab','Creative Lab')])+paragraphs(e.description)+section('Published output',images.map(src=>imageTag(src,e.name)).join('')+video)+section('Technical breakdown',list(tech.map(v=>`<li>${esc(v)}</li>`))+paragraphs(e.notes))+(g?para('Enable JavaScript to interact with the browser-authored graph and animation.'):e.kind==='model'?para('Enable JavaScript to inspect the interactive model.'): '')+section('Related experiments',list(related.map(v=>link(v.path,v.name))))+graphNav,{h1:e.name,image:e.poster,images,schema:graph({'@type':'CreativeWork',name:e.name,description:e.description,url:new URL(e.path,origin).href,image:images.map(absolute).filter(Boolean),genre:e.category||labKindLabels[e.kind],creator:{'@id':personId}},bread(e.path,e.name,['Creative Lab','/lab']))});
+   }
+diff --git a/scripts/tests/blender-toolkit.test.mjs b/scripts/tests/blender-toolkit.test.mjs
+new file mode 100644
+index 0000000..25b5fed
+--- /dev/null
++++ b/scripts/tests/blender-toolkit.test.mjs
+@@ -0,0 +1,21 @@
++import {test} from 'node:test';import assert from 'node:assert/strict';
++import {parseBlenderSource,normalizeBlenderSource} from '../../src/blenderSource.ts';
++import {convertBlenderBindings} from '../../src/blenderGraphImport.ts';
++import {parseGraph,evaluateGraph,evaluateMaterial,visibleLabMedia,labPageEntries} from '../../src/labExperiments.ts';
++const sock=(name,value)=>({name,value});
++const node=(id,label,type='ShaderNodeValue',value=6,inputs=[],operation='')=>({id,name:id,label,type,operation,clamp:false,muted:false,x:20,y:20,inputs,outputs:[sock(type==='GeometryNodeInputSceneTime'?'Seconds':'Value',value)]});
++const fixture=()=>({format:'pethum-blender-source-v1',name:'Study',treeType:'GeometryNodeTree',version:'4.5',animated:false,fps:24,start:1,end:120,nodes:[node('n0','','ShaderNodeValue',5),node('n1','web:amplitude','ShaderNodeMath',0,[sock('Value',0),sock('Value',4)],'MULTIPLY'),node('n2','web:rotation','GeometryNodeInputSceneTime',0)],links:[{from:'n0',out:0,to:'n1',input:0,inactive:false}]});
++const convert=(s,p='torus')=>parseGraph(convertBlenderBindings(parseBlenderSource(JSON.stringify(s)),p).graph);
++test('valid snapshot round trip',()=>{const s=fixture();assert.deepEqual(parseBlenderSource(normalizeBlenderSource(JSON.stringify(s))),s);});
++test('reject dangling link',()=>{const s=fixture();s.links[0].from='n99';assert.equal(parseBlenderSource(JSON.stringify(s)),null);});
++test('reject invalid socket index',()=>{const s=fixture();s.links[0].out=4;assert.equal(parseBlenderSource(JSON.stringify(s)),null);});
++test('reject oversized input',()=>assert.equal(parseBlenderSource(' '.repeat(48001)),null));
++test('reject duplicate ids',()=>{const s=fixture();s.nodes.push(s.nodes[0]);assert.equal(parseBlenderSource(JSON.stringify(s)),null);});
++test('convert linked scalar, unlinked default and time',()=>{const g=convert(fixture());assert.equal(evaluateGraph(g,3).amplitude,20);assert.equal(evaluateGraph(g,3).rotation,3);});
++test('convert material binding',()=>{const s=fixture();s.nodes=[node('n0','web:roughness','ShaderNodeValue',.2)];s.links=[];assert.equal(evaluateMaterial(convert(s,'material:noise'),1).roughness,.2);});
++test('reject unsupported dependency',()=>{const s=fixture();s.nodes[0].type='ShaderNodeTexNoise';assert.throws(()=>convert(s),/unsupported/);});
++test('reject source animation data',()=>{const s=fixture();s.animated=true;assert.throws(()=>convert(s),/animation data/);});
++test('reject duplicate targets',()=>{const s=fixture();s.nodes[0].label='web:amplitude';assert.throws(()=>convert(s),/duplicate/);});
++test('reject graph cycle',()=>{const s=fixture();s.links[0].from='n1';assert.throws(()=>convert(s),/Circular/);});
++test('reject muted node and inactive link',()=>{const s=fixture();s.nodes[0].muted=true;assert.throws(()=>convert(s),/muted/);s.nodes[0].muted=false;s.links[0].inactive=true;assert.throws(()=>convert(s),/inactive/);});
++test('reference-only visible, hidden not visible, invalid not visible',()=>{const media={id:'a',name:'Study',kind:'nodes',visible:true,blenderSource:JSON.stringify(fixture())};assert.equal(visibleLabMedia([media]).length,1);assert.equal(labPageEntries([], [media])[0].path,'/lab/media-id-a');assert.equal(visibleLabMedia([{...media,visible:false}]).length,0);assert.equal(visibleLabMedia([{...media,blenderSource:'{}'}]).length,0);});
+diff --git a/scripts/tests/test_blender_toolkit.py b/scripts/tests/test_blender_toolkit.py
+new file mode 100644
+index 0000000..2233ede
+--- /dev/null
++++ b/scripts/tests/test_blender_toolkit.py
+@@ -0,0 +1,38 @@
++import importlib.util
++import json
++import unittest
++from pathlib import Path
++from types import SimpleNamespace as S
++
++spec = importlib.util.spec_from_file_location('toolkit', Path(__file__).resolve().parents[1] / 'blender' / 'pethum_web_toolkit.py')
++mod = importlib.util.module_from_spec(spec)
++spec.loader.exec_module(mod)
++
++class Ptr(S):
++    def as_pointer(self):
++        return id(self)
++
++class ExportTests(unittest.TestCase):
++    def test_numeric_and_private_values(self):
++        self.assertEqual(mod.safe_value([1, 2, 3]), [1, 2, 3])
++        self.assertIsNone(mod.safe_value('/private/path.blend'))
++        self.assertIsNone(mod.safe_value(float('nan')))
++        self.assertIsNone(mod.safe_value([1, float('inf')]))
++
++    def test_snapshot_links_and_positions(self):
++        a = Ptr(name='Value', label='web:amplitude', bl_idname='ShaderNodeValue', mute=False, location=S(x=100,y=20), inputs=[], outputs=[Ptr(name='Value', default_value=12)])
++        b = Ptr(name='Math', label='', bl_idname='ShaderNodeMath', operation='ADD', mute=False, location=S(x=350,y=-30), inputs=[Ptr(name='Value', default_value=0), Ptr(name='Value', default_value=3)], outputs=[Ptr(name='Value', default_value=0)])
++        tree = S(name='Study', bl_idname='GeometryNodeTree', nodes=[a,b], links=[S(from_node=a,to_node=b,from_socket=a.outputs[0],to_socket=b.inputs[0])], animation_data=None)
++        scene = S(render=S(fps=24,fps_base=1), frame_start=1,frame_end=120)
++        payload=json.loads(mod.encode_snapshot(mod.snapshot(tree,scene,'4.5')))
++        self.assertEqual(payload['links'], [{'from':'n0','out':0,'to':'n1','input':0,'inactive':False}])
++        self.assertEqual(payload['nodes'][0]['outputs'][0]['value'],12)
++        self.assertEqual(payload['nodes'][1]['x'],350)
++        self.assertEqual(payload['fps'],24)
++
++    def test_size_limit(self):
++        with self.assertRaises(ValueError):
++            mod.encode_snapshot({'name':'x'*48001})
++
++if __name__ == '__main__':
++    unittest.main()
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index 127f5f9..b698d96 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -1,3 +1,4 @@
++import BlenderImport from "./BlenderImport";
+ import {labEntryPath} from "./labExperiments";
+ import {getLabModels} from "./LabModels";
+ import {exampleGraph,geometryExample,geometryShapes,geometryShapeNames,materialExample,materialPatterns,materialPatternNames,parseGraph,type LabMedia} from "./labExperiments";
+@@ -1066,10 +1067,11 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+               {key:"name",label:"Title"},{key:"category",label:"Category / technique"},{key:"description",label:"Experiment description",type:"textarea"},{key:"tools",label:"Tools / technique (optional)"},{key:"notes",label:"Technical breakdown",type:"textarea"},{key:"gallery",label:"Additional output images",type:"textarea",hint:"One public HTTPS or site-relative image URL per line, up to 12."},
+               {key:"kind",label:"Content type",type:"select",choices:[{value:"image",label:"Image / render"},{value:"video",label:"Video / motion"},{value:"nodes",label:"Node experiment"}]},
+               {key:"layout",label:"Gallery card shape",type:"select",choices:[{value:"auto",label:"Auto / mixed"},{value:"wide",label:"Wide"},{value:"square",label:"Square"},{value:"portrait",label:"Portrait"}]},
+-              {key:"poster",label:"Gallery poster",type:"image"},{key:"image",label:"Still output / image",type:"image"},{key:"video",label:"Animation / video output",type:"video"},{key:"graphImage",label:"Original node graph screenshot",type:"image"},{key:"graph",label:"Editable browser graph JSON (optional)",type:"textarea",hint:"Use the draft example to get started. Supported nodes: value, time, add, multiply, sine, clamp. Inputs must reference earlier nodes. Optional geometry generator: torus, wave, ribbon; resolution 12–64. Optional material pattern: noise, voronoi, wave with colour ramp and scalar bindings. Not a Blender execution engine."},{key:"visible",label:"Show on website",type:"bool"}
++              {key:"poster",label:"Gallery poster",type:"image"},{key:"image",label:"Still output / image",type:"image"},{key:"video",label:"Animation / video output",type:"video"},{key:"graphImage",label:"Original node graph screenshot",type:"image"},{key:"blenderSource",label:"Blender source JSON (optional)",type:"textarea",hint:"Use Blender-to-web import below. Clear to remove the reference snapshot."},{key:"graph",label:"Editable browser graph JSON (optional)",type:"textarea",hint:"Use the draft example to get started. Supported nodes: value, time, add, multiply, sine, clamp. Inputs must reference earlier nodes. Optional geometry generator: torus, wave, ribbon; resolution 12–64. Optional material pattern: noise, voronoi, wave with colour ramp and scalar bindings. Not a Blender execution engine."},{key:"visible",label:"Show on website",type:"bool"}
+             ]}/>
+             {draft.labMedia.filter(m=>m.kind==="nodes"&&m.graph.trim()&&!parseGraph(m.graph)).map(m=><p key={m.id} role="alert" className="mt-2 text-xs text-amber-300">{m.name||"Untitled experiment"}: invalid browser graph; only recorded media will be available.</p>)}
+             <details className="my-4 rounded-xl border border-white/10 p-3"><summary className="cursor-pointer text-sm text-acid">Experiment page links</summary><p className="my-2 text-xs text-white/60">Links become available after publishing visible entries and deploying the SEO build.</p>{[...draft.labModels.map(m=>({name:m.name,path:labEntryPath("model",`custom:${m.id}`)})),...draft.labMedia.map(m=>({name:m.name,path:labEntryPath("media",m.id)}))].map((m,i)=><div key={i} className="flex flex-wrap justify-between gap-2 border-t border-white/10 py-2 text-xs"><span>{m.name||"Untitled"}</span><code className="break-all">{m.path}</code></div>)}</details>
++            <BlenderImport onAdd={item=>setDraft(old=>({...old,labMedia:[...old.labMedia,item]}))}/>
+             <LabGraphAuthor media={draft.labMedia} onSave={(id,graph)=>setDraft(old=>({...old,labMedia:old.labMedia.map(m=>m.id===id?{...m,graph}:m)}))}/>
+           </Card>
+           <Card title="Bundled models">
+diff --git a/src/BlenderImport.tsx b/src/BlenderImport.tsx
+new file mode 100644
+index 0000000..5841cd9
+--- /dev/null
++++ b/src/BlenderImport.tsx
+@@ -0,0 +1,14 @@
++import {useState,useRef} from 'react';
++import {normalizeBlenderSource,parseBlenderSource,SOURCE_LIMIT} from './blenderSource';
++import {convertBlenderBindings,type ImportPreset} from './blenderGraphImport';
++import type {LabMedia} from './labExperiments';
++import BlenderSourceView from './BlenderSourceView';
++const button='rounded-lg border border-white/20 px-3 py-2 text-sm hover:border-acid disabled:opacity-40';
++export default function BlenderImport({onAdd}:{onAdd:(media:LabMedia)=>void}){
++  const [raw,setRaw]=useState(''),[preset,setPreset]=useState<ImportPreset>('torus'),[msg,setMsg]=useState(''),[graph,setGraph]=useState(''),[bindings,setBindings]=useState<string[]>([]);const request=useRef(0);
++  const source=parseBlenderSource(raw);
++  async function read(file:File|undefined){const token=++request.current;setRaw('');setGraph('');setBindings([]);setMsg('');if(!file)return;if(file.size>SOURCE_LIMIT){setMsg('Source file exceeds 48 KB. Export a smaller node tree.');return;}try{const text=normalizeBlenderSource(await file.text());if(token!==request.current)return;if(!text)throw Error('Invalid Blender source JSON or source exceeds limits.');setRaw(text);setMsg('Source loaded. Review its contents before adding a draft.');}catch(e){if(token===request.current)setMsg(e instanceof Error?e.message:'Could not read source file.');}}
++  function convert(){if(!source)return;setGraph('');setBindings([]);try{const result=convertBlenderBindings(source,preset);setGraph(result.graph);setBindings(result.bindings);setMsg('Compatible scalar bindings converted to a web preset. Review the output in Live graph authoring.');}catch(e){setMsg(e instanceof Error?e.message:'Conversion failed.');}}
++  function add(live:boolean){if(!source||live&&!graph)return;onAdd({id:crypto.randomUUID(),name:source.name,category:source.treeType||'Blender nodes',description:live?'Web procedural preset driven by selected Blender scalar bindings. Not an exact Blender render.':'Original Blender node tree reference.',kind:'nodes',image:'',video:'',poster:'',graphImage:'',graph:live?graph:'',blenderSource:raw,tools:`Blender ${source.version}${live?' / Three.js':''}`,notes:live?`Imported scalar bindings: ${bindings.join(', ')}. Other web preset settings remain defaults.`:'',layout:'wide',visible:false});setMsg('Hidden draft added. Attach output images or video, review and publish separately.');}
++  return <section className="my-4 space-y-3 rounded-xl border border-white/15 p-3"><h4 className="font-semibold">Blender-to-web import</h4><p className="text-xs text-white/65">Import a source JSON from the Blender toolkit. Review names, labels and values before publishing; no files or executable Blender code are loaded. Use reference-only for unsupported graphs.</p><label className="block text-sm">Blender source JSON<input type="file" accept=".json,application/json" className="mt-2 block max-w-full text-xs" onChange={e=>{void read(e.target.files?.[0]);e.currentTarget.value='';}}/></label>{source&&<><BlenderSourceView key={raw} source={source}/><div className="flex flex-wrap items-center gap-2"><button type="button" className={button} onClick={()=>add(false)}>Add reference-only draft</button><label className="text-xs">Web output preset <select className="rounded bg-[#25292e] p-2" value={preset} onChange={e=>{setPreset(e.target.value as ImportPreset);setGraph('');setBindings([]);}}>{['torus','wave','ribbon','material:noise','material:voronoi','material:wave'].map(p=><option key={p}>{p}</option>)}</select></label><button type="button" className={button} onClick={convert}>Convert tagged scalar bindings</button><button type="button" className={button} disabled={!graph} onClick={()=>add(true)}>Add editable preset draft</button></div>{graph&&<p className="text-xs text-acid">Mapped: {bindings.join(', ')}</p>}</>}{msg&&<p role="status" className="break-words text-xs text-white/80">{msg}</p>}</section>;
++}
+diff --git a/src/BlenderSourceView.tsx b/src/BlenderSourceView.tsx
+new file mode 100644
+index 0000000..2af8ec8
+--- /dev/null
++++ b/src/BlenderSourceView.tsx
+@@ -0,0 +1,11 @@
++import {useState} from 'react';
++import type {BlenderSource} from './blenderSource';
++export default function BlenderSourceView({source:s}:{source:BlenderSource}){
++  const [selected,setSelected]=useState(s.nodes[0].id),[query,setQuery]=useState('');
++  const node=s.nodes.find(n=>n.id===selected)||s.nodes[0],filtered=s.nodes.filter(n=>`${n.name} ${n.label} ${n.type}`.toLowerCase().includes(query.toLowerCase()));
++  const minX=Math.min(...s.nodes.map(n=>n.x)),maxX=Math.max(...s.nodes.map(n=>n.x)),minY=Math.min(...s.nodes.map(n=>n.y)),maxY=Math.max(...s.nodes.map(n=>n.y));
++  const scale=Math.min(1,1400/Math.max(1,maxX-minX),900/Math.max(1,maxY-minY));
++  const pos=new Map(s.nodes.map(n=>[n.id,{x:20+(n.x-minX)*scale,y:20+(maxY-n.y)*scale}]));
++  const w=(maxX-minX)*scale+190,h=(maxY-minY)*scale+100;
++  return <details className="rounded-xl border border-white/15 bg-[#15191d] p-3" open><summary className="cursor-pointer font-semibold text-acid">Original Blender node tree · read-only</summary><p className="my-2 break-words text-xs text-white/65">{s.name} · {s.treeType} · Blender {s.version} · {s.nodes.length} nodes / {s.links.length} links · Frames {s.start}–{s.end} at {s.fps.toFixed(2)} FPS. Source snapshot, not an executable Blender scene.</p><div className="max-h-[520px] overflow-auto rounded-lg bg-[#0b1012]"><svg width={Math.max(340,w)} height={Math.max(180,h)} viewBox={`0 0 ${Math.max(340,w)} ${Math.max(180,h)}`} role="img" aria-label="Original node positions and connections"><g fill="none" stroke="#9ac88a" strokeWidth="1.5" opacity=".65">{s.links.map((l,i)=>{const a=pos.get(l.from)!,b=pos.get(l.to)!;return <path key={i} strokeDasharray={l.inactive?'4 4':undefined} d={`M${a.x+150} ${a.y+30} C${a.x+190} ${a.y+30} ${b.x-40} ${b.y+30} ${b.x} ${b.y+30}`}/>;})}</g>{s.nodes.map(n=>{const p=pos.get(n.id)!;return <g key={n.id} transform={`translate(${p.x} ${p.y})`}><rect width="150" height="58" rx="5" fill="#262e32" stroke={node.id===n.id?'#c6ff3d':'#56635c'}/><rect width="150" height="19" rx="4" fill="#40554a"/><text x="7" y="13" fontSize="10" fill="white">{(n.label||n.name).slice(0,23)}</text><text x="7" y="37" fontSize="9" fill="#bfc9c1">{(n.operation||n.type).slice(0,23)}</text></g>;})}</svg></div><div className="mt-3 grid gap-3 md:grid-cols-2"><div><label className="block text-xs text-white/65">Find source node<input value={query} onChange={e=>setQuery(e.target.value)} className="mt-1 w-full rounded bg-black/40 p-2 text-sm text-white"/></label><div className="mt-2 max-h-48 overflow-auto">{filtered.map(n=><button key={n.id} type="button" onClick={()=>setSelected(n.id)} aria-pressed={node.id===n.id} className={`block w-full break-words rounded p-2 text-left text-xs ${node.id===n.id?'bg-acid/15 text-acid':'hover:bg-white/10'}`}>{n.label||n.name} · {n.type}</button>)}</div></div><div className="min-w-0 rounded bg-black/25 p-3 text-xs"><p className="break-words font-semibold">{node.label||node.name}</p><p className="my-1 break-words text-white/65">{node.type} {node.operation}</p>{(['inputs','outputs'] as const).map(kind=><div key={kind} className="mt-2"><p className="uppercase tracking-wide text-acid">{kind}</p>{node[kind].map((socket,i)=><p key={i} className="break-words">{socket.name||i}: {socket.value===null?'—':JSON.stringify(socket.value)}</p>)}</div>)}<p className="mt-3 uppercase tracking-wide text-acid">Connections</p>{s.links.filter(l=>l.from===node.id||l.to===node.id).map((l,i)=><p key={i} className="break-words">{s.nodes.find(n=>n.id===l.from)?.name} / {s.nodes.find(n=>n.id===l.from)?.outputs[l.out].name} → {s.nodes.find(n=>n.id===l.to)?.name} / {s.nodes.find(n=>n.id===l.to)?.inputs[l.input].name}</p>)}</div></div></details>;
++}
+diff --git a/src/CreativeLab.tsx b/src/CreativeLab.tsx
+index afab853..2b328d7 100644
+--- a/src/CreativeLab.tsx
++++ b/src/CreativeLab.tsx
+@@ -1,3 +1,5 @@
++import {parseBlenderSource} from './blenderSource';
++import BlenderSourceView from './BlenderSourceView';
+ import {lazy,Suspense,useEffect,useRef,useState} from 'react';
+ import type {LabModel} from './content';
+ import {parseGraph,labPageEntries,type LabMedia,type LabPageEntry} from './labExperiments';
+@@ -25,4 +27,4 @@ export default function CreativeLab({accent,models,media,standalone=false}:{acce
+   {chosen.media&&<MediaDetail key={chosen.id} media={chosen.media}/>}</div>}
+   </div>;
+ }
+-export function MediaDetail({media:m}:{media:LabMedia}){const graph=parseGraph(m.graph);return <div className="grid gap-4"><div className={`grid gap-4 ${m.kind==='nodes'&&m.graphImage&&(m.image||m.video)?'lg:grid-cols-2':''}`}><div className={`grid content-start gap-3 ${!m.image&&!m.video?'hidden':''}`}>{m.kind!=='video'&&m.image&&<img className="mx-auto max-h-[80vh] w-full rounded-xl object-contain bg-black/30" src={m.image} alt={m.name} decoding="async"/>}{m.kind!=='image'&&m.video&&<video className="mx-auto max-h-[80vh] w-full rounded-xl bg-black" src={m.video} poster={m.poster||undefined} preload="metadata" controls playsInline/>}</div>{m.kind==='nodes'&&m.graphImage&&<figure><img className="w-full rounded-xl bg-black/30" src={m.graphImage} alt={`${m.name} authored node graph`}/><figcaption className="mt-2 text-xs text-white/60">Original node graph reference · not editable</figcaption></figure>}</div>{m.kind==='nodes'&&graph&&<LoadBoundary fallback={<p>Live graph unavailable.</p>}><Suspense fallback={<p>Loading live graph…</p>}><NodeExperiment graph={graph}/></Suspense></LoadBoundary>}{m.kind==='nodes'&&!graph&&<p className="text-xs text-white/60">Recorded output / reference only. No compatible live browser graph published.</p>}</div>;}
++export function MediaDetail({media:m}:{media:LabMedia}){const graph=parseGraph(m.graph),source=parseBlenderSource(m.blenderSource);return <div className="grid gap-4"><div className={`grid gap-4 ${m.kind==='nodes'&&m.graphImage&&(m.image||m.video)?'lg:grid-cols-2':''}`}><div className={`grid content-start gap-3 ${!m.image&&!m.video?'hidden':''}`}>{m.kind!=='video'&&m.image&&<img className="mx-auto max-h-[80vh] w-full rounded-xl object-contain bg-black/30" src={m.image} alt={m.name} decoding="async"/>}{m.kind!=='image'&&m.video&&<video className="mx-auto max-h-[80vh] w-full rounded-xl bg-black" src={m.video} poster={m.poster||undefined} preload="metadata" controls playsInline/>}</div>{m.kind==='nodes'&&m.graphImage&&<figure><img className="w-full rounded-xl bg-black/30" src={m.graphImage} alt={`${m.name} authored node graph`}/><figcaption className="mt-2 text-xs text-white/60">Original node graph reference · not editable</figcaption></figure>}</div>{m.kind==='nodes'&&source&&<BlenderSourceView source={source}/>} {m.kind==='nodes'&&graph&&<LoadBoundary fallback={<p>Live graph unavailable.</p>}><Suspense fallback={<p>Loading live graph…</p>}><NodeExperiment graph={graph}/></Suspense></LoadBoundary>}{m.kind==='nodes'&&!graph&&<p className="text-xs text-white/60">Recorded output / reference only. No compatible live browser graph published.</p>}</div>;}
+diff --git a/src/blenderGraphImport.ts b/src/blenderGraphImport.ts
+new file mode 100644
+index 0000000..daf18a0
+--- /dev/null
++++ b/src/blenderGraphImport.ts
+@@ -0,0 +1,30 @@
++import {geometryExample,materialExample,parseGraph,type GraphNode,type GeometryShape,type MaterialPattern} from './labExperiments.ts';
++import type {BlenderSource,SourceNode} from './blenderSource.ts';
++export type ImportPreset=GeometryShape|`material:${MaterialPattern}`;
++/** Explicit opt-in binding: node label web:<field>. This is a web preset, not a Blender evaluator. */
++export function convertBlenderBindings(source:BlenderSource,preset:ImportPreset):{graph:string;bindings:string[]} {
++  if(source.animated)throw Error('The source tree has animation data. Import as reference only; keyframes and drivers are not translated.');
++  const base=parseGraph(preset.startsWith('material:')?materialExample(preset.slice(9) as MaterialPattern):geometryExample(preset as GeometryShape));if(!base)throw Error('Unsupported preset.');
++  const targets:Record<string,string>={...base.output,...(base.material?.bindings??{})};
++  const selected=source.nodes.filter(n=>n.label.startsWith('web:'));
++  if(!selected.length)throw Error('Label at least one supported Blender node web:radius, web:amplitude, web:frequency, web:rotation, web:hue or a material field.');
++  const nodes:GraphNode[]=[],done=new Map<string,string>(),visiting=new Set<string>();
++  const byId=new Map(source.nodes.map(n=>[n.id,n]));
++  const constant=(value:unknown,label:string)=>{if(typeof value!=='number'||!Number.isFinite(value)||Math.abs(value)>1000)throw Error(`${label}: scalar must be finite and between -1000 and 1000.`);const id=`bc${nodes.length}`;nodes.push({id,label:label.slice(0,60),op:'value',value,inputs:[]});return id;};
++  function visit(n:SourceNode,out:number):string {
++    const key=`${n.id}:${out}`;if(done.has(key))return done.get(key)!;if(visiting.has(key))throw Error('Circular dependency in source graph.');visiting.add(key);
++    const label=n.label||n.name;let id:string;if(!n.outputs[out])throw Error(`${label}: missing output socket.`);if(n.muted)throw Error(`${label}: muted nodes are not translated.`);
++    const input=(i:number)=>{const links=source.links.filter(l=>l.to===n.id&&l.input===i);if(links.some(l=>l.inactive))throw Error(`${label}: inactive source links are not translated.`);if(links.length>1)throw Error(`${label}: multiple input links are unsupported.`);return links.length?visit(byId.get(links[0].from)!,links[0].out):constant(n.inputs[i]?.value,`${label} input ${i+1}`);};
++    if(n.type==='ShaderNodeValue'&&out===0)id=constant(n.outputs[0]?.value,label);
++    else if(n.type==='GeometryNodeInputSceneTime'&&n.outputs[out]?.name==='Seconds'){id=`bt${nodes.length}`;nodes.push({id,label,op:'time',value:0,inputs:[]});}
++    else if(n.type==='ShaderNodeMath'&&out===0&&!n.clamp&&['ADD','MULTIPLY','SINE'].includes(n.operation)){
++      const inputs=[input(0)];if(n.operation!=='SINE')inputs.push(input(1));id=`bm${nodes.length}`;nodes.push({id,label,op:n.operation==='ADD'?'add':n.operation==='MULTIPLY'?'multiply':'sine',value:0,inputs});
++    }else throw Error(`${label}: unsupported ${n.type} / ${n.operation||'output'}; keep as reference or simplify the tagged dependency chain.`);
++    visiting.delete(key);done.set(key,id);return id;
++  }
++  const bindings:string[]=[];
++  for(const n of selected){const field=n.label.slice(4).trim();if(!Object.prototype.hasOwnProperty.call(targets,field)||bindings.includes(field))throw Error(`Unknown or duplicate binding: ${field}`);const out=n.type==='GeometryNodeInputSceneTime'?n.outputs.findIndex(s=>s.name==='Seconds'):0;const id=visit(n,out);bindings.push(field);if(Object.prototype.hasOwnProperty.call(base.output,field))base.output[field as keyof typeof base.output]=id;else if(base.material)base.material.bindings[field as keyof typeof base.material.bindings]=id;}
++  const all=[...base.nodes,...nodes],needed=new Set<string>();function mark(id:string){if(needed.has(id))return;needed.add(id);all.find(n=>n.id===id)?.inputs.forEach(mark);}
++  [...Object.values(base.output),...Object.values(base.material?.bindings??{})].forEach(mark);base.nodes=all.filter(n=>needed.has(n.id));
++  const graph=JSON.stringify(base,null,2);if(!parseGraph(graph))throw Error('Converted graph exceeds runtime limits (18 nodes / 16,000 characters) or is invalid.');return {graph,bindings};
++}
+diff --git a/src/blenderSource.ts b/src/blenderSource.ts
+new file mode 100644
+index 0000000..e14f4dd
+--- /dev/null
++++ b/src/blenderSource.ts
+@@ -0,0 +1,28 @@
++/** Data-only reference format; never executes Blender code or loads external paths. */
++export const SOURCE_LIMIT=48000;
++export type SourceSocket={name:string;value:number|string|boolean|number[]|null};
++export type SourceNode={id:string;name:string;label:string;type:string;operation:string;clamp:boolean;muted:boolean;x:number;y:number;inputs:SourceSocket[];outputs:SourceSocket[]};
++export type BlenderSource={format:'pethum-blender-source-v1';name:string;treeType:string;version:string;animated:boolean;fps:number;start:number;end:number;nodes:SourceNode[];links:{from:string;out:number;to:string;input:number;inactive:boolean}[]};
++const short=(v:unknown,n=120)=>typeof v==='string'?v.slice(0,n):'';
++const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
++const index=(v:unknown,n:number):v is number=>finite(v)&&Number.isInteger(v)&&v>=0&&v<n;
++function socket(v:unknown):SourceSocket|null {
++  if(!v||typeof v!=='object')return null;
++  const s=v as Record<string,unknown>,a=s.value;
++  const value=finite(a)||typeof a==='boolean'?a:typeof a==='string'?short(a,120):Array.isArray(a)&&a.length<=4&&a.every(finite)?a:null;
++  return {name:short(s.name,80),value};
++}
++export function parseBlenderSource(raw:unknown):BlenderSource|null {
++  if(typeof raw!=='string'||raw.length>SOURCE_LIMIT||new TextEncoder().encode(raw).length>SOURCE_LIMIT)return null;
++  try {
++    const a=JSON.parse(raw);if(!a||a.format!=='pethum-blender-source-v1'||!Array.isArray(a.nodes)||a.nodes.length<1||a.nodes.length>100||!Array.isArray(a.links)||a.links.length>240||!finite(a.fps)||a.fps<=0||!finite(a.start)||!finite(a.end)||a.end<a.start||typeof a.animated!=='boolean')return null;
++    const nodes:SourceNode[]=[],ids=new Map<string,SourceNode>();
++    for(const n of a.nodes){if(!n||typeof n.id!=='string'||!/^n[0-9]{1,3}$/.test(n.id)||ids.has(n.id)||!finite(n.x)||!finite(n.y)||!Array.isArray(n.inputs)||!Array.isArray(n.outputs)||n.inputs.length>40||n.outputs.length>40)return null;
++      const inputs=n.inputs.map(socket),outputs=n.outputs.map(socket);if(inputs.some((s:SourceSocket|null)=>!s)||outputs.some((s:SourceSocket|null)=>!s))return null;
++      const node={id:n.id,name:short(n.name),label:short(n.label),type:short(n.type),operation:short(n.operation),clamp:n.clamp===true,muted:n.muted===true,x:Math.max(-100000,Math.min(100000,n.x)),y:Math.max(-100000,Math.min(100000,n.y)),inputs:inputs as SourceSocket[],outputs:outputs as SourceSocket[]};nodes.push(node);ids.set(node.id,node);
++    }
++    const links:BlenderSource['links']=[];for(const l of a.links){if(!l||!ids.has(l.from)||!ids.has(l.to)||!index(l.out,ids.get(l.from)!.outputs.length)||!index(l.input,ids.get(l.to)!.inputs.length))return null;links.push({from:l.from,out:l.out,to:l.to,input:l.input,inactive:l.inactive===true});}
++    return {format:a.format,name:short(a.name)||'Blender node tree',treeType:short(a.treeType),version:short(a.version,40),animated:a.animated,fps:a.fps,start:a.start,end:a.end,nodes,links};
++  }catch{return null;}
++}
++export function normalizeBlenderSource(raw:unknown):string {const s=parseBlenderSource(raw);if(!s)return '';const json=JSON.stringify(s);return new TextEncoder().encode(json).length<=SOURCE_LIMIT?json:'';}
+diff --git a/src/labExperiments.ts b/src/labExperiments.ts
+index ec8f7c3..5897e07 100644
+--- a/src/labExperiments.ts
++++ b/src/labExperiments.ts
+@@ -1,5 +1,6 @@
++import {normalizeBlenderSource} from './blenderSource.ts';
+ export type LabMediaKind = 'image' | 'video' | 'nodes';
+-export type LabMedia = {id:string; name:string; category:string; description:string; kind:LabMediaKind; image:string; video:string; poster:string; graphImage:string; graph:string; tools?:string; notes?:string; gallery?:string; layout:'auto'|'wide'|'square'|'portrait'; visible:boolean};
++export type LabMedia = {id:string; name:string; category:string; description:string; kind:LabMediaKind; image:string; video:string; poster:string; graphImage:string; graph:string; blenderSource?:string; tools?:string; notes?:string; gallery?:string; layout:'auto'|'wide'|'square'|'portrait'; visible:boolean};
+ const text=(v:unknown,n:number)=>typeof v==='string'?v.trim().slice(0,n):'';
+ export function labMediaUrl(value:unknown):string {
+   const s=text(value,2048); if(!s||/[\u0000-\u001f\u007f\\]/.test(s))return '';
+@@ -83,9 +84,9 @@ export function normalizeLabMedia(value:unknown):LabMedia[] {
+   if(!Array.isArray(value))return [];
+   const seen=new Set<string>();return value.slice(0,100).flatMap((v,i)=>{if(!v||typeof v!=='object')return [];const id=text(v.id,100)||`media-${i}`;if(seen.has(id))return [];seen.add(id);
+     const kind:LabMediaKind=v.kind==='video'||v.kind==='nodes'?v.kind:'image';const layout=v.layout==='wide'||v.layout==='square'||v.layout==='portrait'?v.layout:'auto';
+-    return [{id,name:text(v.name,120),category:text(v.category,80),description:text(v.description,3000),kind,image:labMediaUrl(v.image),video:labMediaUrl(v.video),poster:labMediaUrl(v.poster),graphImage:labMediaUrl(v.graphImage),graph:typeof v.graph==='string'?v.graph.slice(0,16000):'',tools:text(v.tools,240),notes:text(v.notes,6000),gallery:labGallery(v.gallery).join('\n'),layout,visible:v.visible===true}];});
++    return [{id,name:text(v.name,120),category:text(v.category,80),description:text(v.description,3000),kind,image:labMediaUrl(v.image),video:labMediaUrl(v.video),poster:labMediaUrl(v.poster),graphImage:labMediaUrl(v.graphImage),graph:typeof v.graph==='string'?v.graph.slice(0,16000):'',blenderSource:normalizeBlenderSource(v.blenderSource),tools:text(v.tools,240),notes:text(v.notes,6000),gallery:labGallery(v.gallery).join('\n'),layout,visible:v.visible===true}];});
+ }
+-export function visibleLabMedia(value:unknown){return normalizeLabMedia(value).filter(m=>m.visible&&m.name&&(m.kind==='image'?m.image:m.kind==='video'?m.video:parseGraph(m.graph)||m.graphImage||m.image||m.video));}
++export function visibleLabMedia(value:unknown){return normalizeLabMedia(value).filter(m=>m.visible&&m.name&&(m.kind==='image'?m.image:m.kind==='video'?m.video:parseGraph(m.graph)||m.graphImage||m.image||m.video||m.blenderSource));}
+ 
+ /** Permanent public routes use asset IDs, not editable titles. Hash only IDs that cannot safely form a URL segment. */
+ export function labEntryPath(kind:'model'|'media',id:string):string {

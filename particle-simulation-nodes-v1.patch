@@ -1,0 +1,302 @@
+diff --git a/scripts/prerender-seo.mjs b/scripts/prerender-seo.mjs
+index 2fda009..b8f0884 100644
+--- a/scripts/prerender-seo.mjs
++++ b/scripts/prerender-seo.mjs
+@@ -69,7 +69,7 @@ if(experiments.length){
+   for(const e of experiments){const m=e.media,g=m?.kind==='nodes'?parseGraph(m.graph):null;const images=[...new Set([e.poster,m?.kind!=='video'?m?.image:'',m?.kind==='nodes'?m.graphImage:'',...e.gallery].filter(Boolean))];
+     const video=m&&m.kind!=='image'&&absolute(m.video)?`<video controls preload="none" src="${esc(absolute(m.video))}"${absolute(m.poster)?` poster="${esc(absolute(m.poster))}"`:''} style="max-width:100%;height:auto"></video>`:'';
+     const source=m?.kind==='nodes'?parseBlenderSource(m.blenderSource):null;
+-    const tech=[source?`Blender ${source.version}: ${source.nodes.length} source nodes / ${source.links.length} links (reference only)`:'',labKindLabels[e.kind],e.category,e.tools,g?`${g.nodes.length} browser graph nodes`:'',g?.geometry?geometryShapeNames[g.geometry.shape]:'',g?.material?materialPatternNames[g.material.pattern]:'',g?.compositor?`Compositing: ${g.compositor.source} input`: ''].filter(Boolean);
++    const tech=[source?`Blender ${source.version}: ${source.nodes.length} source nodes / ${source.links.length} links (reference only)`:'',labKindLabels[e.kind],e.category,e.tools,g?`${g.nodes.length} browser graph nodes`:'',g?.geometry?geometryShapeNames[g.geometry.shape]:'',g?.material?materialPatternNames[g.material.pattern]:'',g?.compositor?`Compositing: ${g.compositor.source} input`: '',g?.particles?`Particle simulation: ${g.particles.emitter} emitter`:''].filter(Boolean);
+     const related=experiments.filter(v=>v.path!==e.path).sort((a,b)=>Number(b.category===e.category)-Number(a.category===e.category)||Number(b.kind===e.kind)-Number(a.kind===e.kind)).slice(0,4);
+     put(e.path,`${e.name} | ${name}`,clean(e.description).slice(0,160)||labKindLabels[e.kind],list([link('/lab','Creative Lab')])+paragraphs(e.description)+section('Published output',images.map(src=>imageTag(src,e.name)).join('')+video)+section('Technical breakdown',list(tech.map(v=>`<li>${esc(v)}</li>`))+paragraphs(e.notes))+(g?para('Enable JavaScript to interact with the browser-authored graph and animation.'):e.kind==='model'?para('Enable JavaScript to inspect the interactive model.'): '')+section('Related experiments',list(related.map(v=>link(v.path,v.name))))+graphNav,{h1:e.name,image:e.poster,images,schema:graph({'@type':'CreativeWork',name:e.name,description:e.description,url:new URL(e.path,origin).href,image:images.map(absolute).filter(Boolean),genre:e.category||labKindLabels[e.kind],creator:{'@id':personId}},bread(e.path,e.name,['Creative Lab','/lab']))});
+   }
+diff --git a/scripts/tests/particle-simulation.test.mjs b/scripts/tests/particle-simulation.test.mjs
+new file mode 100644
+index 0000000..8c0b6c9
+--- /dev/null
++++ b/scripts/tests/particle-simulation.test.mjs
+@@ -0,0 +1,26 @@
++import test from 'node:test';import assert from 'node:assert/strict';
++import {parseGraph,particleExample,evaluateParticles,geometryExample,materialExample,compositeExample,visibleLabMedia} from '../../src/labExperiments.ts';
++import {createParticleBuffers,fillParticles,MAX_PARTICLES,TRAIL_SEGMENTS,particleEmitters} from '../../src/particleSimulation.ts';
++import {bindOutput,deleteNode,nodeReferences,addNode,connectNode} from '../../src/visualNodeGraph.ts';
++const graph=()=>parseGraph(particleExample());const values=()=>evaluateParticles(graph(),0);
++const sample=(v={},time=2,settings={})=>fillParticles(createParticleBuffers(),{...graph().particles,...settings},{...values(),...v},time);
++for(const emitter of particleEmitters)test(`${emitter} preset valid and finite`,()=>{const g=parseGraph(particleExample(emitter));assert.ok(g);const b=fillParticles(createParticleBuffers(),g.particles,evaluateParticles(g,2),2);assert.equal(b.count,500);assert.ok(b.positions.every(Number.isFinite));assert.ok(b.trails.every(Number.isFinite));});
++test('timeline deterministic across scrubs',()=>{const a=sample({},2);sample({},17);assert.deepEqual(sample({},2),a);});
++test('time changes positions',()=>assert.notDeepEqual(sample({},2).positions,sample({},2.2).positions));
++test('seed changes positions',()=>assert.notDeepEqual(sample().positions,sample({},2,{seed:33}).positions));
++test('gravity is signed acceleration',()=>{const a=sample({gravity:0,turbulence:0}),b=sample({gravity:-2,turbulence:0});assert.ok(b.positions[4]<a.positions[4]);});
++test('wind changes horizontal displacement',()=>{const a=sample({wind:0}),b=sample({wind:2});assert.ok(b.positions[3]>a.positions[3]);});
++test('zero velocity and forces leave point emitter at origin',()=>{const b=sample({velocity:0,gravity:0,wind:0,turbulence:0});assert.ok(b.positions.every(x=>x===0));});
++test('stationary ring emitter stays on ring',()=>{const b=sample({velocity:0,gravity:0,wind:0,turbulence:0},2,{emitter:'ring'});assert.ok(Math.abs(Math.hypot(b.positions[0],b.positions[2])-1.1)<1e-6);});
++test('stationary plane emitter stays within plane',()=>{const b=sample({velocity:0,gravity:0,wind:0,turbulence:0},2,{emitter:'plane'});assert.ok(b.positions.every(x=>Math.abs(x)<=1.5));});
++test('trails bounded, zero trail disabled',()=>{const b=sample({count:9999,trail:1});assert.equal(b.count,MAX_PARTICLES);assert.ok(b.trailVertices<=MAX_PARTICLES*TRAIL_SEGMENTS*2);assert.equal(sample({trail:0}).trailVertices,0);});
++test('invalid and extreme input remains finite',()=>{const b=sample({count:Infinity,lifetime:0,velocity:9999,gravity:-9999,turbulence:NaN},Infinity);assert.ok(b.positions.every(Number.isFinite));assert.ok(b.life.every(x=>x>=0&&x<=1));});
++test('trail begins at current particle position',()=>{const b=sample({count:1,trail:1},1);assert.deepEqual(b.trails.slice(0,3),b.positions.slice(0,3));});
++test('unsupported emitter and bad binding rejected',()=>{const g=graph();g.particles.emitter='fluid';assert.equal(parseGraph(JSON.stringify(g)),null);g.particles.emitter='point';g.particles.bindings.wind='missing';assert.equal(parseGraph(JSON.stringify(g)),null);});
++test('mutually exclusive outputs rejected',()=>{const g=graph();g.geometry={shape:'torus',resolution:48};assert.equal(parseGraph(JSON.stringify(g)),null);});
++test('time node can drive particle field',()=>{const g=bindOutput(graph(),'time','particles','wind');assert.ok(g);assert.equal(evaluateParticles(g,2).wind,2);assert.equal(evaluateParticles(g,9).wind,3);assert.ok(parseGraph(JSON.stringify(g)));});
++test('referenced particle output cannot be deleted',()=>{const g=graph();assert.ok(nodeReferences(g,'wind').length);assert.equal(deleteNode(g,'wind'),null);});
++test('unused placeholder output repaired on deletion',()=>{let g=bindOutput(graph(),'time','particles','hue');g=deleteNode(g,'hue');assert.ok(parseGraph(JSON.stringify(g)));});
++test('new nodes and connections preserve particle graph',()=>{let g=addNode(graph(),'multiply');g=connectNode(g,'time',g.nodes.at(-1).id,0);assert.ok(parseGraph(JSON.stringify(g)));});
++test('legacy graph types still parse',()=>{for(const raw of [geometryExample('wave'),materialExample('noise'),compositeExample('image')])assert.ok(parseGraph(raw));});
++test('visible particle graph needs no media, hidden one excluded',()=>{const m={id:'p',name:'Particles',kind:'nodes',graph:particleExample(),visible:true};assert.equal(visibleLabMedia([m]).length,1);assert.equal(visibleLabMedia([{...m,visible:false}]).length,0);});
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index 2b8e699..e066b61 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -1,7 +1,7 @@
+ import BlenderImport from "./BlenderImport";
+ import {labEntryPath} from "./labExperiments";
+ import {getLabModels} from "./LabModels";
+-import {compositeExample,exampleGraph,geometryExample,geometryShapes,geometryShapeNames,materialExample,materialPatterns,materialPatternNames,parseGraph,type LabMedia} from "./labExperiments";
++import {particleExample,compositeExample,exampleGraph,geometryExample,geometryShapes,geometryShapeNames,materialExample,materialPatterns,materialPatternNames,parseGraph,type LabMedia} from "./labExperiments";
+ import LabGraphAuthor from "./LabGraphAuthor";
+ import { RevisionHistory, WebsiteDiagnostics } from "./StudioManagement";
+ import { changedSections } from "./studioDiagnostics";
+@@ -1064,6 +1064,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+             <p className="mb-3 text-sm text-white/65">Publish image studies, motion clips, or node experiments without a GLB. A node entry can include an original Blender graph screenshot and a recorded output, or a compatible editable browser graph. New entries start hidden.</p>
+             <div className="mb-4 flex flex-wrap gap-2"><button type="button" className={btnGhost} onClick={()=>{setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:"Radial node study",category:"Procedural motion",description:"Browser-authored example; replace with your own experiment.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:exampleGraph,layout:"wide",visible:false}]}));}}>Add draft live graph example</button>{geometryShapes.map(shape=><button key={shape} type="button" className={btnGhost} onClick={()=>setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:geometryShapeNames[shape],category:"Procedural geometry",description:"Browser-authored 3D example; edit the graph and add your own reference media.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:geometryExample(shape),layout:"wide",visible:false}]}))}>Add {geometryShapeNames[shape]} draft</button>)}{materialPatterns.map(pattern=><button key={pattern} type="button" className={btnGhost} onClick={()=>setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:materialPatternNames[pattern],category:"Procedural material",description:"Browser-authored animated material study; customize the graph, ramp and scalar inputs.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:materialExample(pattern),layout:"wide",visible:false}]}))}>Add {materialPatternNames[pattern]} draft</button>)}</div>
+             <div className="mb-4 flex flex-wrap gap-2">{(['image','video'] as const).map(source=><button key={source} type="button" className={btnGhost} onClick={()=>setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:`Compositing / ${source}`,category:"Compositing",description:"Editable browser post-processing study. Upload a source and optional overlay before publishing.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:compositeExample(source),layout:"wide",visible:false}]}))}>Add {source} compositor draft</button>)}</div>
++            <div className="mb-4 flex flex-wrap gap-2">{(['point','ring','plane'] as const).map(emitter=><button key={emitter} type="button" className={btnGhost} onClick={()=>setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:`Particle study / ${emitter}`,category:"Particle simulation",description:"Deterministic browser particle experiment. Customize emitter and forces in the visual graph.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:particleExample(emitter),layout:"wide",visible:false}]}))}>Add {emitter} particle draft</button>)}</div>
+             <ListEditor<LabMedia> {...tk} items={draft.labMedia} itemKey={x=>x.id} onFieldChange={(item,key,value)=>setDraft(prev=>({...prev,labMedia:prev.labMedia.map(x=>x.id===item.id?{...x,[key]:value}:x)}))} onChange={p("labMedia")} noun="experiment" titleOf={x=>x.name||"New experiment"} make={()=>({id:crypto.randomUUID(),name:"",category:"",description:"",kind:"image",image:"",video:"",poster:"",graphImage:"",graph:"",layout:"auto",visible:false})} fields={[
+               {key:"name",label:"Title"},{key:"category",label:"Category / technique"},{key:"description",label:"Experiment description",type:"textarea"},{key:"tools",label:"Tools / technique (optional)"},{key:"notes",label:"Technical breakdown",type:"textarea"},{key:"gallery",label:"Additional output images",type:"textarea",hint:"One public HTTPS or site-relative image URL per line, up to 12."},
+               {key:"kind",label:"Content type",type:"select",choices:[{value:"image",label:"Image / render"},{value:"video",label:"Video / motion"},{value:"nodes",label:"Node experiment"}]},
+diff --git a/src/ExperimentPages.tsx b/src/ExperimentPages.tsx
+index fcb3665..b0e638e 100644
+--- a/src/ExperimentPages.tsx
++++ b/src/ExperimentPages.tsx
+@@ -40,6 +40,6 @@ export default function ExperimentPages({pathname}:{pathname:string}){
+   const graph=entry.media?.kind==='nodes'?parseGraph(entry.media.graph):null,related=entries.filter(e=>e.path!==entry.path).sort((a,b)=>Number(b.category===entry.category)-Number(a.category===entry.category)||Number(b.kind===entry.kind)-Number(a.kind===entry.kind)).slice(0,4);
+   const gallery=[...new Set([...(entry.model&&entry.poster?[entry.poster]:[]),...entry.gallery])];
+   return <main className={shell}><nav aria-label="Breadcrumb" className="flex flex-wrap gap-2 text-sm"><a className="text-acid" href="/">Home</a><span>/</span><a className="text-acid" href="/lab">Creative Lab</a><span>/</span><span aria-current="page" className="break-words">{entry.name}</span></nav><div className="my-8 flex flex-wrap items-end justify-between gap-4"><div className="min-w-0"><p className="font-mono text-xs uppercase tracking-widest text-acid">{labKindLabels[entry.kind]}{entry.category?` / ${entry.category}`:''}</p><h1 className="mt-3 break-words text-4xl font-semibold md:text-7xl">{entry.name}</h1><p className="mt-4 max-w-3xl whitespace-pre-line break-words text-white/75">{entry.description}</p></div><ShareExperiment/></div><ExperimentWorkspace key={entry.path} entry={entry} accent={c.theme.accent}/>{gallery.length>0&&<section className="mt-10"><h2 className="mb-4 text-2xl font-semibold">Output gallery</h2><div className="grid gap-4 sm:grid-cols-2">{gallery.map((url,i)=><a key={url} href={url} target="_blank" rel="noopener noreferrer"><img loading="lazy" decoding="async" src={url} alt={`${entry.name} — output ${i+1}`} className="max-h-[70vh] w-full rounded-xl bg-black/30 object-contain"/></a>)}</div></section>}
+-  <section className="mt-10 rounded-2xl border border-white/10 bg-panel/80 p-5"><h2 className="text-2xl font-semibold">Technical breakdown</h2><dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[['Format',labKindLabels[entry.kind]],['Category',entry.category],['Tools',entry.tools],['Asset type',entry.model?.assetType],['Authored topology',entry.model?.topologyUrl?'Available':undefined],['Browser graph',graph?`${graph.nodes.length} nodes`:undefined],['Geometry',graph?.geometry?`${geometryShapeNames[graph.geometry.shape]} · ${graph.geometry.resolution} resolution`:undefined],['Material',graph?.material?materialPatternNames[graph.material.pattern]:undefined],['Compositor',graph?.compositor?`${graph.compositor.source} · fixed effect pipeline`:undefined],['Animation',graph?.nodes.some(n=>n.op==='time')?'Time node included':undefined]].filter(([,v])=>!!v).map(([k,v])=><div key={k}><dt className="text-xs text-white/55">{k}</dt><dd className="mt-1 break-words text-sm">{v}</dd></div>)}</dl>{entry.notes&&<p className="mt-5 whitespace-pre-line break-words text-white/75">{entry.notes}</p>}</section>{related.length>0&&<section className="mt-10"><h2 className="mb-4 text-2xl font-semibold">Related experiments</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{related.map(e=><a key={e.path} href={e.path} className="overflow-hidden rounded-xl border border-white/10 bg-panel hover:border-acid">{e.poster&&<img loading="lazy" alt="" src={e.poster} className="aspect-video w-full object-cover"/>}<div className="p-4"><p className="text-xs text-acid">{labKindLabels[e.kind]}</p><h3 className="mt-1 break-words font-semibold">{e.name}</h3></div></a>)}</div></section>}<a className={`${btn} mt-8`} href="/lab">← All experiments</a></main>;
++  <section className="mt-10 rounded-2xl border border-white/10 bg-panel/80 p-5"><h2 className="text-2xl font-semibold">Technical breakdown</h2><dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[['Format',labKindLabels[entry.kind]],['Category',entry.category],['Tools',entry.tools],['Asset type',entry.model?.assetType],['Authored topology',entry.model?.topologyUrl?'Available':undefined],['Browser graph',graph?`${graph.nodes.length} nodes`:undefined],['Geometry',graph?.geometry?`${geometryShapeNames[graph.geometry.shape]} · ${graph.geometry.resolution} resolution`:undefined],['Material',graph?.material?materialPatternNames[graph.material.pattern]:undefined],['Compositor',graph?.compositor?`${graph.compositor.source} · fixed effect pipeline`:undefined],['Particle simulation',graph?.particles?`${graph.particles.emitter} · deterministic preview`:undefined],['Animation',graph?.nodes.some(n=>n.op==='time')?'Time node included':undefined]].filter(([,v])=>!!v).map(([k,v])=><div key={k}><dt className="text-xs text-white/55">{k}</dt><dd className="mt-1 break-words text-sm">{v}</dd></div>)}</dl>{entry.notes&&<p className="mt-5 whitespace-pre-line break-words text-white/75">{entry.notes}</p>}</section>{related.length>0&&<section className="mt-10"><h2 className="mb-4 text-2xl font-semibold">Related experiments</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{related.map(e=><a key={e.path} href={e.path} className="overflow-hidden rounded-xl border border-white/10 bg-panel hover:border-acid">{e.poster&&<img loading="lazy" alt="" src={e.poster} className="aspect-video w-full object-cover"/>}<div className="p-4"><p className="text-xs text-acid">{labKindLabels[e.kind]}</p><h3 className="mt-1 break-words font-semibold">{e.name}</h3></div></a>)}</div></section>}<a className={`${btn} mt-8`} href="/lab">← All experiments</a></main>;
+ }
+ function ShareExperiment(){const [msg,setMsg]=useState('');async function copy(){try{await navigator.clipboard.writeText(location.origin+location.pathname);setMsg('Link copied.');}catch{setMsg('Copy the page URL from your address bar.');}}return <div><button type="button" className={btn} onClick={copy}>Copy experiment link</button><p role="status" className="mt-2 text-xs text-white/65">{msg}</p></div>;}
+diff --git a/src/NodeExperiment.tsx b/src/NodeExperiment.tsx
+index ebf8730..cc15a27 100644
+--- a/src/NodeExperiment.tsx
++++ b/src/NodeExperiment.tsx
+@@ -1,7 +1,9 @@
+ import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
+-import {evaluateGraph,evaluateMaterial,evaluateComposite,geometryShapes,geometryShapeNames,parseGraph,type Graph,type GeometryShape,type LabMedia} from './labExperiments';
++import {evaluateGraph,evaluateMaterial,evaluateComposite,evaluateParticles,geometryShapes,geometryShapeNames,parseGraph,type Graph,type GeometryShape,type LabMedia} from './labExperiments';
+ import {LoadBoundary} from './Deferred';
+ const GeometryViewport=lazy(()=>import('./GeometryViewport'));
++const ParticleViewport=lazy(()=>import('./ParticleViewport'));
++import {particleEmitters,particleFields,particleRanges,type ParticleEmitter} from './particleSimulation';
+ import {useReducedMotion} from './Motion';
+ import MaterialGraphControls from './MaterialGraphControls';
+ import VisualNodeEditor from './VisualNodeEditor';
+@@ -18,13 +20,15 @@ export default function NodeExperiment({graph,onSave,media}:{graph:Graph;media?:
+   const result=useMemo(()=>evaluateGraph(g,time),[g,time]);
+   const material=useMemo(()=>evaluateMaterial(g,time),[g,time]);
+   const composite=useMemo(()=>evaluateComposite(g,time),[g,time]);
+-  const curve=g.geometry||g.compositor?"":Array.from({length:241},(_,i)=>{const a=i/240*Math.PI*2,rad=result.radius+result.amplitude*Math.sin(a*result.frequency+result.rotation);return `${i?'L':'M'}${(160+Math.cos(a+result.rotation*.15)*rad).toFixed(2)} ${(160+Math.sin(a+result.rotation*.15)*rad).toFixed(2)}`;}).join(' ')+' Z';
++  const particles=useMemo(()=>evaluateParticles(g,time),[g,time]);
++  const curve=g.geometry||g.compositor||g.particles?"":Array.from({length:241},(_,i)=>{const a=i/240*Math.PI*2,rad=result.radius+result.amplitude*Math.sin(a*result.frequency+result.rotation);return `${i?'L':'M'}${(160+Math.cos(a+result.rotation*.15)*rad).toFixed(2)} ${(160+Math.sin(a+result.rotation*.15)*rad).toFixed(2)}`;}).join(' ')+' Z';
+   return <div className="grid gap-4 rounded-2xl border border-white/15 bg-[#16191c] p-4 text-white">
+-    <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-mono text-[10px] uppercase tracking-widest text-acid">Live web node graph</p><h4 className="font-semibold">{g.compositor?"Compositing Nodes Studio":g.material?"Shader & Material Nodes Studio":g.geometry?"Geometry Nodes Studio":"Procedural radial output"}</h4></div><div className="flex flex-wrap gap-2"><button className={button} onClick={()=>{setRunning(false);setTime(0);setG(graph);setNotice('');}}>Reset graph</button><button className={button} onClick={exportGraph}>Download graph JSON</button>{onSave&&<button className={button} onClick={saveGraph}>Save graph to draft</button>}</div></div>
+-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"><div className="min-w-0 rounded-xl border border-white/10 bg-black/40 p-3">{g.compositor&&composite?<CompositorViewport media={media} settings={g.compositor} values={composite}/>:g.geometry?<LoadBoundary fallback={<p>3D preview unavailable. Graph editing remains available.</p>}><Suspense fallback={<p className="p-5">Loading geometry viewport…</p>}><GeometryViewport settings={g.geometry} values={result} shading={shading} grid={grid} frame={frame} material={material}/></Suspense></LoadBoundary>:<svg viewBox="0 0 320 320" className="mx-auto max-h-96 w-full" role="img" aria-label="Live procedural output"><circle cx="160" cy="160" r="145" stroke="#ffffff20" fill="none" strokeDasharray="2 6"/>{[0,1,2,3,4].map(i=><path key={i} d={curve} transform={`rotate(${i*9} 160 160)`} fill="none" stroke={`hsl(${(result.hue+i*11)%360} 82% 65%)`} strokeWidth={1.5} opacity={1-i*.14}/>)}</svg>}
++    <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-mono text-[10px] uppercase tracking-widest text-acid">Live web node graph</p><h4 className="font-semibold">{g.particles?"Particle & Simulation Nodes Studio":g.compositor?"Compositing Nodes Studio":g.material?"Shader & Material Nodes Studio":g.geometry?"Geometry Nodes Studio":"Procedural radial output"}</h4></div><div className="flex flex-wrap gap-2"><button className={button} onClick={()=>{setRunning(false);setTime(0);setG(graph);setNotice('');}}>Reset graph</button><button className={button} onClick={exportGraph}>Download graph JSON</button>{onSave&&<button className={button} onClick={saveGraph}>Save graph to draft</button>}</div></div>
++    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"><div className="min-w-0 rounded-xl border border-white/10 bg-black/40 p-3">{g.particles&&particles?<LoadBoundary fallback={<p>Particle preview unavailable. Graph editing remains available.</p>}><Suspense fallback={<p>Loading particle viewport…</p>}><ParticleViewport settings={g.particles} values={particles} time={time} grid={grid} frame={frame}/></Suspense></LoadBoundary>:g.compositor&&composite?<CompositorViewport media={media} settings={g.compositor} values={composite}/>:g.geometry?<LoadBoundary fallback={<p>3D preview unavailable. Graph editing remains available.</p>}><Suspense fallback={<p className="p-5">Loading geometry viewport…</p>}><GeometryViewport settings={g.geometry} values={result} shading={shading} grid={grid} frame={frame} material={material}/></Suspense></LoadBoundary>:<svg viewBox="0 0 320 320" className="mx-auto max-h-96 w-full" role="img" aria-label="Live procedural output"><circle cx="160" cy="160" r="145" stroke="#ffffff20" fill="none" strokeDasharray="2 6"/>{[0,1,2,3,4].map(i=><path key={i} d={curve} transform={`rotate(${i*9} 160 160)`} fill="none" stroke={`hsl(${(result.hue+i*11)%360} 82% 65%)`} strokeWidth={1.5} opacity={1-i*.14}/>)}</svg>}
++    {g.particles&&<div className="my-3 flex flex-wrap gap-2"><button className={button} aria-pressed={grid} onClick={()=>setGrid(v=>!v)}>{grid?"Hide grid":"Show grid"}</button><button className={button} onClick={()=>setFrame(v=>v+1)}>Frame particles</button><button className={button} onClick={()=>{setRunning(false);setTime(0);}}>Restart timeline</button></div>}
+     {g.geometry&&<div className="my-3 grid gap-2"><label className="flex items-center justify-between gap-2 text-xs">Geometry generator<select className="rounded bg-[#25292e] p-2" value={g.geometry.shape} onChange={e=>setG(old=>({...old,geometry:{...old.geometry!,shape:e.target.value as GeometryShape}}))}>{geometryShapes.map(s=><option key={s} value={s}>{geometryShapeNames[s]}</option>)}</select></label><label className="flex items-center gap-2 text-xs">Resolution<input type="range" min="12" max="64" step="1" className="min-w-0 flex-1 accent-acid" value={g.geometry.resolution} onChange={e=>setG(old=>({...old,geometry:{...old.geometry!,resolution:Number(e.target.value)}}))}/>{g.geometry.resolution}</label><div className="flex flex-wrap gap-2"><label className="flex items-center gap-2 text-xs">Shading<select className="rounded bg-[#25292e] p-2" value={shading} onChange={e=>setShading(e.target.value as typeof shading)}><option value="solid">{g.material?"Rendered material":"Solid"}</option><option value="quads">Original grid edges</option><option value="triangles">Triangle wireframe</option></select></label><button className={button} aria-pressed={grid} onClick={()=>setGrid(v=>!v)}>{grid?'Hide grid':'Show grid'}</button><button className={button} onClick={()=>setFrame(v=>v+1)}>Frame mesh</button></div><p className="text-xs text-white/55">Radius → scale · Amplitude → deformation · Frequency → repetition · Rotation → phase · Hue → surface colour</p></div>}
+     <div className="flex flex-wrap items-center gap-2"><button className={button} onClick={()=>setRunning(v=>!v)}>{running?'Pause':'Play'}</button><label className="text-xs">Speed <select className="rounded bg-[#25292e] p-1" value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[.25,.5,1,1.5,2].map(v=><option key={v} value={v}>{v}×</option>)}</select></label><label className="flex min-w-0 flex-1 items-center gap-2 text-xs">Time<input aria-label="Animation time" className="min-w-0 flex-1 accent-acid" type="range" min="0" max="60" step="0.05" value={time} onChange={e=>{setRunning(false);setTime(Number(e.target.value));}}/>{time.toFixed(1)}s</label></div></div>
+-    <div className="min-w-0 space-y-2">{g.compositor&&composite&&<div className="space-y-3 rounded-xl border border-white/10 p-3"><label className="flex items-center justify-between gap-2 text-xs">Source<select className="rounded bg-[#25292e] p-2" value={g.compositor.source} onChange={e=>setG(old=>({...old,compositor:{...old.compositor!,source:e.target.value as 'image'|'video'}}))}><option value="image">Image</option><option value="video">Video</option></select></label><label className="flex items-center justify-between gap-2 text-xs">Overlay blend<select className="rounded bg-[#25292e] p-2" value={g.compositor.blend} onChange={e=>setG(old=>({...old,compositor:{...old.compositor!,blend:e.target.value as BlendMode}}))}>{blendModes.map(m=><option key={m}>{m}</option>)}</select></label>{compositeFields.map(k=>{const node=g.nodes.find(n=>n.id===g.compositor!.bindings[k]);const [min,max]=compositeRanges[k];return <label key={k} className="flex items-center gap-2 text-xs"><span className="w-20 capitalize">{k}</span>{node?.op==='value'?<input aria-label={k} type="range" min={min} max={max} step={k==='blur'||k==='aberration'?1:.01} value={composite[k]} className="min-w-0 flex-1 accent-acid" onChange={e=>{const value=Number(e.target.value);setG(old=>({...old,nodes:old.nodes.map(n=>n.id===node.id?{...n,value}:n)}));}}/>:<span className="flex-1 text-white/50">Driven by {node?.label}</span>}<span>{composite[k].toFixed(2)}</span></label>})}<p className="text-xs text-white/55">Bind any scalar node to an effect in the editor below. Effects run in fixed order, not arbitrary Blender compositor order.</p></div>}{g.material&&material&&<MaterialGraphControls graph={g} values={material} onChange={m=>setG(old=>({...old,material:m}))}/>}<p className="text-xs text-white/65">Edit the visual graph below to change the live output. Frame all to see every node and output binding.</p></div></div>
++    <div className="min-w-0 space-y-2">{g.particles&&particles&&<div className="space-y-3 rounded-xl border border-white/10 p-3"><label className="flex items-center justify-between gap-2 text-xs">Emitter<select className="rounded bg-[#25292e] p-2 capitalize" value={g.particles.emitter} onChange={e=>setG(old=>({...old,particles:{...old.particles!,emitter:e.target.value as ParticleEmitter}}))}>{particleEmitters.map(k=><option key={k}>{k}</option>)}</select></label><label className="flex items-center justify-between gap-2 text-xs">Seed<input className="w-28 rounded bg-[#25292e] p-2" type="number" min="0" max="1000000" value={g.particles.seed} onChange={e=>setG(old=>({...old,particles:{...old.particles!,seed:Math.max(0,Math.min(1000000,Math.round(Number(e.target.value)||0)))}}))}/></label>{particleFields.map(k=>{const node=g.nodes.find(n=>n.id===g.particles!.bindings[k]);const [min,max]=particleRanges[k];return <label key={k} className="flex items-center gap-2 text-xs"><span className="w-20 capitalize">{k}</span>{node?.op==='value'?<input aria-label={k} type="range" min={min} max={max} step={k==='count'||k==='hue'?1:.01} value={particles[k]} className="min-w-0 flex-1 accent-acid" onChange={e=>{const value=Number(e.target.value);setG(old=>({...old,nodes:old.nodes.map(n=>n.id===node.id?{...n,value}:n)}));}}/>:<span className="flex-1 text-white/50">Driven by {node?.label}</span>}<span>{particles[k].toFixed(k==='count'||k==='hue'?0:2)}</span></label>})}<p className="text-xs text-white/55">Deterministic ballistic preview. Gravity and wind are acceleration; turbulence is a procedural displacement. Timeline scrubbing evaluates current parameters, not historical force integration.</p></div>}{g.compositor&&composite&&<div className="space-y-3 rounded-xl border border-white/10 p-3"><label className="flex items-center justify-between gap-2 text-xs">Source<select className="rounded bg-[#25292e] p-2" value={g.compositor.source} onChange={e=>setG(old=>({...old,compositor:{...old.compositor!,source:e.target.value as 'image'|'video'}}))}><option value="image">Image</option><option value="video">Video</option></select></label><label className="flex items-center justify-between gap-2 text-xs">Overlay blend<select className="rounded bg-[#25292e] p-2" value={g.compositor.blend} onChange={e=>setG(old=>({...old,compositor:{...old.compositor!,blend:e.target.value as BlendMode}}))}>{blendModes.map(m=><option key={m}>{m}</option>)}</select></label>{compositeFields.map(k=>{const node=g.nodes.find(n=>n.id===g.compositor!.bindings[k]);const [min,max]=compositeRanges[k];return <label key={k} className="flex items-center gap-2 text-xs"><span className="w-20 capitalize">{k}</span>{node?.op==='value'?<input aria-label={k} type="range" min={min} max={max} step={k==='blur'||k==='aberration'?1:.01} value={composite[k]} className="min-w-0 flex-1 accent-acid" onChange={e=>{const value=Number(e.target.value);setG(old=>({...old,nodes:old.nodes.map(n=>n.id===node.id?{...n,value}:n)}));}}/>:<span className="flex-1 text-white/50">Driven by {node?.label}</span>}<span>{composite[k].toFixed(2)}</span></label>})}<p className="text-xs text-white/55">Bind any scalar node to an effect in the editor below. Effects run in fixed order, not arbitrary Blender compositor order.</p></div>}{g.material&&material&&<MaterialGraphControls graph={g} values={material} onChange={m=>setG(old=>({...old,material:m}))}/>}<p className="text-xs text-white/65">Edit the visual graph below to change the live output. Frame all to see every node and output binding.</p></div></div>
+     <VisualNodeEditor graph={g} onChange={setG} time={time}/>
+     <p className="text-xs text-white/55">This is a browser-authored graph, not a Blender node runtime. {onSave?"Save to draft to keep changes.":"Edits are local to this session; download JSON to keep a copy."}</p>{notice&&<p role="status" className="text-xs text-acid">{notice}</p>}
+   </div>;
+diff --git a/src/ParticleViewport.tsx b/src/ParticleViewport.tsx
+new file mode 100644
+index 0000000..346df53
+--- /dev/null
++++ b/src/ParticleViewport.tsx
+@@ -0,0 +1,39 @@
++import {useEffect,useRef,useState} from 'react';
++import * as THREE from 'three';
++import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
++import {createParticleBuffers,fillParticles,MAX_PARTICLES,type ParticleSettings,type ParticleValues} from './particleSimulation';
++type Props={settings:ParticleSettings;values:ParticleValues;time:number;grid:boolean;frame:number};
++export default function ParticleViewport(props:Props){
++  const host=useRef<HTMLDivElement>(null),latest=useRef(props),request=useRef<()=>void>(()=>{}),[error,setError]=useState('');
++  useEffect(()=>{latest.current=props;request.current();},[props]);
++  useEffect(()=>{
++    const el=host.current;if(!el)return;let renderer:THREE.WebGLRenderer;
++    try{renderer=new THREE.WebGLRenderer({antialias:true});}catch{setError('WebGL unavailable. Graph editing remains available.');return;}
++    const canvas=renderer.domElement;canvas.className='block h-full w-full touch-none';canvas.setAttribute('role','img');canvas.setAttribute('aria-label','Interactive 3D particles. Drag to orbit and scroll to zoom.');el.appendChild(canvas);
++    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;
++    const scene=new THREE.Scene();scene.background=new THREE.Color('#101416');const camera=new THREE.PerspectiveCamera(45,1,.05,1000);camera.position.set(6,4,7);
++    const controls=new OrbitControls(camera,canvas);controls.target.set(0,1,0);controls.minDistance=.25;controls.maxDistance=400;controls.update();
++    const buffers=createParticleBuffers(),geo=new THREE.BufferGeometry(),lines=new THREE.BufferGeometry();
++    const positions=new THREE.BufferAttribute(buffers.positions,3).setUsage(THREE.DynamicDrawUsage),trailPositions=new THREE.BufferAttribute(buffers.trails,3).setUsage(THREE.DynamicDrawUsage),colors=new THREE.BufferAttribute(new Float32Array(MAX_PARTICLES*3),3).setUsage(THREE.DynamicDrawUsage);
++    geo.setAttribute('position',positions);geo.setAttribute('color',colors);lines.setAttribute('position',trailPositions);
++    const sprite=document.createElement('canvas');sprite.width=sprite.height=32;const ctx=sprite.getContext('2d');if(ctx){const grad=ctx.createRadialGradient(16,16,0,16,16,16);grad.addColorStop(0,'rgba(255,255,255,1)');grad.addColorStop(.4,'rgba(255,255,255,.9)');grad.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=grad;ctx.fillRect(0,0,32,32);}
++    const texture=ctx?new THREE.CanvasTexture(sprite):undefined;
++    const mat=new THREE.PointsMaterial({size:.055,vertexColors:true,map:texture??null,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});const lineMat=new THREE.LineBasicMaterial({color:0xaaff77,transparent:true,opacity:.25,depthWrite:false,blending:THREE.AdditiveBlending});
++    const points=new THREE.Points(geo,mat),trails=new THREE.LineSegments(lines,lineMat);points.frustumCulled=false;trails.frustumCulled=false;scene.add(points,trails);
++    const floor=new THREE.GridHelper(10,20,0x52645a,0x303a36);scene.add(floor);
++    const color=new THREE.Color();let disposed=false,lost=false,visible=true,raf=0,framed=-1,last:Props|undefined;
++    function draw(){raf=0;if(disposed||lost||!visible||document.hidden)return;const p=latest.current;
++      if(last?.settings!==p.settings||last?.values!==p.values||last?.time!==p.time){fillParticles(buffers,p.settings,p.values,p.time);for(let i=0;i<buffers.count;i++){color.setHSL(p.values.hue/360,.85,.22+.45*buffers.life[i]);colors.setXYZ(i,color.r,color.g,color.b);}positions.needsUpdate=true;colors.needsUpdate=true;trailPositions.needsUpdate=true;geo.setDrawRange(0,buffers.count);lines.setDrawRange(0,buffers.trailVertices);mat.size=p.values.size;lineMat.color.setHSL(p.values.hue/360,.75,.52);last=p;}
++      floor.visible=p.grid;
++      if(framed!==p.frame){framed=p.frame;const box=new THREE.Box3();for(let i=0;i<buffers.count;i++)box.expandByPoint(new THREE.Vector3().fromArray(buffers.positions,i*3));const center=box.getCenter(new THREE.Vector3()),size=Math.max(2,box.getSize(new THREE.Vector3()).length());controls.target.copy(center);const d=size*.7/Math.tan(Math.min(camera.fov*Math.PI/360,Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect)));camera.position.copy(center).add(new THREE.Vector3(1,.65,1).normalize().multiplyScalar(Math.min(380,d)));controls.update();}
++      renderer.render(scene,camera);
++    }
++    function schedule(){if(!disposed&&!lost&&visible&&!document.hidden&&!raf)raf=requestAnimationFrame(draw);}
++    function resize(){if(disposed||lost)return;const w=Math.max(1,el!.clientWidth),h=Math.max(1,el!.clientHeight);renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();schedule();}
++    const ro=new ResizeObserver(resize);ro.observe(el);const io=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;if(visible)schedule();});io.observe(el);
++    const onLost=(e:Event)=>{e.preventDefault();lost=true;cancelAnimationFrame(raf);raf=0;setError('Graphics context interrupted. Waiting for recovery.');};const onRestore=()=>{lost=false;last=undefined;setError('');resize();};
++    canvas.addEventListener('webglcontextlost',onLost);canvas.addEventListener('webglcontextrestored',onRestore);controls.addEventListener('change',schedule);document.addEventListener('visibilitychange',schedule);request.current=schedule;resize();
++    return()=>{disposed=true;request.current=()=>{};cancelAnimationFrame(raf);ro.disconnect();io.disconnect();document.removeEventListener('visibilitychange',schedule);canvas.removeEventListener('webglcontextlost',onLost);canvas.removeEventListener('webglcontextrestored',onRestore);controls.removeEventListener('change',schedule);controls.dispose();geo.dispose();lines.dispose();mat.dispose();lineMat.dispose();texture?.dispose();floor.geometry.dispose();for(const m of Array.isArray(floor.material)?floor.material:[floor.material])m.dispose();renderer.dispose();canvas.remove();};
++  },[]);
++  return <div className="relative aspect-[4/3] min-h-56 overflow-hidden rounded-lg bg-[#101416]"><div ref={host} className="absolute inset-0"/><p className="pointer-events-none absolute left-3 top-3 rounded bg-black/60 px-2 py-1 font-mono text-[10px] text-white/80">{props.values.count} PARTICLES / ORBIT</p>{error&&<p role="status" className="absolute inset-x-3 bottom-3 rounded bg-black/90 p-3 text-xs">{error}</p>}</div>;
++}
+diff --git a/src/VisualNodeEditor.tsx b/src/VisualNodeEditor.tsx
+index 5003516..f67741c 100644
+--- a/src/VisualNodeEditor.tsx
++++ b/src/VisualNodeEditor.tsx
+@@ -10,7 +10,7 @@ export default function VisualNodeEditor({graph:g,onChange,time}:{graph:Graph;on
+   const [zoom,setZoom]=useState(.7),[pan,setPan]=useState({x:12,y:12}),[chosen,setChosen]=useState<string|null>(null),[source,setSource]=useState<string|null>(null),[op,setOp]=useState<NodeOp>('value'),[notice,setNotice]=useState('');
+   const viewport=useRef<HTMLDivElement>(null),drag=useRef<Drag|null>(null);
+   const positions=new Map(g.nodes.map((n,i)=>[n.id,nodePosition(n,i)]));const values=evaluateNodes(g,time);
+-  const outputs=[...Object.entries(g.compositor?{}:g.output).map(([key,id])=>({kind:'geometry' as const,key,id})),...Object.entries(g.material?.bindings??{}).map(([key,id])=>({kind:'material' as const,key,id})),...Object.entries(g.compositor?.bindings??{}).map(([key,id])=>({kind:'compositor' as const,key,id}))];
++  const outputs=[...Object.entries(g.compositor||g.particles?{}:g.output).map(([key,id])=>({kind:'geometry' as const,key,id})),...Object.entries(g.material?.bindings??{}).map(([key,id])=>({kind:'material' as const,key,id})),...Object.entries(g.compositor?.bindings??{}).map(([key,id])=>({kind:'compositor' as const,key,id})),...Object.entries(g.particles?.bindings??{}).map(([key,id])=>({kind:'particles' as const,key,id}))];
+   const activeSource=g.nodes.some(n=>n.id===source)?source:null;const selected=g.nodes.find(n=>n.id===chosen);
+   const fit=()=>{const p=[...positions.values(),{x:OX,y:OY}],left=Math.min(...p.map(v=>v.x)),top=Math.min(...p.map(v=>v.y)),right=Math.max(...p.map(v=>v.x))+W,bottom=Math.max(...p.map(v=>v.y+170),OY+66+outputs.length*32);const el=viewport.current;if(!el)return;const z=Math.max(.12,Math.min(1.5,(el.clientWidth-32)/(right-left),(el.clientHeight-32)/(bottom-top)));setZoom(z);setPan({x:16-left*z,y:16-top*z});};
+   const zoomBy=(factor:number)=>{const z=Math.max(.12,Math.min(2,zoom*factor));const el=viewport.current;const cx=(el?.clientWidth??0)/2,cy=(el?.clientHeight??0)/2;setPan({x:cx-(cx-pan.x)*z/zoom,y:cy-(cy-pan.y)*z/zoom});setZoom(z);};
+@@ -35,6 +35,6 @@ export default function VisualNodeEditor({graph:g,onChange,time}:{graph:Graph;on
+       </div>
+     </div>
+     <div className="flex flex-wrap items-center gap-2 text-xs">{selected&&<label className="flex items-center gap-2">Selected node name<input maxLength={60} className="max-w-40 rounded bg-[#252b30] p-2" value={selected.label} onChange={e=>onChange({...g,nodes:g.nodes.map(n=>n.id===selected.id?{...n,label:e.target.value}:n)})}/></label>}{activeSource&&<button className={button} onClick={()=>{setSource(null);setNotice('Connection cancelled.');}}>Cancel connection</button>}<span role="status" className="text-acid">{notice}</span></div>
+-    <p className="text-xs text-white/60">Connections are scalar values. Cycles are blocked; reconnect dependent inputs before deleting a node. The output card exposes geometry and material bindings. Node positions are saved in graph JSON.</p>
++    <p className="text-xs text-white/60">Connections are scalar values. Cycles are blocked; reconnect dependent inputs before deleting a node. The output card exposes active preview bindings. Node positions are saved in graph JSON.</p>
+   </section>;
+ }
+diff --git a/src/labExperiments.ts b/src/labExperiments.ts
+index 5d80b4c..5e522f9 100644
+--- a/src/labExperiments.ts
++++ b/src/labExperiments.ts
+@@ -1,3 +1,4 @@
++import {parseParticles,particleFields,particleRanges,boundParticle,type ParticleSettings,type ParticleValues,type ParticleEmitter} from './particleSimulation.ts';
+ import {parseComposite,compositeFields,compositeRanges,boundComposite,type CompositeSettings,type CompositeValues} from './compositing.ts';
+ import {normalizeBlenderSource} from './blenderSource.ts';
+ export type LabMediaKind = 'image' | 'video' | 'nodes';
+@@ -18,7 +19,7 @@ export const materialPatternNames:Record<MaterialPattern,string>={noise:'Noise t
+ export const materialFields=['scale','phase','metallic','roughness','emission','threshold'] as const;
+ export type MaterialField=typeof materialFields[number];
+ export type MaterialSettings={pattern:MaterialPattern;low:string;high:string;bindings:Record<MaterialField,string>};
+-export type Graph={nodes:GraphNode[];output:{radius:string;amplitude:string;frequency:string;rotation:string;hue:string};geometry?:GeometrySettings;material?:MaterialSettings;compositor?:CompositeSettings;};
++export type Graph={nodes:GraphNode[];output:{radius:string;amplitude:string;frequency:string;rotation:string;hue:string};geometry?:GeometrySettings;material?:MaterialSettings;compositor?:CompositeSettings;particles?:ParticleSettings;};
+ export const geometryShapes:GeometryShape[]=['torus','wave','ribbon'];
+ export const geometryShapeNames:Record<GeometryShape,string>={torus:'Ripple torus',wave:'Wave surface',ribbon:'Twisted ribbon'};
+ export const ops:Record<NodeOp,number>={value:0,time:0,add:2,multiply:2,sine:1,clamp:1};
+@@ -49,7 +50,9 @@ export function parseGraph(raw:unknown):Graph|null {
+     }
+     let compositor:CompositeSettings|undefined;
+     if(x.compositor!==undefined){const c=parseComposite(x.compositor,seen);if(!c||geometry||material)return null;compositor=c;}
+-    return {nodes,output:{radius:x.output.radius,amplitude:x.output.amplitude,frequency:x.output.frequency,rotation:x.output.rotation,hue:x.output.hue},...(geometry?{geometry}:{}),...(material?{material}:{}),...(compositor?{compositor}:{})};
++    let particles:ParticleSettings|undefined;
++    if(x.particles!==undefined){const p=parseParticles(x.particles,seen);if(!p||geometry||material||compositor)return null;particles=p;}
++    return {nodes,output:{radius:x.output.radius,amplitude:x.output.amplitude,frequency:x.output.frequency,rotation:x.output.rotation,hue:x.output.hue},...(geometry?{geometry}:{}),...(material?{material}:{}),...(compositor?{compositor}:{}),...(particles?{particles}:{})};
+   }catch{return null;}
+ }
+ // Presets are draft-only until explicitly published by the administrator.
+@@ -72,6 +75,15 @@ export function compositeExample(source:'image'|'video'='image'):string {
+   nodes.push({id:'time',label:'Scene time',op:'time',value:0,inputs:[]});
+   return JSON.stringify({nodes,output:Object.fromEntries(fields.map(k=>[k,'exposure'])),compositor:{source,blend:'screen',bindings:Object.fromEntries(compositeFields.map(k=>[k,k]))}},null,2);
+ }
++export function particleExample(emitter:ParticleEmitter='point'):string {
++  const nodes:GraphNode[]=particleFields.map(k=>({id:k,label:k,op:'value',value:particleRanges[k][2],inputs:[]}));
++  nodes.push({id:'time',label:'Scene time',op:'time',value:0,inputs:[]});
++  return JSON.stringify({nodes,output:Object.fromEntries(fields.map(k=>[k,'hue'])),particles:{emitter,seed:42,bindings:Object.fromEntries(particleFields.map(k=>[k,k]))}},null,2);
++}
++export function evaluateParticles(g:Graph,t:number):ParticleValues|undefined{
++  if(!g.particles)return undefined;const values=evaluateNodes(g,t),p=g.particles;
++  return Object.fromEntries(particleFields.map(k=>[k,boundParticle(k,values.get(p.bindings[k])??0)])) as ParticleValues;
++}
+ export function evaluateComposite(g:Graph,t:number):CompositeValues|undefined{
+   if(!g.compositor)return undefined;const values=evaluateNodes(g,t),c=g.compositor;
+   return {...Object.fromEntries(compositeFields.map(k=>[k,boundComposite(k,values.get(c.bindings[k])??0)])),blend:c.blend} as CompositeValues;
+diff --git a/src/particleSimulation.ts b/src/particleSimulation.ts
+new file mode 100644
+index 0000000..ea0bb67
+--- /dev/null
++++ b/src/particleSimulation.ts
+@@ -0,0 +1,43 @@
++export const particleEmitters=['point','ring','plane'] as const;
++export type ParticleEmitter=typeof particleEmitters[number];
++export const particleFields=['count','lifetime','velocity','gravity','wind','turbulence','spread','size','hue','trail'] as const;
++export type ParticleField=typeof particleFields[number];
++export const particleRanges:Record<ParticleField,[number,number,number]>={count:[1,800,500],lifetime:[.2,8,3],velocity:[0,5,2],gravity:[-4,4,-.65],wind:[-3,3,.35],turbulence:[0,2,.35],spread:[0,1,.65],size:[.02,.15,.055],hue:[0,360,95],trail:[0,1,.35]};
++export type ParticleSettings={emitter:ParticleEmitter;seed:number;bindings:Record<ParticleField,string>};
++export type ParticleValues=Record<ParticleField,number>;
++export const MAX_PARTICLES=800, TRAIL_SEGMENTS=5;
++export function boundParticle(k:ParticleField,v:number){const [min,max,d]=particleRanges[k];const n=Math.max(min,Math.min(max,Number.isFinite(v)?v:d));return k==='count'?Math.round(n):n;}
++export function parseParticles(raw:unknown,seen:Set<string>):ParticleSettings|null{
++  if(!raw||typeof raw!=='object')return null;const p=raw as Partial<ParticleSettings>;
++  if(!particleEmitters.includes(p.emitter as ParticleEmitter)||!Number.isInteger(p.seed)||p.seed!<0||p.seed!>1000000||!p.bindings||!particleFields.every(k=>typeof p.bindings![k]==='string'&&seen.has(p.bindings![k])))return null;
++  return {emitter:p.emitter!,seed:p.seed!,bindings:Object.fromEntries(particleFields.map(k=>[k,p.bindings![k]])) as ParticleSettings['bindings']};
++}
++export function createParticleBuffers(){return {positions:new Float32Array(MAX_PARTICLES*3),life:new Float32Array(MAX_PARTICLES),trails:new Float32Array(MAX_PARTICLES*TRAIL_SEGMENTS*6),count:0,trailVertices:0};}
++export type ParticleBuffers=ReturnType<typeof createParticleBuffers>;
++function hash(n:number){n=Math.imul(n^(n>>>16),0x45d9f3b);n=Math.imul(n^(n>>>16),0x45d9f3b);return ((n^(n>>>16))>>>0)/4294967296;}
++/** Analytic ballistic particles with bounded sinusoidal displacement. Instantaneous settings apply to the entire preview, not integrated force history. */
++export function fillParticles(out:ParticleBuffers,settings:ParticleSettings,values:ParticleValues,time:number){
++  const v=Object.fromEntries(particleFields.map(k=>[k,boundParticle(k,values[k])])) as ParticleValues;
++  const t=Math.max(0,Math.min(60,Number.isFinite(time)?time:0));let cursor=0;
++  for(let i=0;i<v.count;i++){
++    // Stagger births so the first frame is populated. A cycle changes the seeded launch direction.
++    const clock=t/v.lifetime+i/v.count,cycle=Math.floor(clock),age=(clock-cycle)*v.lifetime;
++    const key=(Math.imul(i+1,73856093)^Math.imul(cycle+1,19349663)^settings.seed)>>>0;
++    const angle=hash(key)*Math.PI*2,spread=hash(key+1)*v.spread,phase=hash(key+2)*Math.PI*2;
++    const radius=settings.emitter==='ring'?1.1:0;
++    const x=settings.emitter==='plane'?(hash(key+3)-.5)*3:radius*Math.cos(angle);
++    const z=settings.emitter==='plane'?(hash(key+4)-.5)*3:radius*Math.sin(angle);
++    const vx=Math.cos(angle)*spread*v.velocity,vz=Math.sin(angle)*spread*v.velocity,vy=Math.sqrt(Math.max(0,1-spread*spread))*v.velocity;
++    const write=(buffer:Float32Array,index:number,a:number)=>{
++      buffer[index]=x+vx*a+.5*v.wind*a*a+v.turbulence*(Math.sin(phase+2*a)-Math.sin(phase));
++      buffer[index+1]=vy*a+.5*v.gravity*a*a+v.turbulence*.4*(Math.sin(phase+3*a)-Math.sin(phase));
++      buffer[index+2]=z+vz*a+v.turbulence*(Math.cos(phase+2*a)-Math.cos(phase));
++    };
++    write(out.positions,i*3,age);out.life[i]=1-age/v.lifetime;
++    const length=Math.min(age,v.trail*v.lifetime);
++    if(length>0.00001)for(let j=0;j<TRAIL_SEGMENTS;j++){
++      write(out.trails,cursor,age-length*j/TRAIL_SEGMENTS);write(out.trails,cursor+3,age-length*(j+1)/TRAIL_SEGMENTS);cursor+=6;
++    }
++  }
++  out.count=v.count;out.trailVertices=cursor/3;return out;
++}
+diff --git a/src/visualNodeGraph.ts b/src/visualNodeGraph.ts
+index 4e20b35..0a32950 100644
+--- a/src/visualNodeGraph.ts
++++ b/src/visualNodeGraph.ts
+@@ -19,11 +19,12 @@ export function connectNode(g:Graph,source:string,target:string,index:number):Gr
+   const next=freezePositions(g);const nodes=sortNodes(next.nodes.map(n=>n.id===target?{...n,inputs:n.inputs.map((id,i)=>i===index?source:id)}:n));
+   return nodes?{...next,nodes}:null;
+ }
+-export function bindOutput(g:Graph,source:string,kind:'geometry'|'material'|'compositor',key:string):Graph|null {
++export function bindOutput(g:Graph,source:string,kind:'geometry'|'material'|'compositor'|'particles',key:string):Graph|null {
+   if(!g.nodes.some(n=>n.id===source))return null;
+   if(kind==='geometry'&&Object.prototype.hasOwnProperty.call(g.output,key))return {...g,output:{...g.output,[key]:source}};
+   if(kind==='material'&&g.material&&Object.prototype.hasOwnProperty.call(g.material.bindings,key))return {...g,material:{...g.material,bindings:{...g.material.bindings,[key as MaterialField]:source}}};
+   if(kind==='compositor'&&g.compositor&&Object.prototype.hasOwnProperty.call(g.compositor.bindings,key))return {...g,compositor:{...g.compositor,bindings:{...g.compositor.bindings,[key]:source}}};
++  if(kind==='particles'&&g.particles&&Object.prototype.hasOwnProperty.call(g.particles.bindings,key))return {...g,particles:{...g.particles,bindings:{...g.particles.bindings,[key]:source}}};
+   return null;
+ }
+ export function addNode(g:Graph,op:NodeOp):Graph|null {
+@@ -33,8 +34,8 @@ export function addNode(g:Graph,op:NodeOp):Graph|null {
+   const n:GraphNode={id:`node-${i}`,label:nodeNames[op],op,value:1,inputs:Array.from({length:ops[op]},()=>g.nodes[0].id),position:{x:28+(slot%4)*240,y:28+Math.floor(slot/4)*190}};
+   return {...next,nodes:[...next.nodes,n]};
+ }
+-export function nodeReferences(g:Graph,id:string):string[]{return [...g.nodes.filter(n=>n.inputs.includes(id)).map(n=>n.label),...Object.entries(g.compositor?{}:g.output).filter(([,v])=>v===id).map(([k])=>`Output: ${k}`),...Object.entries(g.material?.bindings??{}).filter(([,v])=>v===id).map(([k])=>`Material: ${k}`),...Object.entries(g.compositor?.bindings??{}).filter(([,v])=>v===id).map(([k])=>`Compositor: ${k}`)];}
++export function nodeReferences(g:Graph,id:string):string[]{return [...g.nodes.filter(n=>n.inputs.includes(id)).map(n=>n.label),...Object.entries(g.compositor||g.particles?{}:g.output).filter(([,v])=>v===id).map(([k])=>`Output: ${k}`),...Object.entries(g.material?.bindings??{}).filter(([,v])=>v===id).map(([k])=>`Material: ${k}`),...Object.entries(g.compositor?.bindings??{}).filter(([,v])=>v===id).map(([k])=>`Compositor: ${k}`),...Object.entries(g.particles?.bindings??{}).filter(([,v])=>v===id).map(([k])=>`Particles: ${k}`)];}
+ export function deleteNode(g:Graph,id:string):Graph|null {
+   if(g.nodes.length<=1||!g.nodes.some(n=>n.id===id)||nodeReferences(g,id).length)return null;
+-  const next=freezePositions(g);const nodes=next.nodes.filter(n=>n.id!==id);return {...next,nodes,...(g.compositor?{output:Object.fromEntries(Object.entries(g.output).map(([k,v])=>[k,v===id?nodes[0].id:v])) as Graph['output']}: {})};
++  const next=freezePositions(g);const nodes=next.nodes.filter(n=>n.id!==id);return {...next,nodes,...(g.compositor||g.particles?{output:Object.fromEntries(Object.entries(g.output).map(([k,v])=>[k,v===id?nodes[0].id:v])) as Graph['output']}: {})};
+ }

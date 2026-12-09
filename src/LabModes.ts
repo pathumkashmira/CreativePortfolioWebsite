@@ -1,4 +1,4 @@
-export const modes = ["Solid", "Clay", "Wireframe", "Particles"] as const;
+export const modes = ["Solid", "Clay", "Wireframe", "Feature edges", "Particles"] as const;
 export type Mode = (typeof modes)[number];
 export const cameraViews = ["Perspective", "Front", "Side", "Top"] as const;
 export type CameraView = (typeof cameraViews)[number];

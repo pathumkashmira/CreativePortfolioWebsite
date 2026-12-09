@@ -140,7 +140,7 @@ export default function SceneStudio({ url, name, poster }: { url: string; name: 
       <span className="px-2 text-xs font-semibold">Scene Studio</span>
       <label className="flex items-center gap-2 text-xs">View <select aria-label="Scene camera" className="min-h-10 rounded border border-white/15 bg-[#202226] px-2" value={cameraId} disabled={!!status} onChange={e=>engine.current?.camera(e.target.value)}><option value="orbit">User Perspective</option>{cameras.map(c=><option key={c.id} value={c.id}>{c.name} · Camera</option>)}</select></label>
       <button className={button} disabled={!!status} onClick={()=>engine.current?.frame()}>Frame scene</button><button className={button} disabled={!!status} onClick={()=>engine.current?.reset()}>Reset scene</button>
-      <label className="flex items-center gap-2 text-xs">Shading <select className="min-h-10 rounded bg-[#202226] px-2" value={settings.shading} onChange={e=>edit({shading:e.target.value as Settings["shading"]})}><option value="rendered">Rendered</option><option value="solid">Solid</option><option value="wireframe">Wireframe</option></select></label>
+      <label className="flex items-center gap-2 text-xs">Shading <select className="min-h-10 rounded bg-[#202226] px-2" value={settings.shading} onChange={e=>edit({shading:e.target.value as Settings["shading"]})}><option value="rendered">Rendered</option><option value="solid">Solid</option><option value="wireframe">Triangle wireframe</option></select></label>
       <button className={button} disabled={!!status} onClick={()=>engine.current?.snapshot()}>Save PNG</button>
       <span className="ml-auto px-2 text-xs text-white/60">{cameraId==="orbit"?"Orbit / Pan / Zoom":"Authored camera · locked framing"}</span>
     </div>

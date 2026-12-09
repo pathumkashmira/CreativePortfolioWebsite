@@ -1,0 +1,337 @@
+diff --git a/scripts/prerender-seo.mjs b/scripts/prerender-seo.mjs
+index 7af6885..2fda009 100644
+--- a/scripts/prerender-seo.mjs
++++ b/scripts/prerender-seo.mjs
+@@ -69,7 +69,7 @@ if(experiments.length){
+   for(const e of experiments){const m=e.media,g=m?.kind==='nodes'?parseGraph(m.graph):null;const images=[...new Set([e.poster,m?.kind!=='video'?m?.image:'',m?.kind==='nodes'?m.graphImage:'',...e.gallery].filter(Boolean))];
+     const video=m&&m.kind!=='image'&&absolute(m.video)?`<video controls preload="none" src="${esc(absolute(m.video))}"${absolute(m.poster)?` poster="${esc(absolute(m.poster))}"`:''} style="max-width:100%;height:auto"></video>`:'';
+     const source=m?.kind==='nodes'?parseBlenderSource(m.blenderSource):null;
+-    const tech=[source?`Blender ${source.version}: ${source.nodes.length} source nodes / ${source.links.length} links (reference only)`:'',labKindLabels[e.kind],e.category,e.tools,g?`${g.nodes.length} browser graph nodes`:'',g?.geometry?geometryShapeNames[g.geometry.shape]:'',g?.material?materialPatternNames[g.material.pattern]:''].filter(Boolean);
++    const tech=[source?`Blender ${source.version}: ${source.nodes.length} source nodes / ${source.links.length} links (reference only)`:'',labKindLabels[e.kind],e.category,e.tools,g?`${g.nodes.length} browser graph nodes`:'',g?.geometry?geometryShapeNames[g.geometry.shape]:'',g?.material?materialPatternNames[g.material.pattern]:'',g?.compositor?`Compositing: ${g.compositor.source} input`: ''].filter(Boolean);
+     const related=experiments.filter(v=>v.path!==e.path).sort((a,b)=>Number(b.category===e.category)-Number(a.category===e.category)||Number(b.kind===e.kind)-Number(a.kind===e.kind)).slice(0,4);
+     put(e.path,`${e.name} | ${name}`,clean(e.description).slice(0,160)||labKindLabels[e.kind],list([link('/lab','Creative Lab')])+paragraphs(e.description)+section('Published output',images.map(src=>imageTag(src,e.name)).join('')+video)+section('Technical breakdown',list(tech.map(v=>`<li>${esc(v)}</li>`))+paragraphs(e.notes))+(g?para('Enable JavaScript to interact with the browser-authored graph and animation.'):e.kind==='model'?para('Enable JavaScript to inspect the interactive model.'): '')+section('Related experiments',list(related.map(v=>link(v.path,v.name))))+graphNav,{h1:e.name,image:e.poster,images,schema:graph({'@type':'CreativeWork',name:e.name,description:e.description,url:new URL(e.path,origin).href,image:images.map(absolute).filter(Boolean),genre:e.category||labKindLabels[e.kind],creator:{'@id':personId}},bread(e.path,e.name,['Creative Lab','/lab']))});
+   }
+diff --git a/scripts/tests/compositing.test.mjs b/scripts/tests/compositing.test.mjs
+new file mode 100644
+index 0000000..aae1212
+--- /dev/null
++++ b/scripts/tests/compositing.test.mjs
+@@ -0,0 +1,21 @@
++import test from 'node:test';import assert from 'node:assert/strict';
++import {parseGraph,compositeExample,evaluateComposite,exampleGraph,geometryExample,materialExample,normalizeLabMedia,visibleLabMedia} from '../../src/labExperiments.ts';
++import {compositePixels,previewSize,blendChannel} from '../../src/compositing.ts';
++import {bindOutput,deleteNode,nodeReferences} from '../../src/visualNodeGraph.ts';
++const g=()=>parseGraph(compositeExample());const v=()=>evaluateComposite(g(),0);const pixel=(...a)=>new Uint8ClampedArray(a);
++test('neutral pipeline preserves RGBA',()=>{const p=pixel(15,120,200,125,255,0,10,255);assert.deepEqual(compositePixels(p,2,1,v()),p);});
++test('exposure doubles channel values with clamping',()=>assert.deepEqual(compositePixels(pixel(20,80,140,255),1,1,{...v(),exposure:1}),pixel(40,160,255,255)));
++test('zero saturation creates grayscale',()=>{const p=compositePixels(pixel(255,0,0,255),1,1,{...v(),saturation:0});assert.equal(p[0],p[1]);assert.equal(p[1],p[2]);});
++test('blur samples neighbours',()=>{const p=compositePixels(pixel(0,0,0,255,255,255,255,255,0,0,0,255),3,1,{...v(),blur:1});assert.ok(p[4]<255&&p[0]>0);});
++test('highlight glow lifts highlights',()=>{const p=compositePixels(pixel(220,220,220,255),1,1,{...v(),bloom:1});assert.ok(p[0]>220);});
++test('vignette reduces corner brightness',()=>{const p=compositePixels(new Uint8ClampedArray(4*9).fill(255),3,3,{...v(),vignette:1});assert.ok(p[0]<p[16]);});
++test('chromatic shift samples red and blue independently',()=>{const p=compositePixels(pixel(10,20,30,255,40,50,60,255),2,1,{...v(),aberration:1});assert.deepEqual(p.slice(0,4),pixel(40,20,30,255));});
++test('overlay mix honors alpha',()=>assert.deepEqual(compositePixels(pixel(30,60,90,255),1,1,{...v(),mix:1,blend:'normal'},pixel(255,255,255,0)),pixel(30,60,90,255)));
++test('blend modes',()=>{assert.equal(blendChannel(100,100,'screen'),255-155*155/255);assert.equal(blendChannel(255,128,'multiply'),128);assert.equal(blendChannel(200,100,'add'),255);assert.equal(blendChannel(10,80,'normal'),80);});
++test('bounded preview dimensions',()=>{assert.deepEqual(previewSize(1920,1080),[640,360]);assert.deepEqual(previewSize(100,200),[100,200]);assert.deepEqual(previewSize(0,1),[0,0]);assert.throws(()=>compositePixels(pixel(1,2,3,4),641,1,v()));});
++test('both source presets round trip',()=>{for(const source of ['image','video']){const p=parseGraph(compositeExample(source));assert.equal(p.compositor.source,source);assert.deepEqual(parseGraph(JSON.stringify(p)),p);}});
++test('invalid compositor binding and incompatible geometry rejected',()=>{const p=g();p.compositor.bindings.blur='missing';assert.equal(parseGraph(JSON.stringify(p)),null);const q=g();q.geometry={shape:'torus',resolution:48};assert.equal(parseGraph(JSON.stringify(q)),null);});
++test('node time can drive effect and clamps to range',()=>{const p=bindOutput(g(),'time','compositor','exposure');assert.equal(evaluateComposite(p,1.2).exposure,1.2);assert.equal(evaluateComposite(p,50).exposure,2);});
++test('compositor binding protected from deletion and remapped legacy references',()=>{const p=g();assert.ok(nodeReferences(p,'exposure').length);assert.equal(deleteNode(p,'exposure'),null);const q=bindOutput(p,'time','compositor','exposure');const r=deleteNode(q,'exposure');assert.ok(parseGraph(JSON.stringify(r)));});
++test('visible graph needs selected input or other reference; hidden stays hidden',()=>{const m={id:'a',name:'test',kind:'nodes',graph:compositeExample('video'),visible:true};assert.equal(visibleLabMedia([m]).length,0);assert.equal(visibleLabMedia([{...m,video:'/clip.mp4'}]).length,1);assert.equal(visibleLabMedia([{...m,video:'/clip.mp4',visible:false}]).length,0);assert.equal(normalizeLabMedia([{...m,compositeOverlay:'javascript:alert(1)'}])[0].compositeOverlay,'');});
++test('existing graph types remain valid',()=>{for(const json of [exampleGraph,geometryExample('ribbon'),materialExample('noise')]){const p=parseGraph(json);assert.ok(p);assert.equal(p.compositor,undefined);}});
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index b698d96..2b8e699 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -1,7 +1,7 @@
+ import BlenderImport from "./BlenderImport";
+ import {labEntryPath} from "./labExperiments";
+ import {getLabModels} from "./LabModels";
+-import {exampleGraph,geometryExample,geometryShapes,geometryShapeNames,materialExample,materialPatterns,materialPatternNames,parseGraph,type LabMedia} from "./labExperiments";
++import {compositeExample,exampleGraph,geometryExample,geometryShapes,geometryShapeNames,materialExample,materialPatterns,materialPatternNames,parseGraph,type LabMedia} from "./labExperiments";
+ import LabGraphAuthor from "./LabGraphAuthor";
+ import { RevisionHistory, WebsiteDiagnostics } from "./StudioManagement";
+ import { changedSections } from "./studioDiagnostics";
+@@ -1063,13 +1063,15 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+           <Card title="Creative Lab / Media & node experiments">
+             <p className="mb-3 text-sm text-white/65">Publish image studies, motion clips, or node experiments without a GLB. A node entry can include an original Blender graph screenshot and a recorded output, or a compatible editable browser graph. New entries start hidden.</p>
+             <div className="mb-4 flex flex-wrap gap-2"><button type="button" className={btnGhost} onClick={()=>{setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:"Radial node study",category:"Procedural motion",description:"Browser-authored example; replace with your own experiment.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:exampleGraph,layout:"wide",visible:false}]}));}}>Add draft live graph example</button>{geometryShapes.map(shape=><button key={shape} type="button" className={btnGhost} onClick={()=>setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:geometryShapeNames[shape],category:"Procedural geometry",description:"Browser-authored 3D example; edit the graph and add your own reference media.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:geometryExample(shape),layout:"wide",visible:false}]}))}>Add {geometryShapeNames[shape]} draft</button>)}{materialPatterns.map(pattern=><button key={pattern} type="button" className={btnGhost} onClick={()=>setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:materialPatternNames[pattern],category:"Procedural material",description:"Browser-authored animated material study; customize the graph, ramp and scalar inputs.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:materialExample(pattern),layout:"wide",visible:false}]}))}>Add {materialPatternNames[pattern]} draft</button>)}</div>
++            <div className="mb-4 flex flex-wrap gap-2">{(['image','video'] as const).map(source=><button key={source} type="button" className={btnGhost} onClick={()=>setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:`Compositing / ${source}`,category:"Compositing",description:"Editable browser post-processing study. Upload a source and optional overlay before publishing.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:compositeExample(source),layout:"wide",visible:false}]}))}>Add {source} compositor draft</button>)}</div>
+             <ListEditor<LabMedia> {...tk} items={draft.labMedia} itemKey={x=>x.id} onFieldChange={(item,key,value)=>setDraft(prev=>({...prev,labMedia:prev.labMedia.map(x=>x.id===item.id?{...x,[key]:value}:x)}))} onChange={p("labMedia")} noun="experiment" titleOf={x=>x.name||"New experiment"} make={()=>({id:crypto.randomUUID(),name:"",category:"",description:"",kind:"image",image:"",video:"",poster:"",graphImage:"",graph:"",layout:"auto",visible:false})} fields={[
+               {key:"name",label:"Title"},{key:"category",label:"Category / technique"},{key:"description",label:"Experiment description",type:"textarea"},{key:"tools",label:"Tools / technique (optional)"},{key:"notes",label:"Technical breakdown",type:"textarea"},{key:"gallery",label:"Additional output images",type:"textarea",hint:"One public HTTPS or site-relative image URL per line, up to 12."},
+               {key:"kind",label:"Content type",type:"select",choices:[{value:"image",label:"Image / render"},{value:"video",label:"Video / motion"},{value:"nodes",label:"Node experiment"}]},
+               {key:"layout",label:"Gallery card shape",type:"select",choices:[{value:"auto",label:"Auto / mixed"},{value:"wide",label:"Wide"},{value:"square",label:"Square"},{value:"portrait",label:"Portrait"}]},
+-              {key:"poster",label:"Gallery poster",type:"image"},{key:"image",label:"Still output / image",type:"image"},{key:"video",label:"Animation / video output",type:"video"},{key:"graphImage",label:"Original node graph screenshot",type:"image"},{key:"blenderSource",label:"Blender source JSON (optional)",type:"textarea",hint:"Use Blender-to-web import below. Clear to remove the reference snapshot."},{key:"graph",label:"Editable browser graph JSON (optional)",type:"textarea",hint:"Use the draft example to get started. Supported nodes: value, time, add, multiply, sine, clamp. Inputs must reference earlier nodes. Optional geometry generator: torus, wave, ribbon; resolution 12–64. Optional material pattern: noise, voronoi, wave with colour ramp and scalar bindings. Not a Blender execution engine."},{key:"visible",label:"Show on website",type:"bool"}
++              {key:"poster",label:"Gallery poster",type:"image"},{key:"image",label:"Still output / image",type:"image"},{key:"video",label:"Animation / video output",type:"video"},{key:"compositeOverlay",label:"Compositor overlay image (optional)",type:"image"},{key:"graphImage",label:"Original node graph screenshot",type:"image"},{key:"blenderSource",label:"Blender source JSON (optional)",type:"textarea",hint:"Use Blender-to-web import below. Clear to remove the reference snapshot."},{key:"graph",label:"Editable browser graph JSON (optional)",type:"textarea",hint:"Use the draft example to get started. Supported nodes: value, time, add, multiply, sine, clamp. Inputs must reference earlier nodes. Optional geometry generator: torus, wave, ribbon; resolution 12–64. Optional material pattern: noise, voronoi, wave with colour ramp and scalar bindings. Not a Blender execution engine."},{key:"visible",label:"Show on website",type:"bool"}
+             ]}/>
+             {draft.labMedia.filter(m=>m.kind==="nodes"&&m.graph.trim()&&!parseGraph(m.graph)).map(m=><p key={m.id} role="alert" className="mt-2 text-xs text-amber-300">{m.name||"Untitled experiment"}: invalid browser graph; only recorded media will be available.</p>)}
++            {draft.labMedia.filter(m=>{const c=parseGraph(m.graph)?.compositor;return m.kind==='nodes'&&c&&!m[c.source];}).map(m=><p key={m.id} role="alert" className="mt-2 text-xs text-amber-300">{m.name||'Untitled experiment'}: upload the selected compositor input before publishing a live preview.</p>)}
+             <details className="my-4 rounded-xl border border-white/10 p-3"><summary className="cursor-pointer text-sm text-acid">Experiment page links</summary><p className="my-2 text-xs text-white/60">Links become available after publishing visible entries and deploying the SEO build.</p>{[...draft.labModels.map(m=>({name:m.name,path:labEntryPath("model",`custom:${m.id}`)})),...draft.labMedia.map(m=>({name:m.name,path:labEntryPath("media",m.id)}))].map((m,i)=><div key={i} className="flex flex-wrap justify-between gap-2 border-t border-white/10 py-2 text-xs"><span>{m.name||"Untitled"}</span><code className="break-all">{m.path}</code></div>)}</details>
+             <BlenderImport onAdd={item=>setDraft(old=>({...old,labMedia:[...old.labMedia,item]}))}/>
+             <LabGraphAuthor media={draft.labMedia} onSave={(id,graph)=>setDraft(old=>({...old,labMedia:old.labMedia.map(m=>m.id===id?{...m,graph}:m)}))}/>
+diff --git a/src/CompositorViewport.tsx b/src/CompositorViewport.tsx
+new file mode 100644
+index 0000000..1291730
+--- /dev/null
++++ b/src/CompositorViewport.tsx
+@@ -0,0 +1,39 @@
++import {useEffect,useRef,useState} from 'react';
++import {compositePixels,previewSize,type CompositeSettings,type CompositeValues} from './compositing';
++import {labMediaUrl,type LabMedia} from './labExperiments';
++const btn='rounded border border-white/15 px-3 py-2 text-xs hover:border-acid disabled:opacity-40';
++export default function CompositorViewport({media,settings,values}:{media?:LabMedia;settings:CompositeSettings;values:CompositeValues}){
++  const canvas=useRef<HTMLCanvasElement>(null),image=useRef<HTMLImageElement>(null),video=useRef<HTMLVideoElement>(null),overlay=useRef<HTMLImageElement>(null);
++  const current=useRef(values),dirty=useRef(true),[status,setStatus]=useState('Waiting for source media…'),[ready,setReady]=useState(false),[original,setOriginal]=useState(false);
++  const src=labMediaUrl(media?.[settings.source]),overlaySrc=labMediaUrl(media?.compositeOverlay);
++  useEffect(()=>{current.current=values;dirty.current=true;},[values]);
++  useEffect(()=>{dirty.current=true;},[original]);
++  useEffect(()=>{
++    const target=canvas.current;if(!target||!src)return;const ctx=target.getContext('2d');if(!ctx){setStatus('Canvas preview is unavailable.');return;}
++    const scratch=document.createElement('canvas'),layer=document.createElement('canvas'),sc=scratch.getContext('2d',{willReadFrequently:true}),lc=layer.getContext('2d',{willReadFrequently:true});
++    if(!sc||!lc){setStatus('Canvas preview is unavailable.');return;}
++    let frame=0,last=0,prevTime=-1,disposed=false,visible=true;dirty.current=true;setReady(false);setStatus('Waiting for source media…');
++    const observer=typeof IntersectionObserver!=='undefined'?new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;if(visible)dirty.current=true;}):null;observer?.observe(target);
++    const draw=()=>{
++      const input=settings.source==='video'?video.current:image.current;if(!input)return;
++      const w=input instanceof HTMLVideoElement?input.videoWidth:input.naturalWidth,h=input instanceof HTMLVideoElement?input.videoHeight:input.naturalHeight;
++      if(!w||!h||input instanceof HTMLVideoElement&&input.readyState<2)return;
++      const [pw,ph]=previewSize(w,h);if(!pw||!ph)return;
++      if(target.width!==pw||target.height!==ph){target.width=pw;target.height=ph;}
++      if(scratch.width!==pw||scratch.height!==ph){scratch.width=layer.width=pw;scratch.height=layer.height=ph;}
++      try{
++        sc.clearRect(0,0,pw,ph);sc.drawImage(input,0,0,pw,ph);
++        const pixels=sc.getImageData(0,0,pw,ph);let second:Uint8ClampedArray|undefined;
++        if(overlaySrc&&overlay.current?.complete&&overlay.current.naturalWidth&&current.current.mix>0){const o=overlay.current;lc.clearRect(0,0,pw,ph);const f=Math.min(pw/o.naturalWidth,ph/o.naturalHeight),ow=o.naturalWidth*f,oh=o.naturalHeight*f;lc.drawImage(o,(pw-ow)/2,(ph-oh)/2,ow,oh);second=lc.getImageData(0,0,pw,ph).data;}
++        if(!original)pixels.data.set(compositePixels(pixels.data,pw,ph,current.current,second));ctx.putImageData(pixels,0,0);setReady(true);setStatus(overlaySrc&&current.current.mix>0&&!second?'Overlay not loaded; showing primary input.':`${pw} × ${ph} preview`);
++      }catch{setReady(false);setStatus('Cannot process this media. Check the URL, browser format support and cross-origin (CORS) permission.');}
++    };
++    const tick=(now:number)=>{if(disposed)return;const t=video.current?.currentTime??-1;if(visible&&!document.hidden&&now-last>=1000/15&&(dirty.current||t!==prevTime)){dirty.current=false;prevTime=t;last=now;draw();}frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);
++    return()=>{disposed=true;cancelAnimationFrame(frame);observer?.disconnect();};
++  },[src,overlaySrc,settings.source,original]);
++  const changed=()=>{dirty.current=true;};
++  const failed=()=>{setReady(false);setStatus('Source could not load. Use a public HTTPS or same-origin file with CORS permission.');};
++  const download=()=>{if(!canvas.current||!ready)return;canvas.current.toBlob(blob=>{if(!blob)return;const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='compositor-preview.png';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);},'image/png');};
++  if(!src)return <p className="rounded border border-white/15 p-4 text-sm text-white/70">Add a {settings.source} input in Creative Lab media settings before previewing.</p>;
++  return <section className="space-y-3" aria-label="Compositing output"><div className="flex flex-wrap gap-2"><button className={btn} aria-pressed={original} onClick={()=>setOriginal(v=>!v)}>{original?'Show processed':'Show original'}</button><button className={btn} disabled={!ready} onClick={download}>Save preview PNG</button></div><canvas ref={canvas} width={640} height={360} className="max-h-[65vh] w-full rounded-lg bg-black object-contain" aria-label="Processed media preview"/><p role="status" className="text-xs text-white/65">{status}</p>{settings.source==='image'?<img ref={image} key={src} crossOrigin="anonymous" src={src} className="hidden" alt="" onLoad={changed} onError={failed}/>:<div><p className="mb-1 text-xs text-white/60">Source video controls (independent of effect animation time)</p><video ref={video} key={src} crossOrigin="anonymous" src={src} controls playsInline preload="metadata" className="max-h-36 w-full rounded bg-black" onLoadedData={changed} onSeeked={changed} onError={failed}/></div>}{overlaySrc&&<img ref={overlay} key={overlaySrc} crossOrigin="anonymous" src={overlaySrc} alt="" className="hidden" onLoad={changed} onError={()=>{dirty.current=true;}}/>}<p className="text-xs text-white/55">Fixed effect pipeline · up to 640px / 15 fps preview · no audio processing or video export. Original media remains unchanged.</p></section>;
++}
+diff --git a/src/CreativeLab.tsx b/src/CreativeLab.tsx
+index 2b328d7..21138fc 100644
+--- a/src/CreativeLab.tsx
++++ b/src/CreativeLab.tsx
+@@ -2,7 +2,7 @@ import {parseBlenderSource} from './blenderSource';
+ import BlenderSourceView from './BlenderSourceView';
+ import {lazy,Suspense,useEffect,useRef,useState} from 'react';
+ import type {LabModel} from './content';
+-import {parseGraph,labPageEntries,type LabMedia,type LabPageEntry} from './labExperiments';
++import {liveLabGraph,labPageEntries,type LabMedia,type LabPageEntry} from './labExperiments';
+ import {LoadBoundary} from './Deferred';
+ const Playground=lazy(()=>import('./Playground'));
+ const NodeExperiment=lazy(()=>import('./NodeExperiment'));
+@@ -27,4 +27,4 @@ export default function CreativeLab({accent,models,media,standalone=false}:{acce
+   {chosen.media&&<MediaDetail key={chosen.id} media={chosen.media}/>}</div>}
+   </div>;
+ }
+-export function MediaDetail({media:m}:{media:LabMedia}){const graph=parseGraph(m.graph),source=parseBlenderSource(m.blenderSource);return <div className="grid gap-4"><div className={`grid gap-4 ${m.kind==='nodes'&&m.graphImage&&(m.image||m.video)?'lg:grid-cols-2':''}`}><div className={`grid content-start gap-3 ${!m.image&&!m.video?'hidden':''}`}>{m.kind!=='video'&&m.image&&<img className="mx-auto max-h-[80vh] w-full rounded-xl object-contain bg-black/30" src={m.image} alt={m.name} decoding="async"/>}{m.kind!=='image'&&m.video&&<video className="mx-auto max-h-[80vh] w-full rounded-xl bg-black" src={m.video} poster={m.poster||undefined} preload="metadata" controls playsInline/>}</div>{m.kind==='nodes'&&m.graphImage&&<figure><img className="w-full rounded-xl bg-black/30" src={m.graphImage} alt={`${m.name} authored node graph`}/><figcaption className="mt-2 text-xs text-white/60">Original node graph reference · not editable</figcaption></figure>}</div>{m.kind==='nodes'&&source&&<BlenderSourceView source={source}/>} {m.kind==='nodes'&&graph&&<LoadBoundary fallback={<p>Live graph unavailable.</p>}><Suspense fallback={<p>Loading live graph…</p>}><NodeExperiment graph={graph}/></Suspense></LoadBoundary>}{m.kind==='nodes'&&!graph&&<p className="text-xs text-white/60">Recorded output / reference only. No compatible live browser graph published.</p>}</div>;}
++export function MediaDetail({media:m}:{media:LabMedia}){const graph=liveLabGraph(m),source=parseBlenderSource(m.blenderSource);return <div className="grid gap-4"><div className={`grid gap-4 ${m.kind==='nodes'&&m.graphImage&&(m.image||m.video)?'lg:grid-cols-2':''}`}><div className={`grid content-start gap-3 ${!m.image&&!m.video?'hidden':''}`}>{m.kind!=='video'&&m.image&&<img className="mx-auto max-h-[80vh] w-full rounded-xl object-contain bg-black/30" src={m.image} alt={m.name} decoding="async"/>}{m.kind!=='image'&&m.video&&<video className="mx-auto max-h-[80vh] w-full rounded-xl bg-black" src={m.video} poster={m.poster||undefined} preload="metadata" controls playsInline/>}</div>{m.kind==='nodes'&&m.graphImage&&<figure><img className="w-full rounded-xl bg-black/30" src={m.graphImage} alt={`${m.name} authored node graph`}/><figcaption className="mt-2 text-xs text-white/60">Original node graph reference · not editable</figcaption></figure>}</div>{m.kind==='nodes'&&source&&<BlenderSourceView source={source}/>} {m.kind==='nodes'&&graph&&<LoadBoundary fallback={<p>Live graph unavailable.</p>}><Suspense fallback={<p>Loading live graph…</p>}><NodeExperiment graph={graph} media={m}/></Suspense></LoadBoundary>}{m.kind==='nodes'&&!graph&&<p className="text-xs text-white/60">Recorded output / reference only. No compatible live browser graph published.</p>}</div>;}
+diff --git a/src/ExperimentPages.tsx b/src/ExperimentPages.tsx
+index 39df001..fcb3665 100644
+--- a/src/ExperimentPages.tsx
++++ b/src/ExperimentPages.tsx
+@@ -40,6 +40,6 @@ export default function ExperimentPages({pathname}:{pathname:string}){
+   const graph=entry.media?.kind==='nodes'?parseGraph(entry.media.graph):null,related=entries.filter(e=>e.path!==entry.path).sort((a,b)=>Number(b.category===entry.category)-Number(a.category===entry.category)||Number(b.kind===entry.kind)-Number(a.kind===entry.kind)).slice(0,4);
+   const gallery=[...new Set([...(entry.model&&entry.poster?[entry.poster]:[]),...entry.gallery])];
+   return <main className={shell}><nav aria-label="Breadcrumb" className="flex flex-wrap gap-2 text-sm"><a className="text-acid" href="/">Home</a><span>/</span><a className="text-acid" href="/lab">Creative Lab</a><span>/</span><span aria-current="page" className="break-words">{entry.name}</span></nav><div className="my-8 flex flex-wrap items-end justify-between gap-4"><div className="min-w-0"><p className="font-mono text-xs uppercase tracking-widest text-acid">{labKindLabels[entry.kind]}{entry.category?` / ${entry.category}`:''}</p><h1 className="mt-3 break-words text-4xl font-semibold md:text-7xl">{entry.name}</h1><p className="mt-4 max-w-3xl whitespace-pre-line break-words text-white/75">{entry.description}</p></div><ShareExperiment/></div><ExperimentWorkspace key={entry.path} entry={entry} accent={c.theme.accent}/>{gallery.length>0&&<section className="mt-10"><h2 className="mb-4 text-2xl font-semibold">Output gallery</h2><div className="grid gap-4 sm:grid-cols-2">{gallery.map((url,i)=><a key={url} href={url} target="_blank" rel="noopener noreferrer"><img loading="lazy" decoding="async" src={url} alt={`${entry.name} — output ${i+1}`} className="max-h-[70vh] w-full rounded-xl bg-black/30 object-contain"/></a>)}</div></section>}
+-  <section className="mt-10 rounded-2xl border border-white/10 bg-panel/80 p-5"><h2 className="text-2xl font-semibold">Technical breakdown</h2><dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[['Format',labKindLabels[entry.kind]],['Category',entry.category],['Tools',entry.tools],['Asset type',entry.model?.assetType],['Authored topology',entry.model?.topologyUrl?'Available':undefined],['Browser graph',graph?`${graph.nodes.length} nodes`:undefined],['Geometry',graph?.geometry?`${geometryShapeNames[graph.geometry.shape]} · ${graph.geometry.resolution} resolution`:undefined],['Material',graph?.material?materialPatternNames[graph.material.pattern]:undefined],['Animation',graph?.nodes.some(n=>n.op==='time')?'Time node included':undefined]].filter(([,v])=>!!v).map(([k,v])=><div key={k}><dt className="text-xs text-white/55">{k}</dt><dd className="mt-1 break-words text-sm">{v}</dd></div>)}</dl>{entry.notes&&<p className="mt-5 whitespace-pre-line break-words text-white/75">{entry.notes}</p>}</section>{related.length>0&&<section className="mt-10"><h2 className="mb-4 text-2xl font-semibold">Related experiments</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{related.map(e=><a key={e.path} href={e.path} className="overflow-hidden rounded-xl border border-white/10 bg-panel hover:border-acid">{e.poster&&<img loading="lazy" alt="" src={e.poster} className="aspect-video w-full object-cover"/>}<div className="p-4"><p className="text-xs text-acid">{labKindLabels[e.kind]}</p><h3 className="mt-1 break-words font-semibold">{e.name}</h3></div></a>)}</div></section>}<a className={`${btn} mt-8`} href="/lab">← All experiments</a></main>;
++  <section className="mt-10 rounded-2xl border border-white/10 bg-panel/80 p-5"><h2 className="text-2xl font-semibold">Technical breakdown</h2><dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[['Format',labKindLabels[entry.kind]],['Category',entry.category],['Tools',entry.tools],['Asset type',entry.model?.assetType],['Authored topology',entry.model?.topologyUrl?'Available':undefined],['Browser graph',graph?`${graph.nodes.length} nodes`:undefined],['Geometry',graph?.geometry?`${geometryShapeNames[graph.geometry.shape]} · ${graph.geometry.resolution} resolution`:undefined],['Material',graph?.material?materialPatternNames[graph.material.pattern]:undefined],['Compositor',graph?.compositor?`${graph.compositor.source} · fixed effect pipeline`:undefined],['Animation',graph?.nodes.some(n=>n.op==='time')?'Time node included':undefined]].filter(([,v])=>!!v).map(([k,v])=><div key={k}><dt className="text-xs text-white/55">{k}</dt><dd className="mt-1 break-words text-sm">{v}</dd></div>)}</dl>{entry.notes&&<p className="mt-5 whitespace-pre-line break-words text-white/75">{entry.notes}</p>}</section>{related.length>0&&<section className="mt-10"><h2 className="mb-4 text-2xl font-semibold">Related experiments</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{related.map(e=><a key={e.path} href={e.path} className="overflow-hidden rounded-xl border border-white/10 bg-panel hover:border-acid">{e.poster&&<img loading="lazy" alt="" src={e.poster} className="aspect-video w-full object-cover"/>}<div className="p-4"><p className="text-xs text-acid">{labKindLabels[e.kind]}</p><h3 className="mt-1 break-words font-semibold">{e.name}</h3></div></a>)}</div></section>}<a className={`${btn} mt-8`} href="/lab">← All experiments</a></main>;
+ }
+ function ShareExperiment(){const [msg,setMsg]=useState('');async function copy(){try{await navigator.clipboard.writeText(location.origin+location.pathname);setMsg('Link copied.');}catch{setMsg('Copy the page URL from your address bar.');}}return <div><button type="button" className={btn} onClick={copy}>Copy experiment link</button><p role="status" className="mt-2 text-xs text-white/65">{msg}</p></div>;}
+diff --git a/src/LabGraphAuthor.tsx b/src/LabGraphAuthor.tsx
+index 3895b5f..92f62a8 100644
+--- a/src/LabGraphAuthor.tsx
++++ b/src/LabGraphAuthor.tsx
+@@ -6,5 +6,5 @@ export default function LabGraphAuthor({media,onSave}:{media:LabMedia[];onSave:(
+   const [id,setId]=useState(''),[saved,setSaved]=useState('');
+   const entries=media.filter(m=>m.kind==='nodes'&&parseGraph(m.graph));
+   const chosen=entries.find(m=>m.id===id),graph=chosen&&parseGraph(chosen.graph);
+-  return <div className="mt-4 space-y-3 rounded-xl border border-white/15 p-3"><h4 className="font-semibold">Live graph authoring</h4><p className="text-xs text-white/60">Select a valid draft graph to preview and edit. Save graph to draft, then publish separately. Closing without saving discards preview edits.</p><label className="flex flex-wrap items-center gap-2 text-sm">Experiment<select className="min-w-0 max-w-full rounded bg-[#25292e] p-2" value={chosen?.id||''} onChange={e=>{setId(e.target.value);setSaved('');}}><option value="">Choose an experiment…</option>{entries.map(m=><option key={m.id} value={m.id}>{m.name||'Untitled experiment'}</option>)}</select></label>{chosen&&graph&&<LoadBoundary key={chosen.id} fallback={<p>Preview unavailable; edit the graph JSON above.</p>}><Suspense fallback={<p>Loading graph editor…</p>}><NodeExperiment key={chosen.id+':'+chosen.graph} graph={graph} onSave={json=>{onSave(chosen.id,json);setSaved(chosen.id);}}/></Suspense></LoadBoundary>}{chosen&&saved===chosen.id&&<p role="status" className="text-xs text-acid">Graph saved to CMS draft. Publish separately.</p>}</div>;
++  return <div className="mt-4 space-y-3 rounded-xl border border-white/15 p-3"><h4 className="font-semibold">Live graph authoring</h4><p className="text-xs text-white/60">Select a valid draft graph to preview and edit. Save graph to draft, then publish separately. Closing without saving discards preview edits.</p><label className="flex flex-wrap items-center gap-2 text-sm">Experiment<select className="min-w-0 max-w-full rounded bg-[#25292e] p-2" value={chosen?.id||''} onChange={e=>{setId(e.target.value);setSaved('');}}><option value="">Choose an experiment…</option>{entries.map(m=><option key={m.id} value={m.id}>{m.name||'Untitled experiment'}</option>)}</select></label>{chosen&&graph&&<LoadBoundary key={chosen.id} fallback={<p>Preview unavailable; edit the graph JSON above.</p>}><Suspense fallback={<p>Loading graph editor…</p>}><NodeExperiment key={chosen.id+':'+chosen.graph} graph={graph} media={chosen} onSave={json=>{onSave(chosen.id,json);setSaved(chosen.id);}}/></Suspense></LoadBoundary>}{chosen&&saved===chosen.id&&<p role="status" className="text-xs text-acid">Graph saved to CMS draft. Publish separately.</p>}</div>;
+ }
+diff --git a/src/NodeExperiment.tsx b/src/NodeExperiment.tsx
+index b332728..ebf8730 100644
+--- a/src/NodeExperiment.tsx
++++ b/src/NodeExperiment.tsx
+@@ -1,12 +1,14 @@
+ import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
+-import {evaluateGraph,evaluateMaterial,geometryShapes,geometryShapeNames,parseGraph,type Graph,type GeometryShape} from './labExperiments';
++import {evaluateGraph,evaluateMaterial,evaluateComposite,geometryShapes,geometryShapeNames,parseGraph,type Graph,type GeometryShape,type LabMedia} from './labExperiments';
+ import {LoadBoundary} from './Deferred';
+ const GeometryViewport=lazy(()=>import('./GeometryViewport'));
+ import {useReducedMotion} from './Motion';
+ import MaterialGraphControls from './MaterialGraphControls';
+ import VisualNodeEditor from './VisualNodeEditor';
++import CompositorViewport from './CompositorViewport';
++import {blendModes,compositeRanges,compositeFields,type BlendMode} from './compositing';
+ const button='min-h-10 rounded border border-white/15 px-3 py-2 text-xs hover:border-acid focus-visible:outline-2 focus-visible:outline-acid';
+-export default function NodeExperiment({graph,onSave}:{graph:Graph;onSave?:(graph:string)=>void}){
++export default function NodeExperiment({graph,onSave,media}:{graph:Graph;media?:LabMedia;onSave?:(graph:string)=>void}){
+   const reduced=useReducedMotion();const [g,setG]=useState(graph),[running,setRunning]=useState(false),[time,setTime]=useState(0);
+   const [shading,setShading]=useState<"solid"|"quads"|"triangles">("solid"),[grid,setGrid]=useState(false),[frame,setFrame]=useState(0),[speed,setSpeed]=useState(1),[notice,setNotice]=useState('');
+   const exportGraph=()=>{const json=JSON.stringify(g,null,2);const url=URL.createObjectURL(new Blob([json],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='creative-lab-graph.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+@@ -15,13 +17,14 @@ export default function NodeExperiment({graph,onSave}:{graph:Graph;onSave?:(grap
+   useEffect(()=>{if(!running)return;let frame=0,last=0,elapsed=0;const tick=(now:number)=>{if(last&&!document.hidden)elapsed+=Math.min(.1,(now-last)/1000);last=now;if(elapsed>=.033){const delta=elapsed;elapsed=0;setTime(t=>(t+delta*speed)%60);}frame=requestAnimationFrame(tick);};frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);},[running,speed]);
+   const result=useMemo(()=>evaluateGraph(g,time),[g,time]);
+   const material=useMemo(()=>evaluateMaterial(g,time),[g,time]);
+-  const curve=g.geometry?"":Array.from({length:241},(_,i)=>{const a=i/240*Math.PI*2,rad=result.radius+result.amplitude*Math.sin(a*result.frequency+result.rotation);return `${i?'L':'M'}${(160+Math.cos(a+result.rotation*.15)*rad).toFixed(2)} ${(160+Math.sin(a+result.rotation*.15)*rad).toFixed(2)}`;}).join(' ')+' Z';
++  const composite=useMemo(()=>evaluateComposite(g,time),[g,time]);
++  const curve=g.geometry||g.compositor?"":Array.from({length:241},(_,i)=>{const a=i/240*Math.PI*2,rad=result.radius+result.amplitude*Math.sin(a*result.frequency+result.rotation);return `${i?'L':'M'}${(160+Math.cos(a+result.rotation*.15)*rad).toFixed(2)} ${(160+Math.sin(a+result.rotation*.15)*rad).toFixed(2)}`;}).join(' ')+' Z';
+   return <div className="grid gap-4 rounded-2xl border border-white/15 bg-[#16191c] p-4 text-white">
+-    <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-mono text-[10px] uppercase tracking-widest text-acid">Live web node graph</p><h4 className="font-semibold">{g.material?"Shader & Material Nodes Studio":g.geometry?"Geometry Nodes Studio":"Procedural radial output"}</h4></div><div className="flex flex-wrap gap-2"><button className={button} onClick={()=>{setRunning(false);setTime(0);setG(graph);setNotice('');}}>Reset graph</button><button className={button} onClick={exportGraph}>Download graph JSON</button>{onSave&&<button className={button} onClick={saveGraph}>Save graph to draft</button>}</div></div>
+-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"><div className="min-w-0 rounded-xl border border-white/10 bg-black/40 p-3">{g.geometry?<LoadBoundary fallback={<p>3D preview unavailable. Graph editing remains available.</p>}><Suspense fallback={<p className="p-5">Loading geometry viewport…</p>}><GeometryViewport settings={g.geometry} values={result} shading={shading} grid={grid} frame={frame} material={material}/></Suspense></LoadBoundary>:<svg viewBox="0 0 320 320" className="mx-auto max-h-96 w-full" role="img" aria-label="Live procedural output"><circle cx="160" cy="160" r="145" stroke="#ffffff20" fill="none" strokeDasharray="2 6"/>{[0,1,2,3,4].map(i=><path key={i} d={curve} transform={`rotate(${i*9} 160 160)`} fill="none" stroke={`hsl(${(result.hue+i*11)%360} 82% 65%)`} strokeWidth={1.5} opacity={1-i*.14}/>)}</svg>}
++    <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-mono text-[10px] uppercase tracking-widest text-acid">Live web node graph</p><h4 className="font-semibold">{g.compositor?"Compositing Nodes Studio":g.material?"Shader & Material Nodes Studio":g.geometry?"Geometry Nodes Studio":"Procedural radial output"}</h4></div><div className="flex flex-wrap gap-2"><button className={button} onClick={()=>{setRunning(false);setTime(0);setG(graph);setNotice('');}}>Reset graph</button><button className={button} onClick={exportGraph}>Download graph JSON</button>{onSave&&<button className={button} onClick={saveGraph}>Save graph to draft</button>}</div></div>
++    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"><div className="min-w-0 rounded-xl border border-white/10 bg-black/40 p-3">{g.compositor&&composite?<CompositorViewport media={media} settings={g.compositor} values={composite}/>:g.geometry?<LoadBoundary fallback={<p>3D preview unavailable. Graph editing remains available.</p>}><Suspense fallback={<p className="p-5">Loading geometry viewport…</p>}><GeometryViewport settings={g.geometry} values={result} shading={shading} grid={grid} frame={frame} material={material}/></Suspense></LoadBoundary>:<svg viewBox="0 0 320 320" className="mx-auto max-h-96 w-full" role="img" aria-label="Live procedural output"><circle cx="160" cy="160" r="145" stroke="#ffffff20" fill="none" strokeDasharray="2 6"/>{[0,1,2,3,4].map(i=><path key={i} d={curve} transform={`rotate(${i*9} 160 160)`} fill="none" stroke={`hsl(${(result.hue+i*11)%360} 82% 65%)`} strokeWidth={1.5} opacity={1-i*.14}/>)}</svg>}
+     {g.geometry&&<div className="my-3 grid gap-2"><label className="flex items-center justify-between gap-2 text-xs">Geometry generator<select className="rounded bg-[#25292e] p-2" value={g.geometry.shape} onChange={e=>setG(old=>({...old,geometry:{...old.geometry!,shape:e.target.value as GeometryShape}}))}>{geometryShapes.map(s=><option key={s} value={s}>{geometryShapeNames[s]}</option>)}</select></label><label className="flex items-center gap-2 text-xs">Resolution<input type="range" min="12" max="64" step="1" className="min-w-0 flex-1 accent-acid" value={g.geometry.resolution} onChange={e=>setG(old=>({...old,geometry:{...old.geometry!,resolution:Number(e.target.value)}}))}/>{g.geometry.resolution}</label><div className="flex flex-wrap gap-2"><label className="flex items-center gap-2 text-xs">Shading<select className="rounded bg-[#25292e] p-2" value={shading} onChange={e=>setShading(e.target.value as typeof shading)}><option value="solid">{g.material?"Rendered material":"Solid"}</option><option value="quads">Original grid edges</option><option value="triangles">Triangle wireframe</option></select></label><button className={button} aria-pressed={grid} onClick={()=>setGrid(v=>!v)}>{grid?'Hide grid':'Show grid'}</button><button className={button} onClick={()=>setFrame(v=>v+1)}>Frame mesh</button></div><p className="text-xs text-white/55">Radius → scale · Amplitude → deformation · Frequency → repetition · Rotation → phase · Hue → surface colour</p></div>}
+     <div className="flex flex-wrap items-center gap-2"><button className={button} onClick={()=>setRunning(v=>!v)}>{running?'Pause':'Play'}</button><label className="text-xs">Speed <select className="rounded bg-[#25292e] p-1" value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[.25,.5,1,1.5,2].map(v=><option key={v} value={v}>{v}×</option>)}</select></label><label className="flex min-w-0 flex-1 items-center gap-2 text-xs">Time<input aria-label="Animation time" className="min-w-0 flex-1 accent-acid" type="range" min="0" max="60" step="0.05" value={time} onChange={e=>{setRunning(false);setTime(Number(e.target.value));}}/>{time.toFixed(1)}s</label></div></div>
+-    <div className="min-w-0 space-y-2">{g.material&&material&&<MaterialGraphControls graph={g} values={material} onChange={m=>setG(old=>({...old,material:m}))}/>}<p className="text-xs text-white/65">Edit the visual graph below to change the live output. Frame all to see every node and output binding.</p></div></div>
++    <div className="min-w-0 space-y-2">{g.compositor&&composite&&<div className="space-y-3 rounded-xl border border-white/10 p-3"><label className="flex items-center justify-between gap-2 text-xs">Source<select className="rounded bg-[#25292e] p-2" value={g.compositor.source} onChange={e=>setG(old=>({...old,compositor:{...old.compositor!,source:e.target.value as 'image'|'video'}}))}><option value="image">Image</option><option value="video">Video</option></select></label><label className="flex items-center justify-between gap-2 text-xs">Overlay blend<select className="rounded bg-[#25292e] p-2" value={g.compositor.blend} onChange={e=>setG(old=>({...old,compositor:{...old.compositor!,blend:e.target.value as BlendMode}}))}>{blendModes.map(m=><option key={m}>{m}</option>)}</select></label>{compositeFields.map(k=>{const node=g.nodes.find(n=>n.id===g.compositor!.bindings[k]);const [min,max]=compositeRanges[k];return <label key={k} className="flex items-center gap-2 text-xs"><span className="w-20 capitalize">{k}</span>{node?.op==='value'?<input aria-label={k} type="range" min={min} max={max} step={k==='blur'||k==='aberration'?1:.01} value={composite[k]} className="min-w-0 flex-1 accent-acid" onChange={e=>{const value=Number(e.target.value);setG(old=>({...old,nodes:old.nodes.map(n=>n.id===node.id?{...n,value}:n)}));}}/>:<span className="flex-1 text-white/50">Driven by {node?.label}</span>}<span>{composite[k].toFixed(2)}</span></label>})}<p className="text-xs text-white/55">Bind any scalar node to an effect in the editor below. Effects run in fixed order, not arbitrary Blender compositor order.</p></div>}{g.material&&material&&<MaterialGraphControls graph={g} values={material} onChange={m=>setG(old=>({...old,material:m}))}/>}<p className="text-xs text-white/65">Edit the visual graph below to change the live output. Frame all to see every node and output binding.</p></div></div>
+     <VisualNodeEditor graph={g} onChange={setG} time={time}/>
+     <p className="text-xs text-white/55">This is a browser-authored graph, not a Blender node runtime. {onSave?"Save to draft to keep changes.":"Edits are local to this session; download JSON to keep a copy."}</p>{notice&&<p role="status" className="text-xs text-acid">{notice}</p>}
+   </div>;
+diff --git a/src/VisualNodeEditor.tsx b/src/VisualNodeEditor.tsx
+index 955d2c9..5003516 100644
+--- a/src/VisualNodeEditor.tsx
++++ b/src/VisualNodeEditor.tsx
+@@ -10,7 +10,7 @@ export default function VisualNodeEditor({graph:g,onChange,time}:{graph:Graph;on
+   const [zoom,setZoom]=useState(.7),[pan,setPan]=useState({x:12,y:12}),[chosen,setChosen]=useState<string|null>(null),[source,setSource]=useState<string|null>(null),[op,setOp]=useState<NodeOp>('value'),[notice,setNotice]=useState('');
+   const viewport=useRef<HTMLDivElement>(null),drag=useRef<Drag|null>(null);
+   const positions=new Map(g.nodes.map((n,i)=>[n.id,nodePosition(n,i)]));const values=evaluateNodes(g,time);
+-  const outputs=[...Object.entries(g.output).map(([key,id])=>({kind:'geometry' as const,key,id})),...Object.entries(g.material?.bindings??{}).map(([key,id])=>({kind:'material' as const,key,id}))];
++  const outputs=[...Object.entries(g.compositor?{}:g.output).map(([key,id])=>({kind:'geometry' as const,key,id})),...Object.entries(g.material?.bindings??{}).map(([key,id])=>({kind:'material' as const,key,id})),...Object.entries(g.compositor?.bindings??{}).map(([key,id])=>({kind:'compositor' as const,key,id}))];
+   const activeSource=g.nodes.some(n=>n.id===source)?source:null;const selected=g.nodes.find(n=>n.id===chosen);
+   const fit=()=>{const p=[...positions.values(),{x:OX,y:OY}],left=Math.min(...p.map(v=>v.x)),top=Math.min(...p.map(v=>v.y)),right=Math.max(...p.map(v=>v.x))+W,bottom=Math.max(...p.map(v=>v.y+170),OY+66+outputs.length*32);const el=viewport.current;if(!el)return;const z=Math.max(.12,Math.min(1.5,(el.clientWidth-32)/(right-left),(el.clientHeight-32)/(bottom-top)));setZoom(z);setPan({x:16-left*z,y:16-top*z});};
+   const zoomBy=(factor:number)=>{const z=Math.max(.12,Math.min(2,zoom*factor));const el=viewport.current;const cx=(el?.clientWidth??0)/2,cy=(el?.clientHeight??0)/2;setPan({x:cx-(cx-pan.x)*z/zoom,y:cy-(cy-pan.y)*z/zoom});setZoom(z);};
+diff --git a/src/compositing.ts b/src/compositing.ts
+new file mode 100644
+index 0000000..6702c9c
+--- /dev/null
++++ b/src/compositing.ts
+@@ -0,0 +1,31 @@
++export const compositeFields=['exposure','saturation','contrast','blur','bloom','vignette','aberration','mix'] as const;
++export type CompositeField=typeof compositeFields[number];
++export const blendModes=['normal','screen','multiply','add'] as const;
++export type BlendMode=typeof blendModes[number];
++export type CompositeSettings={source:'image'|'video';blend:BlendMode;bindings:Record<CompositeField,string>};
++export type CompositeValues=Record<CompositeField,number>&{blend:BlendMode};
++export const compositeRanges:Record<CompositeField,[number,number,number]>={exposure:[-2,2,0],saturation:[0,2,1],contrast:[0,2,1],blur:[0,8,0],bloom:[0,2,0],vignette:[0,1,0],aberration:[0,6,0],mix:[0,1,0]};
++export function boundComposite(key:CompositeField,n:number){const [a,b,d]=compositeRanges[key];return Math.max(a,Math.min(b,Number.isFinite(n)?n:d));}
++export function parseComposite(raw:unknown,seen:Set<string>):CompositeSettings|null{
++  if(!raw||typeof raw!=='object')return null;const v=raw as Partial<CompositeSettings>;
++  if((v.source!=='image'&&v.source!=='video')||!blendModes.includes(v.blend as BlendMode)||!v.bindings||!compositeFields.every(k=>typeof v.bindings![k]==='string'&&seen.has(v.bindings![k])))return null;
++  return {source:v.source,blend:v.blend!,bindings:Object.fromEntries(compositeFields.map(k=>[k,v.bindings![k]])) as CompositeSettings['bindings']};
++}
++const clamp=(n:number)=>Math.max(0,Math.min(255,n));
++export function blendChannel(a:number,b:number,mode:BlendMode){return mode==='screen'?255-(255-a)*(255-b)/255:mode==='multiply'?a*b/255:mode==='add'?Math.min(255,a+b):b;}
++export function previewSize(w:number,h:number,max=640){if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)return [0,0] as const;const f=Math.min(1,max/Math.max(w,h));return [Math.max(1,Math.round(w*f)),Math.max(1,Math.round(h*f))] as const;}
++/** Bounded CPU preview: sampled soft blur and highlight glow, not a physically based compositor. */
++export function compositePixels(src:Uint8ClampedArray,w:number,h:number,v:CompositeValues,overlay?:Uint8ClampedArray):Uint8ClampedArray{
++  if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>640||h>640||src.length!==w*h*4||overlay&&overlay.length!==src.length)throw new Error('Invalid preview dimensions');
++  const q=Object.fromEntries(compositeFields.map(k=>[k,boundComposite(k,v[k])])) as Record<CompositeField,number>;
++  const out=new Uint8ClampedArray(src.length),gain=2**q.exposure,blur=Math.round(q.blur),shift=Math.round(q.aberration),glow=q.bloom,blend=q.mix;
++  const at=(x:number,y:number)=>4*(Math.max(0,Math.min(h-1,y))*w+Math.max(0,Math.min(w-1,x)));
++  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
++    const i=4*(y*w+x);let r=src[at(x+shift,y)],g=src[i+1],b=src[at(x-shift,y)+2];
++    if(blur){const l=at(x-blur,y),rr=at(x+blur,y),u=at(x,y-blur),d=at(x,y+blur);r=(r+src[l]+src[rr]+src[u]+src[d])/5;g=(g+src[l+1]+src[rr+1]+src[u+1]+src[d+1])/5;b=(b+src[l+2]+src[rr+2]+src[u+2]+src[d+2])/5;}
++    const lum=.2126*r+.7152*g+.0722*b; r=((lum+(r-lum)*q.saturation)*gain-127.5)*q.contrast+127.5;g=((lum+(g-lum)*q.saturation)*gain-127.5)*q.contrast+127.5;b=((lum+(b-lum)*q.saturation)*gain-127.5)*q.contrast+127.5;
++    if(glow){const a=at(x-5,y-5),c=at(x+5,y+5),d=at(x-5,y+5),e=at(x+5,y-5);const h=(k:number)=>Math.max(0,src[k]-175);r+=glow*(h(a)+h(c)+h(d)+h(e))/4;g+=glow*(h(a+1)+h(c+1)+h(d+1)+h(e+1))/4;b+=glow*(h(a+2)+h(c+2)+h(d+2)+h(e+2))/4;}
++    if(overlay&&blend){const m=blend*overlay[i+3]/255;r=clamp(r)*(1-m)+blendChannel(clamp(r),overlay[i],v.blend)*m;g=clamp(g)*(1-m)+blendChannel(clamp(g),overlay[i+1],v.blend)*m;b=clamp(b)*(1-m)+blendChannel(clamp(b),overlay[i+2],v.blend)*m;}
++    const nx=(x+.5)/w*2-1,ny=(y+.5)/h*2-1,fade=1-q.vignette*Math.min(1,(nx*nx+ny*ny)/2);out[i]=r*fade;out[i+1]=g*fade;out[i+2]=b*fade;out[i+3]=src[i+3];
++  }return out;
++}
+diff --git a/src/labExperiments.ts b/src/labExperiments.ts
+index 5897e07..5d80b4c 100644
+--- a/src/labExperiments.ts
++++ b/src/labExperiments.ts
+@@ -1,6 +1,7 @@
++import {parseComposite,compositeFields,compositeRanges,boundComposite,type CompositeSettings,type CompositeValues} from './compositing.ts';
+ import {normalizeBlenderSource} from './blenderSource.ts';
+ export type LabMediaKind = 'image' | 'video' | 'nodes';
+-export type LabMedia = {id:string; name:string; category:string; description:string; kind:LabMediaKind; image:string; video:string; poster:string; graphImage:string; graph:string; blenderSource?:string; tools?:string; notes?:string; gallery?:string; layout:'auto'|'wide'|'square'|'portrait'; visible:boolean};
++export type LabMedia = {id:string; name:string; category:string; description:string; kind:LabMediaKind; image:string; video:string; poster:string; graphImage:string; graph:string; blenderSource?:string; compositeOverlay?:string; tools?:string; notes?:string; gallery?:string; layout:'auto'|'wide'|'square'|'portrait'; visible:boolean};
+ const text=(v:unknown,n:number)=>typeof v==='string'?v.trim().slice(0,n):'';
+ export function labMediaUrl(value:unknown):string {
+   const s=text(value,2048); if(!s||/[\u0000-\u001f\u007f\\]/.test(s))return '';
+@@ -17,7 +18,7 @@ export const materialPatternNames:Record<MaterialPattern,string>={noise:'Noise t
+ export const materialFields=['scale','phase','metallic','roughness','emission','threshold'] as const;
+ export type MaterialField=typeof materialFields[number];
+ export type MaterialSettings={pattern:MaterialPattern;low:string;high:string;bindings:Record<MaterialField,string>};
+-export type Graph={nodes:GraphNode[];output:{radius:string;amplitude:string;frequency:string;rotation:string;hue:string};geometry?:GeometrySettings;material?:MaterialSettings;};
++export type Graph={nodes:GraphNode[];output:{radius:string;amplitude:string;frequency:string;rotation:string;hue:string};geometry?:GeometrySettings;material?:MaterialSettings;compositor?:CompositeSettings;};
+ export const geometryShapes:GeometryShape[]=['torus','wave','ribbon'];
+ export const geometryShapeNames:Record<GeometryShape,string>={torus:'Ripple torus',wave:'Wave surface',ribbon:'Twisted ribbon'};
+ export const ops:Record<NodeOp,number>={value:0,time:0,add:2,multiply:2,sine:1,clamp:1};
+@@ -46,7 +47,9 @@ export function parseGraph(raw:unknown):Graph|null {
+       if(!geometry||!m||!materialPatterns.includes(m.pattern)||typeof m.low!=='string'||typeof m.high!=='string'||!/^#[0-9a-f]{6}$/i.test(m.low)||!/^#[0-9a-f]{6}$/i.test(m.high)||!m.bindings||!materialFields.every(k=>typeof m.bindings[k]==='string'&&seen.has(m.bindings[k])))return null;
+       material={pattern:m.pattern,low:m.low,high:m.high,bindings:Object.fromEntries(materialFields.map(k=>[k,m.bindings[k]])) as MaterialSettings['bindings']};
+     }
+-    return {nodes,output:{radius:x.output.radius,amplitude:x.output.amplitude,frequency:x.output.frequency,rotation:x.output.rotation,hue:x.output.hue},...(geometry?{geometry}:{}),...(material?{material}:{})};
++    let compositor:CompositeSettings|undefined;
++    if(x.compositor!==undefined){const c=parseComposite(x.compositor,seen);if(!c||geometry||material)return null;compositor=c;}
++    return {nodes,output:{radius:x.output.radius,amplitude:x.output.amplitude,frequency:x.output.frequency,rotation:x.output.rotation,hue:x.output.hue},...(geometry?{geometry}:{}),...(material?{material}:{}),...(compositor?{compositor}:{})};
+   }catch{return null;}
+ }
+ // Presets are draft-only until explicitly published by the administrator.
+@@ -64,6 +67,16 @@ export function materialExample(pattern:MaterialPattern):string {
+   g.material={pattern,low:'#192333',high:'#b9ef62',bindings:{scale:'ms',phase:'rot',metallic:'mm',roughness:'mr',emission:'me',threshold:'mt'}};
+   return JSON.stringify(g,null,2);
+ }
++export function compositeExample(source:'image'|'video'='image'):string {
++  const nodes:GraphNode[]=compositeFields.map(k=>({id:k,label:k,op:'value',value:compositeRanges[k][2],inputs:[]}));
++  nodes.push({id:'time',label:'Scene time',op:'time',value:0,inputs:[]});
++  return JSON.stringify({nodes,output:Object.fromEntries(fields.map(k=>[k,'exposure'])),compositor:{source,blend:'screen',bindings:Object.fromEntries(compositeFields.map(k=>[k,k]))}},null,2);
++}
++export function evaluateComposite(g:Graph,t:number):CompositeValues|undefined{
++  if(!g.compositor)return undefined;const values=evaluateNodes(g,t),c=g.compositor;
++  return {...Object.fromEntries(compositeFields.map(k=>[k,boundComposite(k,values.get(c.bindings[k])??0)])),blend:c.blend} as CompositeValues;
++}
++export function liveLabGraph(m:LabMedia):Graph|null{const g=parseGraph(m.graph);return g?.compositor&&!labMediaUrl(m[g.compositor.source])?null:g;}
+ export function evaluateNodes(g:Graph,t:number) {
+   const values=new Map<string,number>();
+   for(const n of g.nodes){const a=values.get(n.inputs[0])??0,b=values.get(n.inputs[1])??0;values.set(n.id,bounded(n.op==='value'?n.value:n.op==='time'?t:n.op==='add'?a+b:n.op==='multiply'?a*b:n.op==='sine'?Math.sin(a):bounded(a,0,1)));}
+@@ -84,9 +97,9 @@ export function normalizeLabMedia(value:unknown):LabMedia[] {
+   if(!Array.isArray(value))return [];
+   const seen=new Set<string>();return value.slice(0,100).flatMap((v,i)=>{if(!v||typeof v!=='object')return [];const id=text(v.id,100)||`media-${i}`;if(seen.has(id))return [];seen.add(id);
+     const kind:LabMediaKind=v.kind==='video'||v.kind==='nodes'?v.kind:'image';const layout=v.layout==='wide'||v.layout==='square'||v.layout==='portrait'?v.layout:'auto';
+-    return [{id,name:text(v.name,120),category:text(v.category,80),description:text(v.description,3000),kind,image:labMediaUrl(v.image),video:labMediaUrl(v.video),poster:labMediaUrl(v.poster),graphImage:labMediaUrl(v.graphImage),graph:typeof v.graph==='string'?v.graph.slice(0,16000):'',blenderSource:normalizeBlenderSource(v.blenderSource),tools:text(v.tools,240),notes:text(v.notes,6000),gallery:labGallery(v.gallery).join('\n'),layout,visible:v.visible===true}];});
++    return [{id,name:text(v.name,120),category:text(v.category,80),description:text(v.description,3000),kind,image:labMediaUrl(v.image),video:labMediaUrl(v.video),poster:labMediaUrl(v.poster),graphImage:labMediaUrl(v.graphImage),graph:typeof v.graph==='string'?v.graph.slice(0,16000):'',blenderSource:normalizeBlenderSource(v.blenderSource),compositeOverlay:labMediaUrl(v.compositeOverlay),tools:text(v.tools,240),notes:text(v.notes,6000),gallery:labGallery(v.gallery).join('\n'),layout,visible:v.visible===true}];});
+ }
+-export function visibleLabMedia(value:unknown){return normalizeLabMedia(value).filter(m=>m.visible&&m.name&&(m.kind==='image'?m.image:m.kind==='video'?m.video:parseGraph(m.graph)||m.graphImage||m.image||m.video||m.blenderSource));}
++export function visibleLabMedia(value:unknown){return normalizeLabMedia(value).filter(m=>m.visible&&m.name&&(m.kind==='image'?m.image:m.kind==='video'?m.video:liveLabGraph(m)||m.graphImage||m.image||m.video||m.blenderSource));}
+ 
+ /** Permanent public routes use asset IDs, not editable titles. Hash only IDs that cannot safely form a URL segment. */
+ export function labEntryPath(kind:'model'|'media',id:string):string {
+diff --git a/src/visualNodeGraph.ts b/src/visualNodeGraph.ts
+index d3cd0a3..4e20b35 100644
+--- a/src/visualNodeGraph.ts
++++ b/src/visualNodeGraph.ts
+@@ -19,10 +19,11 @@ export function connectNode(g:Graph,source:string,target:string,index:number):Gr
+   const next=freezePositions(g);const nodes=sortNodes(next.nodes.map(n=>n.id===target?{...n,inputs:n.inputs.map((id,i)=>i===index?source:id)}:n));
+   return nodes?{...next,nodes}:null;
+ }
+-export function bindOutput(g:Graph,source:string,kind:'geometry'|'material',key:string):Graph|null {
++export function bindOutput(g:Graph,source:string,kind:'geometry'|'material'|'compositor',key:string):Graph|null {
+   if(!g.nodes.some(n=>n.id===source))return null;
+   if(kind==='geometry'&&Object.prototype.hasOwnProperty.call(g.output,key))return {...g,output:{...g.output,[key]:source}};
+   if(kind==='material'&&g.material&&Object.prototype.hasOwnProperty.call(g.material.bindings,key))return {...g,material:{...g.material,bindings:{...g.material.bindings,[key as MaterialField]:source}}};
++  if(kind==='compositor'&&g.compositor&&Object.prototype.hasOwnProperty.call(g.compositor.bindings,key))return {...g,compositor:{...g.compositor,bindings:{...g.compositor.bindings,[key]:source}}};
+   return null;
+ }
+ export function addNode(g:Graph,op:NodeOp):Graph|null {
+@@ -32,8 +33,8 @@ export function addNode(g:Graph,op:NodeOp):Graph|null {
+   const n:GraphNode={id:`node-${i}`,label:nodeNames[op],op,value:1,inputs:Array.from({length:ops[op]},()=>g.nodes[0].id),position:{x:28+(slot%4)*240,y:28+Math.floor(slot/4)*190}};
+   return {...next,nodes:[...next.nodes,n]};
+ }
+-export function nodeReferences(g:Graph,id:string):string[]{return [...g.nodes.filter(n=>n.inputs.includes(id)).map(n=>n.label),...Object.entries(g.output).filter(([,v])=>v===id).map(([k])=>`Output: ${k}`),...Object.entries(g.material?.bindings??{}).filter(([,v])=>v===id).map(([k])=>`Material: ${k}`)];}
++export function nodeReferences(g:Graph,id:string):string[]{return [...g.nodes.filter(n=>n.inputs.includes(id)).map(n=>n.label),...Object.entries(g.compositor?{}:g.output).filter(([,v])=>v===id).map(([k])=>`Output: ${k}`),...Object.entries(g.material?.bindings??{}).filter(([,v])=>v===id).map(([k])=>`Material: ${k}`),...Object.entries(g.compositor?.bindings??{}).filter(([,v])=>v===id).map(([k])=>`Compositor: ${k}`)];}
+ export function deleteNode(g:Graph,id:string):Graph|null {
+   if(g.nodes.length<=1||!g.nodes.some(n=>n.id===id)||nodeReferences(g,id).length)return null;
+-  const next=freezePositions(g);return {...next,nodes:next.nodes.filter(n=>n.id!==id)};
++  const next=freezePositions(g);const nodes=next.nodes.filter(n=>n.id!==id);return {...next,nodes,...(g.compositor?{output:Object.fromEntries(Object.entries(g.output).map(([k,v])=>[k,v===id?nodes[0].id:v])) as Graph['output']}: {})};
+ }

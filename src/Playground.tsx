@@ -1,3 +1,4 @@
+import {labMediaUrl} from "./labExperiments";
 import { useReducedMotion } from "./Motion";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { LabModel } from "./content";
@@ -8,6 +9,7 @@ import type {Configuration} from "./productConfiguration";
 import { LoadBoundary } from "./Deferred";
 const Viewer = lazy(() => import("./LabViewer"));
 const SceneStudio = lazy(() => import("./SceneStudio"));
+const TopologyViewer = lazy(() => import("./TopologyViewer"));
 
 function ModelPoster({ model, className = "" }: { model: LabModel; className?: string }) {
   const [failed, setFailed] = useState(false);
@@ -21,12 +23,12 @@ function ModelPoster({ model, className = "" }: { model: LabModel; className?: s
   </div>;
 }
 
-export default function Playground({ accent, models }: { accent: string; models: LabModel[] }) {
+export default function Playground({ accent, models, embedded = false, onClose }: { accent: string; models: LabModel[]; embedded?: boolean; onClose?:()=>void }) {
   const reduced = useReducedMotion();
-  const [selected, setSelected] = useState<string | null>(null);
-  const [studioTab, setStudioTab] = useState<"scene" | "model">("scene");
+  const [selected, setSelected] = useState<string | null>(embedded ? models[0]?.id ?? null : null);
+  const [studioTab, setStudioTab] = useState<"scene" | "model" | "topology">(embedded && (models[0]?.assetType === "model" || models[0]?.assetType === "configurator") ? "model" : "scene");
   const [mode, setMode] = useState<Mode>("Solid");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(embedded ? "Loading 3D model…" : "");
   const [stats, setStats] = useState<LabStats | null>(null);
   const [exploded, setExploded] = useState(0);
   const [parts, setParts] = useState<LabPart[]>([]);
@@ -87,13 +89,14 @@ export default function Playground({ accent, models }: { accent: string; models:
   const close = () => {
     setExploded(0);
     if (document.fullscreenElement === viewport.current && viewport.current) void document.exitFullscreen().catch(() => {});
-    setSelected(null); setStatus(""); setStats(null); setMaterials([]); setParts([]); setPart(""); setIsolated(""); setPartSearch(""); setMaterialSettings({ ...defaultMaterialSettings }); setConfiguration({}); setRotating(false); setFullscreenError(""); lastTrigger.current?.focus();
+    setSelected(null); setStatus(""); setStats(null); setMaterials([]); setParts([]); setPart(""); setIsolated(""); setPartSearch(""); setMaterialSettings({ ...defaultMaterialSettings }); setConfiguration({}); setRotating(false); setFullscreenError(""); lastTrigger.current?.focus(); onClose?.();
   };
   if (!models.length) return null;
   const control = "min-h-11 rounded-lg border border-white/15 px-3 py-2 text-xs font-medium text-white/80 transition hover:border-acid hover:text-acid focus-visible:outline-2 focus-visible:outline-acid disabled:opacity-35";
   const single = models.length === 1;
+  const topology = labMediaUrl(model?.topologyUrl);
   return <div className="mt-8 md:mt-12">
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+    {!embedded && <> <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
       <p className="font-mono text-[11px] uppercase tracking-widest text-acid">Model collection / {String(models.length).padStart(2,"0")}</p>
       <p className="text-xs text-white/50">Choose a model to explore in real time</p>
     </div>
@@ -108,6 +111,7 @@ export default function Playground({ accent, models }: { accent: string; models:
         </div>
       </article>)}
     </div>
+    </>}
     {model && <div ref={viewport} tabIndex={-1} aria-label={`${model.name} interactive viewer`} className={`mt-5 scroll-mt-24 rounded-2xl border border-acid/30 bg-panel/95 focus:outline-none ${fullscreen ? "overflow-y-auto bg-ink" : "overflow-hidden"}`} onKeyDown={e=>{if(e.key==="Escape" && !document.fullscreenElement && !fullscreen)close();}}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-5">
         <div><p className="font-mono text-[10px] uppercase tracking-widest text-acid">Interactive viewport</p><h3 className="mt-1 break-words text-lg font-semibold">{model.name}</h3></div>
@@ -118,9 +122,9 @@ export default function Playground({ accent, models }: { accent: string; models:
       </div>
       {fullscreenError && <p role="status" className="px-4 pt-3 text-xs text-white/70">{fullscreenError}</p>}
       <div className="flex flex-wrap gap-2 border-b border-white/10 bg-[#222428] p-3" aria-label="Studio mode">
-        {([['scene','Scene Studio'],['model','Model Inspector']] as const).map(([id,label])=><button key={id} type="button" aria-pressed={studioTab===id} className={`${control} ${studioTab===id?"border-acid bg-acid/10 text-acid":""}`} onClick={()=>{if(studioTab!==id){resetStudio();setStats(null);setStatus("Loading 3D model…");setParts([]);setMaterials([]);setStudioTab(id);}}}>{label}</button>)}
+        {([['scene','Scene Studio'],['model','Model Inspector'],...(topology ? [['topology','Original topology']] as const : [])] as const).map(([id,label])=><button key={id} type="button" aria-pressed={studioTab===id} className={`${control} ${studioTab===id?"border-acid bg-acid/10 text-acid":""}`} onClick={()=>{if(studioTab!==id){resetStudio();setStats(null);setStatus("Loading 3D model…");setParts([]);setMaterials([]);setStudioTab(id);}}}>{label}</button>)}
       </div>
-      {studioTab==="scene" ? <LoadBoundary key={`scene-${model.id}`} fallback={<p role="alert" className="p-4 text-sm">Scene Studio could not load. Try Model Inspector.</p>}><Suspense fallback={<p role="status" className="p-4">Loading Scene Studio…</p>}><SceneStudio key={model.id} url={model.url} name={model.name} poster={model.poster}/></Suspense></LoadBoundary> : <>
+      {studioTab==="topology" && topology ? <LoadBoundary fallback={<p className="p-4">Topology viewer unavailable.</p>}><Suspense fallback={<p className="p-4">Loading topology…</p>}><TopologyViewer key={topology} url={topology} accent={accent}/></Suspense></LoadBoundary> : studioTab==="scene" ? <LoadBoundary key={`scene-${model.id}`} fallback={<p role="alert" className="p-4 text-sm">Scene Studio could not load. Try Model Inspector.</p>}><Suspense fallback={<p role="status" className="p-4">Loading Scene Studio…</p>}><SceneStudio key={model.id} url={model.url} name={model.name} poster={model.poster}/></Suspense></LoadBoundary> : <>
       <div className={`grid ${stats && !model.disableParts && parts.length > 1 ? "lg:grid-cols-[minmax(0,1fr)_290px]" : ""}`}>
       <div className={`relative min-w-0 overflow-hidden bg-[#101416] ${fullscreen ? "h-[58dvh] min-h-48" : "h-[340px] sm:h-[480px] lg:h-[min(64vh,720px)]"}`} style={{backgroundImage:"radial-gradient(ellipse at 50% 48%, rgba(160,180,170,.12), transparent 65%)"}}>
         {status && <ModelPoster model={model} className="absolute inset-0 opacity-35" />}
@@ -142,7 +146,8 @@ export default function Playground({ accent, models }: { accent: string; models:
         <p className="col-span-full text-[11px] text-white/45">Geometry totals for visible meshes, including instances; not unique welded vertices or GPU draw calls.</p>
       </div>}
       <div className="grid gap-3 border-t border-white/10 p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-2" aria-label="Rendering mode">{modes.map(m=><button key={m} type="button" disabled={!stats} aria-pressed={mode===m} className={`${control} ${mode===m?"border-acid bg-acid/10 text-acid":""}`} onClick={()=>setMode(m)}>{m}</button>)}</div>
+        <div className="flex flex-wrap items-center gap-2" aria-label="Rendering mode">{modes.map(m=><button key={m} type="button" disabled={!stats} aria-pressed={mode===m} className={`${control} ${mode===m?"border-acid bg-acid/10 text-acid":""}`} onClick={()=>setMode(m)}>{m === "Wireframe" ? "Triangle wireframe" : m}</button>)}</div>
+        {mode === "Feature edges" && <p className="text-xs text-white/60">Approximate boundary and crease edges. Skinned, instanced and morphing meshes keep triangle wireframe. For actual Blender quads, upload authored topology.</p>}
         <div className="flex flex-wrap items-center gap-2" aria-label="Camera presets"><span className="mr-1 font-mono text-[10px] uppercase text-white/55">View</span>{cameraViews.map(preset => <button key={preset} type="button" disabled={!stats} className={control} onClick={() => { setRotating(false); actions.current?.view(preset); }}>{preset}</button>)}</div>
         <div className="flex flex-wrap items-center gap-2"><button type="button" disabled={!stats} className={control} onClick={()=>actions.current?.orbit(-1)}>← Rotate</button><button type="button" disabled={!stats} className={control} onClick={()=>actions.current?.orbit(1)}>Rotate →</button><button type="button" disabled={!stats} className={control} onClick={()=>actions.current?.zoom(1.2)} aria-label="Zoom out">−</button><button type="button" disabled={!stats} className={control} onClick={()=>actions.current?.zoom(.8)} aria-label="Zoom in">+</button><button type="button" disabled={!stats} className={control} onClick={()=>actions.current?.reset()}>Reset view</button></div>
         <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">

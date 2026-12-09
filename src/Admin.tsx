@@ -1,3 +1,8 @@
+import BlenderImport from "./BlenderImport";
+import {labEntryPath} from "./labExperiments";
+import {getLabModels} from "./LabModels";
+import {particleExample,compositeExample,exampleGraph,geometryExample,geometryShapes,geometryShapeNames,materialExample,materialPatterns,materialPatternNames,parseGraph,type LabMedia} from "./labExperiments";
+import LabGraphAuthor from "./LabGraphAuthor";
 import { RevisionHistory, WebsiteDiagnostics } from "./StudioManagement";
 import { changedSections } from "./studioDiagnostics";
 import { FeatureReadiness } from "./FeatureDiscovery";
@@ -38,7 +43,7 @@ const btnGhost = `${btn} border border-white/20 text-white hover:border-acid hov
 
 const ADMIN_NAV_GROUPS: { label: string; items: [string, string][] }[] = [
   { label: "Workspace", items: [["overview", "Overview"], ["analytics", "Visitor analytics"], ["messages", "Client inquiries"], ["clientportal", "Private client portal"]] },
-  { label: "Portfolio", items: [["works", "Works"], ["categories", "Categories"], ["films", "Films & AI"], ["posts", "Blog posts"], ["lab", "3D Lab models"], ["creative", "Creative experiences"]] },
+  { label: "Portfolio", items: [["works", "Works"], ["categories", "Categories"], ["films", "Films & AI"], ["posts", "Blog posts"], ["lab", "Creative Lab"], ["creative", "Creative experiences"]] },
   { label: "Brand & website", items: [["site", "Hero & theme"], ["sections", "Sections & text"], ["navigation", "Navigation"], ["profile", "Profile & links"], ["ventures", "Ventures"], ["clients", "Clients & collaborations"], ["testimonials", "Client testimonials"], ["resources", "CV & media kit"]] },
   { label: "Services & expertise", items: [["capabilities", "Capabilities"], ["services", "Pricing"], ["commercial", "Commercial growth & SEO"], ["process", "Process"], ["tools", "Toolkit"], ["faqs", "FAQ"], ["journey", "Journey"], ["articles", "Writing links"]] },
   { label: "Settings", items: [["workspace", "Backup & drafts"], ["revisions", "Publication history"], ["diagnostics", "Website diagnostics"], ["media", "Media inventory"], ["seo", "SEO"], ["security", "Security"]] },
@@ -508,7 +513,7 @@ function SeoPanel({ draft, set, token, notify }: { draft: Content; set: (c: Cont
       ]);
       if (!("content" in result) || !Array.isArray(posts.posts)) throw new Error("Invalid public content response.");
       const published = merge(result.content);
-      const files = buildSitemap(published, posts.posts);
+      const files = buildSitemap(published, posts.posts, Date.now(), getLabModels(published));
       const blob = new Blob([kind === "sitemap" ? files.xml : files.robots], { type: kind === "sitemap" ? "application/xml;charset=utf-8" : "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a"); anchor.href = url; anchor.download = kind === "sitemap" ? "sitemap.xml" : "robots.txt";
@@ -1035,15 +1040,18 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
         );
       case "lab":
         return <div className="grid gap-6">
-          <Card title="3D Lab / Model collection">
+          <Card title="Creative Lab / 3D assets">
             <p className="mb-4 text-sm leading-relaxed text-white/65">Upload a GLB model or paste its direct URL, add a thumbnail, then enable visibility and publish. Gallery cards load images first; the 3D renderer opens only when a visitor selects a model. Only upload models you can distribute publicly.</p>
             <p className="mb-4 rounded-xl border border-white/10 p-3 text-xs leading-relaxed text-white/65">Hero walker: upload a character-only rigged GLB with an in-place Walk animation, select Animated character, enable visibility, leave Exclude from Hero unchecked and publish. The first eligible character is used; Hero style must be Particles. Keep the character under 100k vertices / 200k triangles. No floor, cameras or lights.</p>
             <ListEditor<LabModel> {...tk} items={draft.labModels} itemKey={x=>x.id} onFieldChange={(item,key,value)=>setDraft(prev=>({...prev,labModels:prev.labModels.map(x=>x.id===item.id?{...x,[key]:value}:x)}))} onChange={p("labModels")} noun="model" titleOf={x=>x.name} make={()=>({id:crypto.randomUUID(),name:"",category:"3D model",description:"",url:"",poster:"",visible:false})} fields={[
               { key:"name", label:"Model name" },
               { key:"category", label:"Category", hint:"e.g. Product CGI, hard surface, character" },
               { key:"description", label:"Short description", type:"textarea" },
+              {key:"tools",label:"Tools / technique (optional)"},{key:"notes",label:"Technical breakdown",type:"textarea"},{key:"gallery",label:"Additional output images",type:"textarea",hint:"One public HTTPS or site-relative image URL per line, up to 12."},
               { key:"url", label:"GLB model file", type:"model", wide:true },
-              { key:"poster", label:"Preview image (recommended)", type:"image", hint:"16:10 WebP or PNG, e.g. 800 × 500" },
+              { key:"poster", label:"Preview image (recommended)", type:"image", hint:"Use a poster matching the card aspect ratio" },
+              { key:"labLayout",label:"Gallery card shape",type:"select",choices:[{value:"auto",label:"Auto / mixed"},{value:"wide",label:"Wide"},{value:"square",label:"Square"},{value:"portrait",label:"Portrait"}] },
+              { key:"topologyUrl",label:"Authored topology GLB (optional)",type:"model",hint:"Use the included Blender edge exporter. Line-only GLB; do not upload as a separate Hero model." },
               { key:"visible", label:"Show on website", type:"bool" },
               { key:"assetType", label:"Asset type", type:"select", choices:[{value:"auto",label:"Auto / legacy"},{value:"model",label:"Individual model"},{value:"scene",label:"Full scene"},{value:"character",label:"Animated character"},{value:"configurator",label:"Product configurator"}] },
               { key:"disableHero", label:"Exclude from Hero particle morphing / walker", type:"bool" },
@@ -1051,6 +1059,23 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
               { key:"configuratorColors", label:"Configurator colour palette (optional)", hint:"Product configurator only. Comma-separated hex colours, e.g. #222222, #ffffff, #c6ff3d. Up to 12." },
               { key:"disableParts", label:"Hide part inspection for this model", type:"bool" },
             ]} />
+          </Card>
+          <Card title="Creative Lab / Media & node experiments">
+            <p className="mb-3 text-sm text-white/65">Publish image studies, motion clips, or node experiments without a GLB. A node entry can include an original Blender graph screenshot and a recorded output, or a compatible editable browser graph. New entries start hidden.</p>
+            <div className="mb-4 flex flex-wrap gap-2"><button type="button" className={btnGhost} onClick={()=>{setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:"Radial node study",category:"Procedural motion",description:"Browser-authored example; replace with your own experiment.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:exampleGraph,layout:"wide",visible:false}]}));}}>Add draft live graph example</button>{geometryShapes.map(shape=><button key={shape} type="button" className={btnGhost} onClick={()=>setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:geometryShapeNames[shape],category:"Procedural geometry",description:"Browser-authored 3D example; edit the graph and add your own reference media.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:geometryExample(shape),layout:"wide",visible:false}]}))}>Add {geometryShapeNames[shape]} draft</button>)}{materialPatterns.map(pattern=><button key={pattern} type="button" className={btnGhost} onClick={()=>setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:materialPatternNames[pattern],category:"Procedural material",description:"Browser-authored animated material study; customize the graph, ramp and scalar inputs.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:materialExample(pattern),layout:"wide",visible:false}]}))}>Add {materialPatternNames[pattern]} draft</button>)}</div>
+            <div className="mb-4 flex flex-wrap gap-2">{(['image','video'] as const).map(source=><button key={source} type="button" className={btnGhost} onClick={()=>setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:`Compositing / ${source}`,category:"Compositing",description:"Editable browser post-processing study. Upload a source and optional overlay before publishing.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:compositeExample(source),layout:"wide",visible:false}]}))}>Add {source} compositor draft</button>)}</div>
+            <div className="mb-4 flex flex-wrap gap-2">{(['point','ring','plane'] as const).map(emitter=><button key={emitter} type="button" className={btnGhost} onClick={()=>setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:`Particle study / ${emitter}`,category:"Particle simulation",description:"Deterministic browser particle experiment. Customize emitter and forces in the visual graph.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:particleExample(emitter),layout:"wide",visible:false}]}))}>Add {emitter} particle draft</button>)}</div>
+            <ListEditor<LabMedia> {...tk} items={draft.labMedia} itemKey={x=>x.id} onFieldChange={(item,key,value)=>setDraft(prev=>({...prev,labMedia:prev.labMedia.map(x=>x.id===item.id?{...x,[key]:value}:x)}))} onChange={p("labMedia")} noun="experiment" titleOf={x=>x.name||"New experiment"} make={()=>({id:crypto.randomUUID(),name:"",category:"",description:"",kind:"image",image:"",video:"",poster:"",graphImage:"",graph:"",layout:"auto",visible:false})} fields={[
+              {key:"name",label:"Title"},{key:"category",label:"Category / technique"},{key:"description",label:"Experiment description",type:"textarea"},{key:"tools",label:"Tools / technique (optional)"},{key:"notes",label:"Technical breakdown",type:"textarea"},{key:"gallery",label:"Additional output images",type:"textarea",hint:"One public HTTPS or site-relative image URL per line, up to 12."},
+              {key:"kind",label:"Content type",type:"select",choices:[{value:"image",label:"Image / render"},{value:"video",label:"Video / motion"},{value:"nodes",label:"Node experiment"}]},
+              {key:"layout",label:"Gallery card shape",type:"select",choices:[{value:"auto",label:"Auto / mixed"},{value:"wide",label:"Wide"},{value:"square",label:"Square"},{value:"portrait",label:"Portrait"}]},
+              {key:"poster",label:"Gallery poster",type:"image"},{key:"image",label:"Still output / image",type:"image"},{key:"video",label:"Animation / video output",type:"video"},{key:"compositeOverlay",label:"Compositor overlay image (optional)",type:"image"},{key:"graphImage",label:"Original node graph screenshot",type:"image"},{key:"blenderSource",label:"Blender source JSON (optional)",type:"textarea",hint:"Use Blender-to-web import below. Clear to remove the reference snapshot."},{key:"graph",label:"Editable browser graph JSON (optional)",type:"textarea",hint:"Use the draft example to get started. Supported nodes: value, time, add, multiply, sine, clamp. Inputs must reference earlier nodes. Optional geometry generator: torus, wave, ribbon; resolution 12–64. Optional material pattern: noise, voronoi, wave with colour ramp and scalar bindings. Not a Blender execution engine."},{key:"visible",label:"Show on website",type:"bool"}
+            ]}/>
+            {draft.labMedia.filter(m=>m.kind==="nodes"&&m.graph.trim()&&!parseGraph(m.graph)).map(m=><p key={m.id} role="alert" className="mt-2 text-xs text-amber-300">{m.name||"Untitled experiment"}: invalid browser graph; only recorded media will be available.</p>)}
+            {draft.labMedia.filter(m=>{const c=parseGraph(m.graph)?.compositor;return m.kind==='nodes'&&c&&!m[c.source];}).map(m=><p key={m.id} role="alert" className="mt-2 text-xs text-amber-300">{m.name||'Untitled experiment'}: upload the selected compositor input before publishing a live preview.</p>)}
+            <details className="my-4 rounded-xl border border-white/10 p-3"><summary className="cursor-pointer text-sm text-acid">Experiment page links</summary><p className="my-2 text-xs text-white/60">Links become available after publishing visible entries and deploying the SEO build.</p>{[...draft.labModels.map(m=>({name:m.name,path:labEntryPath("model",`custom:${m.id}`)})),...draft.labMedia.map(m=>({name:m.name,path:labEntryPath("media",m.id)}))].map((m,i)=><div key={i} className="flex flex-wrap justify-between gap-2 border-t border-white/10 py-2 text-xs"><span>{m.name||"Untitled"}</span><code className="break-all">{m.path}</code></div>)}</details>
+            <BlenderImport onAdd={item=>setDraft(old=>({...old,labMedia:[...old.labMedia,item]}))}/>
+            <LabGraphAuthor media={draft.labMedia} onSave={(id,graph)=>setDraft(old=>({...old,labMedia:old.labMedia.map(m=>m.id===id?{...m,graph}:m)}))}/>
           </Card>
           <Card title="Bundled models">
             <div className="flex items-center justify-between gap-4"><div><p className="text-sm font-semibold">Include models from src/assets/models</p><p className="mt-1 text-xs text-white/50">Keep the original automatic detection, or disable it to show only the models managed above. This setting also affects the bundled models offered to the Hero.</p></div><button type="button" aria-pressed={draft.labIncludeBundled} className={btnGhost} onClick={()=>p("labIncludeBundled")(!draft.labIncludeBundled)}>{draft.labIncludeBundled?"Included":"Excluded"}</button></div>

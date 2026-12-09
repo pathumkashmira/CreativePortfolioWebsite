@@ -1,3 +1,4 @@
+import {normalizeLabMedia, type LabMedia} from "./labExperiments";
 import { normalizeAssetType, type AssetType } from "./sceneAssetPolicy";
 import { isAcademicWork } from "./workClassification";
 import { normalizeCommercial, type CommercialSettings } from "./commercialConfig";
@@ -152,6 +153,11 @@ export type LabModel = {
   disableMaterials?: boolean;
   configuratorColors?: string;
   disableParts?: boolean;
+  topologyUrl?: string;
+  labLayout?: "auto" | "wide" | "square" | "portrait";
+  tools?: string;
+  notes?: string;
+  gallery?: string;
 };
 
 export type PortfolioDocument = {
@@ -172,6 +178,7 @@ export type Content = {
     showFooter: boolean;
   };
   labModels: LabModel[];
+  labMedia: LabMedia[];
   labIncludeBundled: boolean;
   testimonials: Testimonial[];
   collaborations: Collaboration[];
@@ -271,6 +278,7 @@ export const defaultContent: Content = {
     showFooter: true,
   },
   labModels: [],
+  labMedia: [],
   labIncludeBundled: true,
   testimonials: [],
   collaborations: [],
@@ -433,10 +441,10 @@ export const defaultContent: Content = {
     },
     {
       id: "playground",
-      label: "3D Lab",
-      title: "Explore in 3D.",
+      label: "Creative Lab",
+      title: "Inside the experiment.",
       accent: "Beyond the render.",
-      intro: "An interactive look at the geometry behind the final image. Rotate, zoom and switch rendering modes to explore the models in real time.",
+      intro: "Explore 3D scenes, motion studies, visual experiments and interactive node graphs.",
       show: true,
     },
     {
@@ -1009,7 +1017,13 @@ function merge(saved: Partial<Content> | null): Content {
         disableMaterials: m.disableMaterials === true,
         configuratorColors: reviewText(m.configuratorColors).slice(0,500),
         disableParts: m.disableParts === true,
+        topologyUrl: reviewText(m.topologyUrl),
+        tools: reviewText(m.tools).slice(0,240),
+        notes: reviewText(m.notes).slice(0,6000),
+        gallery: reviewText(m.gallery).slice(0,24000),
+        labLayout: m.labLayout === "wide" || m.labLayout === "square" || m.labLayout === "portrait" ? m.labLayout : "auto",
       })) : [];
+  out.labMedia = normalizeLabMedia(saved.labMedia);
   out.theme = { ...defaultContent.theme, ...(saved.theme ?? {}) };
   out.contact = { ...defaultContent.contact, ...(saved.contact ?? {}) };
   // Upgrade legacy toolkit entries without replacing saved tools or uploaded logos.
@@ -1029,6 +1043,7 @@ function merge(saved: Partial<Content> | null): Content {
       savedSecs.splice(Math.min(i, savedSecs.length), 0, d);
   });
   out.sections = (savedSecs.length ? savedSecs : defaultContent.sections).map(s => s.id === "archive" && s.intro === "Studio renders, university days, everyday moments and academic milestones. Each chapter has its own rhythm. Open any piece for photos, video and the story behind it." ? { ...s, intro: "Studio renders, commercial projects and creative explorations. Open any piece for photos, video and the story behind it." } : s);
+  out.sections = out.sections.map(s => s.id === "playground" ? {...s, label:s.label === "3D Lab" ? "Creative Lab" : s.label, title:s.title === "Explore in 3D." ? "Inside the experiment." : s.title, intro:s.intro === "An interactive look at the geometry behind the final image. Rotate, zoom and switch rendering modes to explore the models in real time." ? defaultContent.sections.find(x=>x.id==="playground")!.intro : s.intro} : s);
   out.films = saved.films ?? [];
   out.filmKinds = saved.filmKinds?.length ? saved.filmKinds : defaultContent.filmKinds;
   out.blog = { ...defaultContent.blog, ...(saved.blog ?? {}) };

@@ -1,3 +1,4 @@
+import {visibleLabMedia} from "./labExperiments";
 import type { Content } from './content';
 import { getLabModels } from './LabModels';
 import { visibleCollaborations } from './Clients';
@@ -16,7 +17,7 @@ export function publicNavigationTargets(c: Content): string[] {
     (s.id !== 'featured' || works.some(w => w.featured)) &&
     (s.id !== 'clients' || visibleCollaborations(c.collaborations).length > 0) &&
     (s.id !== 'testimonials' || visibleTestimonials(c.testimonials).length > 0) &&
-    (s.id !== 'playground' || models.length > 0));
+    (s.id !== 'playground' || models.length > 0 || visibleLabMedia(c.labMedia).length > 0));
   const targets = [...sections.map(s => s.id), ...creativeTargets(c),
     ...new Set(publicPages(c.commercial).map(p => `commercial-${p.kind}`))];
   if (works.some(w => w.caseStudyEnabled !== false)) targets.push('work-index');
@@ -39,7 +40,7 @@ export const discoveryDescriptions: Record<string,string> = {
   'commercial-industries':'Discover relevant work for different business sectors.',
   'commercial-films':'Watch published commercial films and breakdowns.',
   'commercial-careers':'Explore professional roles and relevant work.',
-  playground:'Inspect GLB models, scenes and available model-specific tools.',
+  playground:'Explore 3D scenes, image studies, motion and interactive node experiments.',
   'product-studio':'Explore the standalone interactive product studio.',
   exhibition:'Explore projects in the guided exhibition.',
   collections:'Discover curated project collections.',

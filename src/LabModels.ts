@@ -1,3 +1,4 @@
+import { bundledLabName, validLabModelUrl } from "./labExperiments";
 import type { Content, LabModel } from "./content";
 
 const files = import.meta.glob<string>("./assets/models/**/*.glb", { eager: true, query: "?url", import: "default" });
@@ -12,18 +13,11 @@ const bundledModels: LabModel[] = Object.entries(files).sort(([a], [b]) => a.loc
   return {
     id: `bundled:${path}`, url, poster, visible: true,
     ...bundledFeatureOverrides[path.replace("./assets/models/", "")],
-    name: path.split("/").pop()!.replace(/\.glb$/i, "").replace(/[-_]+/g, " ").replace(/^cam$/i, "Camera").replace(/\b\w/g, c => c.toUpperCase()),
+    name: bundledLabName(path),
     category: "3D model", description: "Inspect the geometry, materials and surface structure in real time.",
   };
 });
-function validModelUrl(value: string) {
-  try {
-    if (!/^https?:\/\//i.test(value) && !/^\/(?!\/)/.test(value)) return false;
-    const parsed = new URL(value, "https://local.invalid");
-    return /^https?:$/.test(parsed.protocol) && /\.glb$/i.test(parsed.pathname);
-  } catch { return false; }
-}
 export function getLabModels(content: Pick<Content, "labModels" | "labIncludeBundled">): LabModel[] {
-  const custom = (content.labModels ?? []).filter(m => m.visible && m.name.trim() && validModelUrl(m.url.trim())).map((m, i) => ({ ...m, id: `custom:${m.id || i}`, url: m.url.trim() }));
+  const custom = (content.labModels ?? []).filter(m => m.visible && m.name.trim() && validLabModelUrl(m.url.trim())).map((m, i) => ({ ...m, id: `custom:${m.id || i}`, url: m.url.trim() }));
   return [...custom, ...(content.labIncludeBundled !== false ? bundledModels : [])];
 }

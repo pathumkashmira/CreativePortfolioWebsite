@@ -1,0 +1,392 @@
+diff --git a/scripts/prerender-seo.mjs b/scripts/prerender-seo.mjs
+index 124c519..1da343f 100644
+--- a/scripts/prerender-seo.mjs
++++ b/scripts/prerender-seo.mjs
+@@ -1,8 +1,8 @@
+-import {visibleLabMedia} from "../src/labExperiments.ts";
++import {labPageEntries,customLabPageModels,bundledLabName,labKindLabels,parseGraph,geometryShapeNames,materialPatternNames} from "../src/labExperiments.ts";
+ import { isAcademicWork } from "../src/workClassification.ts";
+ // Optional production build step, Node 22+. Uses public published data only.
+ // Run after vite build. For offline testing: --snapshot path/to/public-snapshot.json
+-import {readFile,writeFile,mkdir} from 'node:fs/promises';
++import {readFile,writeFile,mkdir,readdir} from 'node:fs/promises';
+ import {join,dirname} from 'node:path';
+ import {publicPages,commercialPath,pageKinds,kindLabels,publicMedia,validSlug,splitSlugs} from '../src/commercialConfig.ts';
+ const out=process.env.SEO_OUT_DIR||'dist';
+@@ -54,8 +54,24 @@ const projectCards=items=>items.map(w=>`<article><h3>${w.caseStudyEnabled!==fals
+ const homeWorks=c.works.filter(w=>w?.visible===true&&!isAcademicWork(w)&&(shown('archive')||(shown('featured')&&w.featured)));
+ const capabilities=shown('capabilities')?section('Capabilities',(c.capabilities||[]).map(v=>`<h3>${esc(v.title)}</h3>${para(v.description)}`).join('')):'';
+ const serviceLinks=pages.filter(p=>p.kind==='services');
+-const experiments=shown("playground")?visibleLabMedia(c.labMedia):[];
+-const labSection=experiments.length?`<section id="playground"><h2>Creative Lab</h2>${experiments.map(m=>`<article id="lab-media-${esc(m.id)}"><h3>${esc(m.name)}</h3>${paragraphs(m.description)}${imageTag(m.poster||m.image||m.graphImage,m.name)}</article>`).join('')}</section>`:'';
++// Bundled files use the same IDs and names as Vite's model glob. No hashed asset URL is guessed.
++const bundled=[];
++if(c.labIncludeBundled!==false&&shown('playground')){
++  const walk=async(dir,relative='')=>{let files;try{files=await readdir(dir,{withFileTypes:true});}catch(e){if(e.code==='ENOENT')return;throw e;}for(const f of files){const rel=relative+f.name;if(f.isDirectory())await walk(join(dir,f.name),rel+'/');else if(f.isFile()&&f.name.endsWith('.glb')){const path='./assets/models/'+rel;bundled.push({id:'bundled:'+path,name:bundledLabName(path),category:'3D model',description:'Inspect the geometry, materials and surface structure in real time.'});}}};
++  await walk('src/assets/models');bundled.sort((a,b)=>a.id.localeCompare(b.id));
++}
++const experiments=shown('playground')?labPageEntries([...customLabPageModels(c.labModels),...bundled],c.labMedia):[];
++const experimentCards=items=>items.map(e=>`<article><h3><a href="${esc(e.path)}">${esc(e.name)}</a></h3>${para(e.category||labKindLabels[e.kind])}${paragraphs(e.description)}${imageTag(e.poster,e.name)}</article>`).join('');
++const labSection=experiments.length?`<section id="playground"><h2>Creative Lab</h2>${list([link('/lab','All experiments')])}${experimentCards(experiments)}</section>`:'';
++if(experiments.length){
++  put('/lab',`Creative Lab | ${name}`,'Explore published 3D, motion, image and procedural node experiments.',experimentCards(experiments)+graphNav,{h1:'Creative Lab',images:experiments.map(e=>e.poster),schema:graph(bread('/lab','Creative Lab'))});
++  for(const e of experiments){const m=e.media,g=m?.kind==='nodes'?parseGraph(m.graph):null;const images=[...new Set([e.poster,m?.kind!=='video'?m?.image:'',m?.kind==='nodes'?m.graphImage:'',...e.gallery].filter(Boolean))];
++    const video=m&&m.kind!=='image'&&absolute(m.video)?`<video controls preload="none" src="${esc(absolute(m.video))}"${absolute(m.poster)?` poster="${esc(absolute(m.poster))}"`:''} style="max-width:100%;height:auto"></video>`:'';
++    const tech=[labKindLabels[e.kind],e.category,e.tools,g?`${g.nodes.length} browser graph nodes`:'',g?.geometry?geometryShapeNames[g.geometry.shape]:'',g?.material?materialPatternNames[g.material.pattern]:''].filter(Boolean);
++    const related=experiments.filter(v=>v.path!==e.path).sort((a,b)=>Number(b.category===e.category)-Number(a.category===e.category)||Number(b.kind===e.kind)-Number(a.kind===e.kind)).slice(0,4);
++    put(e.path,`${e.name} | ${name}`,clean(e.description).slice(0,160)||labKindLabels[e.kind],list([link('/lab','Creative Lab')])+paragraphs(e.description)+section('Published output',images.map(src=>imageTag(src,e.name)).join('')+video)+section('Technical breakdown',list(tech.map(v=>`<li>${esc(v)}</li>`))+paragraphs(e.notes))+(g?para('Enable JavaScript to interact with the browser-authored graph and animation.'):e.kind==='model'?para('Enable JavaScript to inspect the interactive model.'): '')+section('Related experiments',list(related.map(v=>link(v.path,v.name))))+graphNav,{h1:e.name,image:e.poster,images,schema:graph({'@type':'CreativeWork',name:e.name,description:e.description,url:new URL(e.path,origin).href,image:images.map(absolute).filter(Boolean),genre:e.category||labKindLabels[e.kind],creator:{'@id':personId}},bread(e.path,e.name,['Creative Lab','/lab']))});
++  }
++}
+ const homeBody=paragraphs(c.profile?.role)+paragraphs(c.commercial?.headline)+paragraphs(c.profile?.intro)+about+(shown('about')&&credentials.length?list([link('/about#education','Education & qualifications')]):'')+section('Selected work',projectCards(homeWorks))+capabilities+section('Services',serviceLinks.map(p=>`<h3><a href="${esc(commercialPath(p))}">${esc(p.title)}</a></h3>${para(p.description)}`).join(''))+labSection+graphNav;
+ put('/',c.seo.title||name,c.seo.description||'',homeBody,{h1:name,image:c.seo.ogImage,images:[...homeWorks.map(w=>w.image),...experiments.map(m=>m.poster||m.image||m.graphImage)].filter(Boolean),schema:graph({'@type':'WebSite','@id':origin.origin+'/#website',name:c.seo.title||name,url:origin.origin+'/',description:c.seo.description,inLanguage:'en',publisher:{'@id':personId}})});
+ if(shown('about'))put('/about',`About | ${name}`,clean(c.profile?.intro).slice(0,160),about+education+graphNav,{h1:name,image:portrait,schema:graph(bread('/about','About'))});
+diff --git a/src/Admin.tsx b/src/Admin.tsx
+index a1b1028..127f5f9 100644
+--- a/src/Admin.tsx
++++ b/src/Admin.tsx
+@@ -1,3 +1,5 @@
++import {labEntryPath} from "./labExperiments";
++import {getLabModels} from "./LabModels";
+ import {exampleGraph,geometryExample,geometryShapes,geometryShapeNames,materialExample,materialPatterns,materialPatternNames,parseGraph,type LabMedia} from "./labExperiments";
+ import LabGraphAuthor from "./LabGraphAuthor";
+ import { RevisionHistory, WebsiteDiagnostics } from "./StudioManagement";
+@@ -510,7 +512,7 @@ function SeoPanel({ draft, set, token, notify }: { draft: Content; set: (c: Cont
+       ]);
+       if (!("content" in result) || !Array.isArray(posts.posts)) throw new Error("Invalid public content response.");
+       const published = merge(result.content);
+-      const files = buildSitemap(published, posts.posts);
++      const files = buildSitemap(published, posts.posts, Date.now(), getLabModels(published));
+       const blob = new Blob([kind === "sitemap" ? files.xml : files.robots], { type: kind === "sitemap" ? "application/xml;charset=utf-8" : "text/plain;charset=utf-8" });
+       const url = URL.createObjectURL(blob);
+       const anchor = document.createElement("a"); anchor.href = url; anchor.download = kind === "sitemap" ? "sitemap.xml" : "robots.txt";
+@@ -1044,6 +1046,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+               { key:"name", label:"Model name" },
+               { key:"category", label:"Category", hint:"e.g. Product CGI, hard surface, character" },
+               { key:"description", label:"Short description", type:"textarea" },
++              {key:"tools",label:"Tools / technique (optional)"},{key:"notes",label:"Technical breakdown",type:"textarea"},{key:"gallery",label:"Additional output images",type:"textarea",hint:"One public HTTPS or site-relative image URL per line, up to 12."},
+               { key:"url", label:"GLB model file", type:"model", wide:true },
+               { key:"poster", label:"Preview image (recommended)", type:"image", hint:"Use a poster matching the card aspect ratio" },
+               { key:"labLayout",label:"Gallery card shape",type:"select",choices:[{value:"auto",label:"Auto / mixed"},{value:"wide",label:"Wide"},{value:"square",label:"Square"},{value:"portrait",label:"Portrait"}] },
+@@ -1060,12 +1063,13 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
+             <p className="mb-3 text-sm text-white/65">Publish image studies, motion clips, or node experiments without a GLB. A node entry can include an original Blender graph screenshot and a recorded output, or a compatible editable browser graph. New entries start hidden.</p>
+             <div className="mb-4 flex flex-wrap gap-2"><button type="button" className={btnGhost} onClick={()=>{setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:"Radial node study",category:"Procedural motion",description:"Browser-authored example; replace with your own experiment.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:exampleGraph,layout:"wide",visible:false}]}));}}>Add draft live graph example</button>{geometryShapes.map(shape=><button key={shape} type="button" className={btnGhost} onClick={()=>setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:geometryShapeNames[shape],category:"Procedural geometry",description:"Browser-authored 3D example; edit the graph and add your own reference media.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:geometryExample(shape),layout:"wide",visible:false}]}))}>Add {geometryShapeNames[shape]} draft</button>)}{materialPatterns.map(pattern=><button key={pattern} type="button" className={btnGhost} onClick={()=>setDraft(old=>({...old,labMedia:[...old.labMedia,{id:crypto.randomUUID(),name:materialPatternNames[pattern],category:"Procedural material",description:"Browser-authored animated material study; customize the graph, ramp and scalar inputs.",kind:"nodes",image:"",video:"",poster:"",graphImage:"",graph:materialExample(pattern),layout:"wide",visible:false}]}))}>Add {materialPatternNames[pattern]} draft</button>)}</div>
+             <ListEditor<LabMedia> {...tk} items={draft.labMedia} itemKey={x=>x.id} onFieldChange={(item,key,value)=>setDraft(prev=>({...prev,labMedia:prev.labMedia.map(x=>x.id===item.id?{...x,[key]:value}:x)}))} onChange={p("labMedia")} noun="experiment" titleOf={x=>x.name||"New experiment"} make={()=>({id:crypto.randomUUID(),name:"",category:"",description:"",kind:"image",image:"",video:"",poster:"",graphImage:"",graph:"",layout:"auto",visible:false})} fields={[
+-              {key:"name",label:"Title"},{key:"category",label:"Category / technique"},{key:"description",label:"Experiment description",type:"textarea"},
++              {key:"name",label:"Title"},{key:"category",label:"Category / technique"},{key:"description",label:"Experiment description",type:"textarea"},{key:"tools",label:"Tools / technique (optional)"},{key:"notes",label:"Technical breakdown",type:"textarea"},{key:"gallery",label:"Additional output images",type:"textarea",hint:"One public HTTPS or site-relative image URL per line, up to 12."},
+               {key:"kind",label:"Content type",type:"select",choices:[{value:"image",label:"Image / render"},{value:"video",label:"Video / motion"},{value:"nodes",label:"Node experiment"}]},
+               {key:"layout",label:"Gallery card shape",type:"select",choices:[{value:"auto",label:"Auto / mixed"},{value:"wide",label:"Wide"},{value:"square",label:"Square"},{value:"portrait",label:"Portrait"}]},
+               {key:"poster",label:"Gallery poster",type:"image"},{key:"image",label:"Still output / image",type:"image"},{key:"video",label:"Animation / video output",type:"video"},{key:"graphImage",label:"Original node graph screenshot",type:"image"},{key:"graph",label:"Editable browser graph JSON (optional)",type:"textarea",hint:"Use the draft example to get started. Supported nodes: value, time, add, multiply, sine, clamp. Inputs must reference earlier nodes. Optional geometry generator: torus, wave, ribbon; resolution 12–64. Optional material pattern: noise, voronoi, wave with colour ramp and scalar bindings. Not a Blender execution engine."},{key:"visible",label:"Show on website",type:"bool"}
+             ]}/>
+             {draft.labMedia.filter(m=>m.kind==="nodes"&&m.graph.trim()&&!parseGraph(m.graph)).map(m=><p key={m.id} role="alert" className="mt-2 text-xs text-amber-300">{m.name||"Untitled experiment"}: invalid browser graph; only recorded media will be available.</p>)}
++            <details className="my-4 rounded-xl border border-white/10 p-3"><summary className="cursor-pointer text-sm text-acid">Experiment page links</summary><p className="my-2 text-xs text-white/60">Links become available after publishing visible entries and deploying the SEO build.</p>{[...draft.labModels.map(m=>({name:m.name,path:labEntryPath("model",`custom:${m.id}`)})),...draft.labMedia.map(m=>({name:m.name,path:labEntryPath("media",m.id)}))].map((m,i)=><div key={i} className="flex flex-wrap justify-between gap-2 border-t border-white/10 py-2 text-xs"><span>{m.name||"Untitled"}</span><code className="break-all">{m.path}</code></div>)}</details>
+             <LabGraphAuthor media={draft.labMedia} onSave={(id,graph)=>setDraft(old=>({...old,labMedia:old.labMedia.map(m=>m.id===id?{...m,graph}:m)}))}/>
+           </Card>
+           <Card title="Bundled models">
+diff --git a/src/App.tsx b/src/App.tsx
+index ff23749..9841a03 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -18,6 +18,7 @@ import { FeatureDiscovery, ExperiencesPage } from "./FeatureDiscovery";
+ import { MotionProvider, useReducedMotion } from "./Motion";
+ import { ResourceCards, ResourceFooterLinks } from "./Resources";
+ import CreativeLab from "./CreativeLab";
++import ExperimentPages from "./ExperimentPages";
+ import {visibleLabMedia} from "./labExperiments";
+ import { getLabModels } from "./LabModels";
+ import { heroAssetAllowed } from "./sceneAssetPolicy";
+@@ -1201,10 +1202,11 @@ export default function App() {
+   if (pathname.startsWith("/blog/")) { try { slug = decodeURIComponent(pathname.slice(6)); } catch { slug = pathname.slice(6); } }
+   const project = projectSlugFromPath(path);
+   const commercialRoute = parseCommercialPath(pathname);
+-  const publicBackdrop = !admin && pathname !== "/client-portal" && !commercialRoute && pathname !== "/product-studio";
++  const labRoute = pathname === "/lab" || pathname.startsWith("/lab/");
++  const publicBackdrop = !labRoute && !admin && pathname !== "/client-portal" && !commercialRoute && pathname !== "/product-studio";
+   const page = admin ? (
+     <AdminMeta><Admin /></AdminMeta>
+-  ) : commercialRoute ? <CommercialPageRoute {...commercialRoute} /> : pathname === "/product-studio" ? <ProductStudioPage /> : project !== null ? (
++  ) : labRoute ? <ExperimentPages key={pathname} pathname={pathname} /> : commercialRoute ? <CommercialPageRoute {...commercialRoute} /> : pathname === "/product-studio" ? <ProductStudioPage /> : project !== null ? (
+     <CaseStudy key={project} slug={project} />
+   ) : pathname === "/experiences" ? (
+     <ExperiencesPage />
+diff --git a/src/CreativeLab.tsx b/src/CreativeLab.tsx
+index 625e879..afab853 100644
+--- a/src/CreativeLab.tsx
++++ b/src/CreativeLab.tsx
+@@ -1,28 +1,28 @@
+ import {lazy,Suspense,useEffect,useRef,useState} from 'react';
+ import type {LabModel} from './content';
+-import {labMediaUrl,parseGraph,visibleLabMedia,type LabMedia} from './labExperiments';
++import {parseGraph,labPageEntries,type LabMedia,type LabPageEntry} from './labExperiments';
+ import {LoadBoundary} from './Deferred';
+ const Playground=lazy(()=>import('./Playground'));
+ const NodeExperiment=lazy(()=>import('./NodeExperiment'));
+-type Item={id:string;name:string;category:string;description:string;kind:'model'|'image'|'video'|'nodes';poster:string;layout:string;model?:LabModel;media?:LabMedia};
++type Item=LabPageEntry<LabModel>;
+ const labels={model:'3D / CGI',image:'Image',video:'Motion',nodes:'Node experiment'};
+ const ratios=['aspect-[16/10]','aspect-square','aspect-[4/5]','aspect-[5/3]'];
+ const button='min-h-11 rounded-full border border-white/15 px-4 py-2 text-xs hover:border-acid focus-visible:outline-2 focus-visible:outline-acid';
+-export default function CreativeLab({accent,models,media}:{accent:string;models:LabModel[];media:LabMedia[]}){
+-  const items:Item[]=[...models.map(m=>({id:m.id,name:m.name,category:m.category,description:m.description,kind:'model' as const,poster:labMediaUrl(m.poster),layout:m.labLayout||'auto',model:m})),...visibleLabMedia(media).map(m=>({id:`media:${m.id}`,name:m.name,category:m.category,description:m.description,kind:m.kind,poster:m.poster||m.image||m.graphImage,layout:m.layout,media:m}))];
++export default function CreativeLab({accent,models,media,standalone=false}:{accent:string;models:LabModel[];media:LabMedia[];standalone?:boolean}){
++  const items=labPageEntries(models,media);
+   const [filter,setFilter]=useState<'all'|Item['kind']>('all'),[active,setActive]=useState('');const detail=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement|null>(null);
+   const chosen=items.find(m=>m.id===active),shown=items.filter(m=>filter==='all'||m.kind===filter);
+   useEffect(()=>{if(chosen){detail.current?.scrollIntoView({block:'start'});detail.current?.focus({preventScroll:true});}},[active,!!chosen]);
+   useEffect(()=>{const sync=()=>{const hash=location.hash;if(!hash.startsWith('#lab-media-'))return;try {const id=decodeURIComponent(hash.slice(11));setFilter('all');setActive(`media:${id}`);}catch{/* invalid fragment */}};sync();window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);},[]);
+   const close=()=>{setActive('');if(location.hash.startsWith('#lab-media-'))history.replaceState(history.state,'',`${location.pathname}${location.search}#playground`);trigger.current?.focus({preventScroll:true});};
+   if(!items.length)return null;
+-  return <div className="mt-8 grid gap-5"><div className="flex flex-wrap items-center justify-between gap-3"><p className="font-mono text-xs uppercase tracking-widest text-acid">R&amp;D / Creative archive · {items.length} entries</p><div className="flex flex-wrap gap-2" aria-label="Filter creative experiments">{(['all','model','image','video','nodes'] as const).map(k=><button key={k} type="button" className={`${button} ${filter===k?'border-acid bg-acid/10 text-acid':''}`} aria-pressed={filter===k} onClick={()=>{setFilter(k);setActive('');if(location.hash.startsWith('#lab-media-'))history.replaceState(history.state,'',`${location.pathname}${location.search}#playground`);}}>{k==='all'?'All':labels[k]}</button>)}</div></div>
++  return <div className="mt-8 grid gap-5"><div className="flex flex-wrap items-center justify-between gap-3"><p className="font-mono text-xs uppercase tracking-widest text-acid">R&amp;D / Creative archive · {items.length} entries</p>{!standalone&&<a className={button} href="/lab">All experiments ↗</a>}<div className="flex flex-wrap gap-2" aria-label="Filter creative experiments">{(['all','model','image','video','nodes'] as const).map(k=><button key={k} type="button" className={`${button} ${filter===k?'border-acid bg-acid/10 text-acid':''}`} aria-pressed={filter===k} onClick={()=>{setFilter(k);setActive('');if(location.hash.startsWith('#lab-media-'))history.replaceState(history.state,'',`${location.pathname}${location.search}#playground`);}}>{k==='all'?'All':labels[k]}</button>)}</div></div>
+   <div className="columns-1 gap-4 sm:columns-2 xl:columns-3">{shown.map((m,i)=>{const ratio=m.layout==='wide'?'aspect-[16/9]':m.layout==='portrait'?'aspect-[4/5]':m.layout==='square'?'aspect-square':ratios[i%ratios.length];return <article key={m.id} id={m.media?`lab-media-${m.media.id}`:undefined} className="mb-4 break-inside-avoid overflow-hidden rounded-2xl border border-white/10 bg-panel/95 hover:border-acid/60"><button type="button" className="group block w-full text-left focus-visible:outline-2 focus-visible:outline-acid" aria-expanded={m.id===active} onClick={e=>{trigger.current=e.currentTarget;setActive(m.id);}}><div className={`relative grid ${ratio} place-items-center overflow-hidden bg-[#151b1c]`}>
+-  {m.poster?<img src={m.poster} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"/>:<span className="font-mono text-sm tracking-widest text-acid">{labels[m.kind]} ↗</span>}<span className="absolute left-3 top-3 rounded-full bg-black/80 px-3 py-1 text-[10px] uppercase tracking-wider text-white">{labels[m.kind]}</span></div><div className="p-4"><p className="text-xs text-acid">{m.category||labels[m.kind]}</p><h3 className="mt-1 break-words text-xl font-semibold">{m.name}</h3><p className="mt-2 line-clamp-3 text-sm text-white/65">{m.description}</p><p className="mt-4 font-mono text-xs uppercase tracking-widest text-acid">Open experiment ↗</p></div></button></article>;})}</div>
++  {m.poster?<img src={m.poster} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"/>:<span className="font-mono text-sm tracking-widest text-acid">{labels[m.kind]} ↗</span>}<span className="absolute left-3 top-3 rounded-full bg-black/80 px-3 py-1 text-[10px] uppercase tracking-wider text-white">{labels[m.kind]}</span></div><div className="p-4"><p className="text-xs text-acid">{m.category||labels[m.kind]}</p><h3 className="mt-1 break-words text-xl font-semibold">{m.name}</h3><p className="mt-2 line-clamp-3 text-sm text-white/65">{m.description}</p><p className="mt-4 font-mono text-xs uppercase tracking-widest text-acid">Quick preview</p></div></button><a href={m.path} className="block border-t border-white/10 px-4 py-3 text-sm text-acid hover:bg-white/5">Open full experiment ↗</a></article>;})}</div>
+   {!shown.length&&<p className="rounded-xl border border-white/10 p-5 text-sm text-white/65">No published entries in this category.</p>}
+   {chosen&&<div ref={detail} tabIndex={-1} className="scroll-mt-24 rounded-2xl border border-acid/30 bg-panel p-4 focus:outline-none" aria-label={`${chosen.name} detail`} onKeyDown={e=>{if(e.key==='Escape'&&!document.fullscreenElement){e.stopPropagation();close();}}}><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-mono text-xs text-acid">{labels[chosen.kind]}</p><h3 className="mt-1 text-2xl font-semibold">{chosen.name}</h3></div><button className={button} onClick={close}>Close ×</button></div><p className="my-4 whitespace-pre-line text-sm text-white/70">{chosen.description}</p>
+   {chosen.model&&<LoadBoundary key={chosen.id} fallback={<p>Viewer unavailable. Try refreshing.</p>}><Suspense fallback={<p>Loading studio…</p>}><Playground key={chosen.id} accent={accent} models={[chosen.model]} embedded onClose={close}/></Suspense></LoadBoundary>}
+   {chosen.media&&<MediaDetail key={chosen.id} media={chosen.media}/>}</div>}
+   </div>;
+ }
+-function MediaDetail({media:m}:{media:LabMedia}){const graph=parseGraph(m.graph);return <div className="grid gap-4"><div className={`grid gap-4 ${m.kind==='nodes'&&m.graphImage&&(m.image||m.video)?'lg:grid-cols-2':''}`}><div className={`grid content-start gap-3 ${!m.image&&!m.video?'hidden':''}`}>{m.kind!=='video'&&m.image&&<img className="mx-auto max-h-[80vh] w-full rounded-xl object-contain bg-black/30" src={m.image} alt={m.name} decoding="async"/>}{m.kind!=='image'&&m.video&&<video className="mx-auto max-h-[80vh] w-full rounded-xl bg-black" src={m.video} poster={m.poster||undefined} preload="metadata" controls playsInline/>}</div>{m.kind==='nodes'&&m.graphImage&&<figure><img className="w-full rounded-xl bg-black/30" src={m.graphImage} alt={`${m.name} authored node graph`}/><figcaption className="mt-2 text-xs text-white/60">Original node graph reference · not editable</figcaption></figure>}</div>{m.kind==='nodes'&&graph&&<LoadBoundary fallback={<p>Live graph unavailable.</p>}><Suspense fallback={<p>Loading live graph…</p>}><NodeExperiment graph={graph}/></Suspense></LoadBoundary>}{m.kind==='nodes'&&!graph&&<p className="text-xs text-white/60">Recorded output / reference only. No compatible live browser graph published.</p>}</div>;}
++export function MediaDetail({media:m}:{media:LabMedia}){const graph=parseGraph(m.graph);return <div className="grid gap-4"><div className={`grid gap-4 ${m.kind==='nodes'&&m.graphImage&&(m.image||m.video)?'lg:grid-cols-2':''}`}><div className={`grid content-start gap-3 ${!m.image&&!m.video?'hidden':''}`}>{m.kind!=='video'&&m.image&&<img className="mx-auto max-h-[80vh] w-full rounded-xl object-contain bg-black/30" src={m.image} alt={m.name} decoding="async"/>}{m.kind!=='image'&&m.video&&<video className="mx-auto max-h-[80vh] w-full rounded-xl bg-black" src={m.video} poster={m.poster||undefined} preload="metadata" controls playsInline/>}</div>{m.kind==='nodes'&&m.graphImage&&<figure><img className="w-full rounded-xl bg-black/30" src={m.graphImage} alt={`${m.name} authored node graph`}/><figcaption className="mt-2 text-xs text-white/60">Original node graph reference · not editable</figcaption></figure>}</div>{m.kind==='nodes'&&graph&&<LoadBoundary fallback={<p>Live graph unavailable.</p>}><Suspense fallback={<p>Loading live graph…</p>}><NodeExperiment graph={graph}/></Suspense></LoadBoundary>}{m.kind==='nodes'&&!graph&&<p className="text-xs text-white/60">Recorded output / reference only. No compatible live browser graph published.</p>}</div>;}
+diff --git a/src/ExperimentPages.tsx b/src/ExperimentPages.tsx
+new file mode 100644
+index 0000000..39df001
+--- /dev/null
++++ b/src/ExperimentPages.tsx
+@@ -0,0 +1,45 @@
++import {lazy,Suspense,useEffect,useRef,useState} from 'react';
++import {useContentCtx,type LabModel} from './content';
++import {getLabModels} from './LabModels';
++import {labPageEntries,labKindLabels,parseGraph,geometryShapeNames,materialPatternNames,type LabPageEntry} from './labExperiments';
++import {robotsPolicy,setCanonical} from './seoPolicy';
++import {siteOrigin,absoluteUrl} from './seoUrls';
++import {LoadBoundary} from './Deferred';
++import CreativeLab,{MediaDetail} from './CreativeLab';
++const Playground=lazy(()=>import('./Playground'));
++const btn='inline-flex min-h-11 items-center justify-center rounded-full border border-white/20 px-4 py-2 text-sm hover:border-acid hover:text-acid focus-visible:outline-2 focus-visible:outline-acid';
++function useLabMeta(loaded:boolean,available:boolean,path:string,title:string,description:string,image:string,site:string,name:string,item?:LabPageEntry<LabModel>){
++  useEffect(()=>{if(!loaded)return;
++    const previous=document.title,oldCanonical=document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.getAttribute('href')||'';
++    const origin=siteOrigin(site,location.origin),canonical=absoluteUrl(path,origin),cover=absoluteUrl(image,origin),desc=description.replace(/\s+/g,' ').trim().slice(0,160);
++    const undo:(()=>void)[]=[];
++    const meta=(attribute:'name'|'property',key:string,value:string)=>{let el=document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`);const old=el?.getAttribute('content');const existed=!!el;if(!el){el=document.createElement('meta');el.setAttribute(attribute,key);document.head.appendChild(el);}el.content=value;const node=el;undo.push(()=>{if(!existed)node.remove();else if(old===null||old===undefined)node.removeAttribute('content');else node.content=old;});};
++    document.title=`${title} | ${name}`;setCanonical(available?canonical:'');
++    meta('name','robots',robotsPolicy(!available));meta('name','description',desc);meta('property','og:title',document.title);meta('property','og:description',desc);meta('property','og:url',canonical);meta('property','og:type','website');meta('property','og:image',cover);meta('property','og:image:alt',title);meta('name','twitter:title',document.title);meta('name','twitter:description',desc);meta('name','twitter:image',cover);
++    const oldLD=Array.from(document.head.querySelectorAll<HTMLScriptElement>('script[type="application/ld+json"]'));oldLD.forEach(el=>el.remove());
++    const ld=document.createElement('script');ld.type='application/ld+json';
++    if(available){const crumbs=[{name:'Home',item:absoluteUrl('/',origin)},{name:'Creative Lab',item:absoluteUrl('/lab',origin)},...(item?[{name:item.name,item:canonical}]:[])];ld.textContent=JSON.stringify({'@context':'https://schema.org','@graph':[{'@type':'BreadcrumbList',itemListElement:crumbs.map((v,i)=>({'@type':'ListItem',position:i+1,...v}))},...(item?[{'@type':'CreativeWork',name:item.name,description:item.description,url:canonical,image:cover||undefined,creator:{'@type':'Person',name},genre:item.category||labKindLabels[item.kind]}]:[])]});document.head.appendChild(ld);}
++    return()=>{ld.remove();oldLD.forEach(el=>document.head.appendChild(el));undo.reverse().forEach(f=>f());document.title=previous;setCanonical(oldCanonical);};
++  },[loaded,available,path,title,description,image,site,name,item?.path,item?.category,item?.kind]);
++}
++function ExperimentWorkspace({entry,accent}:{entry:LabPageEntry<LabModel>;accent:string}){
++  const frame=useRef<HTMLDivElement>(null),[expanded,setExpanded]=useState(false),[msg,setMsg]=useState(''),[open,setOpen]=useState(true),[full,setFull]=useState(false);
++  useEffect(()=>{const sync=()=>setFull(document.fullscreenElement===frame.current);document.addEventListener('fullscreenchange',sync);return()=>document.removeEventListener('fullscreenchange',sync);},[]);
++  useEffect(()=>{if(!expanded)return;const old=document.body.style.overflow;document.body.style.overflow='hidden';const escape=(e:KeyboardEvent)=>{if(e.key==='Escape')setExpanded(false);};window.addEventListener('keydown',escape);return()=>{document.body.style.overflow=old;window.removeEventListener('keydown',escape);};},[expanded]);
++  async function fullscreen(){if(expanded){setExpanded(false);return;}try{if(document.fullscreenElement===frame.current){await document.exitFullscreen();return;}if(frame.current?.requestFullscreen){await frame.current.requestFullscreen();return;}setExpanded(v=>!v);setMsg('Native fullscreen is unavailable. Using expanded layout.');}catch{setExpanded(v=>!v);setMsg('Native fullscreen is unavailable. Using expanded layout.');}}
++  return <section ref={frame} className={`min-w-0 rounded-2xl border border-white/15 bg-[#101216] p-3 sm:p-5 ${full?'overflow-auto':expanded?'fixed inset-0 z-[100] overflow-auto rounded-none':''}`} aria-label="Experiment workspace"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><p className="font-mono text-xs uppercase tracking-wider text-acid">Experiment workspace</p><h2 className="mt-1 text-xl font-semibold">{entry.model?'Interactive model':entry.kind==='nodes'?'Live graph & recorded output':'Published output'}</h2></div><div className="flex flex-wrap gap-2"><button type="button" className={btn} onClick={fullscreen}>{full||expanded?'Exit fullscreen':'Fullscreen ↗'}</button>{entry.model&&!open&&<button type="button" className={btn} onClick={()=>setOpen(true)}>Reopen model</button>}</div></div>{entry.model?(open?<LoadBoundary fallback={<p>3D preview unavailable.</p>}><Suspense fallback={<p>Loading model studio…</p>}><Playground accent={accent} models={[entry.model]} embedded onClose={()=>setOpen(false)}/></Suspense></LoadBoundary>:<p className="text-sm text-white/65">Model closed. Reopen when ready.</p>):entry.media?<MediaDetail media={entry.media}/>:null}{msg&&<p role="status" className="mt-3 text-xs text-white/65">{msg}</p>}</section>;
++}
++export default function ExperimentPages({pathname}:{pathname:string}){
++  const {content:c,loaded}=useContentCtx();const enabled=c.sections.some(s=>s.id==='playground'&&s.show),models=enabled?getLabModels(c):[],entries=enabled?labPageEntries(models,c.labMedia):[],index=pathname==='/lab',entry=entries.find(e=>e.path===pathname),available=enabled&&(index?entries.length>0:!!entry),name=`${c.hero.first} ${c.hero.last}`;
++  useLabMeta(loaded,available,pathname,index?'Creative Lab':entry?.name||'Experiment unavailable',index?'Explore published 3D, motion, image and procedural node experiments.':entry?(entry.description||labKindLabels[entry.kind]):'This experiment is unavailable.',entry?.poster||c.seo.ogImage,c.seo.siteUrl,name,entry);
++  const shell='mx-auto min-h-screen max-w-[1600px] px-4 pb-24 pt-10 sm:px-8';
++  if(!loaded)return <main className={shell}><p role="status">Loading published experiments…</p></main>;
++  if(!available)return <main className={shell}><h1 className="text-4xl font-semibold">Experiment unavailable.</h1><p className="my-5 text-white/70">This entry is not currently published, or the Creative Lab is disabled.</p><a className={btn} href="/">Return home</a> {!index&&entries.length>0&&<a className={btn} href="/lab">Browse Creative Lab</a>}</main>;
++  if(index)return <main className={shell}><nav aria-label="Breadcrumb" className="text-sm"><a className="text-acid" href="/">Home</a> / <span aria-current="page">Creative Lab</span></nav><p className="mt-8 font-mono text-xs uppercase tracking-widest text-acid">Research & development</p><h1 className="mt-2 text-4xl font-semibold md:text-7xl">Creative Lab.</h1><p className="mt-4 max-w-2xl text-white/70">Explore interactive 3D scenes, motion studies, renders and editable procedural experiments.</p><CreativeLab standalone accent={c.theme.accent} models={models} media={c.labMedia}/></main>;
++  if(!entry)return null;
++  const graph=entry.media?.kind==='nodes'?parseGraph(entry.media.graph):null,related=entries.filter(e=>e.path!==entry.path).sort((a,b)=>Number(b.category===entry.category)-Number(a.category===entry.category)||Number(b.kind===entry.kind)-Number(a.kind===entry.kind)).slice(0,4);
++  const gallery=[...new Set([...(entry.model&&entry.poster?[entry.poster]:[]),...entry.gallery])];
++  return <main className={shell}><nav aria-label="Breadcrumb" className="flex flex-wrap gap-2 text-sm"><a className="text-acid" href="/">Home</a><span>/</span><a className="text-acid" href="/lab">Creative Lab</a><span>/</span><span aria-current="page" className="break-words">{entry.name}</span></nav><div className="my-8 flex flex-wrap items-end justify-between gap-4"><div className="min-w-0"><p className="font-mono text-xs uppercase tracking-widest text-acid">{labKindLabels[entry.kind]}{entry.category?` / ${entry.category}`:''}</p><h1 className="mt-3 break-words text-4xl font-semibold md:text-7xl">{entry.name}</h1><p className="mt-4 max-w-3xl whitespace-pre-line break-words text-white/75">{entry.description}</p></div><ShareExperiment/></div><ExperimentWorkspace key={entry.path} entry={entry} accent={c.theme.accent}/>{gallery.length>0&&<section className="mt-10"><h2 className="mb-4 text-2xl font-semibold">Output gallery</h2><div className="grid gap-4 sm:grid-cols-2">{gallery.map((url,i)=><a key={url} href={url} target="_blank" rel="noopener noreferrer"><img loading="lazy" decoding="async" src={url} alt={`${entry.name} — output ${i+1}`} className="max-h-[70vh] w-full rounded-xl bg-black/30 object-contain"/></a>)}</div></section>}
++  <section className="mt-10 rounded-2xl border border-white/10 bg-panel/80 p-5"><h2 className="text-2xl font-semibold">Technical breakdown</h2><dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[['Format',labKindLabels[entry.kind]],['Category',entry.category],['Tools',entry.tools],['Asset type',entry.model?.assetType],['Authored topology',entry.model?.topologyUrl?'Available':undefined],['Browser graph',graph?`${graph.nodes.length} nodes`:undefined],['Geometry',graph?.geometry?`${geometryShapeNames[graph.geometry.shape]} · ${graph.geometry.resolution} resolution`:undefined],['Material',graph?.material?materialPatternNames[graph.material.pattern]:undefined],['Animation',graph?.nodes.some(n=>n.op==='time')?'Time node included':undefined]].filter(([,v])=>!!v).map(([k,v])=><div key={k}><dt className="text-xs text-white/55">{k}</dt><dd className="mt-1 break-words text-sm">{v}</dd></div>)}</dl>{entry.notes&&<p className="mt-5 whitespace-pre-line break-words text-white/75">{entry.notes}</p>}</section>{related.length>0&&<section className="mt-10"><h2 className="mb-4 text-2xl font-semibold">Related experiments</h2><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{related.map(e=><a key={e.path} href={e.path} className="overflow-hidden rounded-xl border border-white/10 bg-panel hover:border-acid">{e.poster&&<img loading="lazy" alt="" src={e.poster} className="aspect-video w-full object-cover"/>}<div className="p-4"><p className="text-xs text-acid">{labKindLabels[e.kind]}</p><h3 className="mt-1 break-words font-semibold">{e.name}</h3></div></a>)}</div></section>}<a className={`${btn} mt-8`} href="/lab">← All experiments</a></main>;
++}
++function ShareExperiment(){const [msg,setMsg]=useState('');async function copy(){try{await navigator.clipboard.writeText(location.origin+location.pathname);setMsg('Link copied.');}catch{setMsg('Copy the page URL from your address bar.');}}return <div><button type="button" className={btn} onClick={copy}>Copy experiment link</button><p role="status" className="mt-2 text-xs text-white/65">{msg}</p></div>;}
+diff --git a/src/LabModels.ts b/src/LabModels.ts
+index a5523d9..cae6415 100644
+--- a/src/LabModels.ts
++++ b/src/LabModels.ts
+@@ -1,3 +1,4 @@
++import { bundledLabName, validLabModelUrl } from "./labExperiments";
+ import type { Content, LabModel } from "./content";
+ 
+ const files = import.meta.glob<string>("./assets/models/**/*.glb", { eager: true, query: "?url", import: "default" });
+@@ -12,18 +13,11 @@ const bundledModels: LabModel[] = Object.entries(files).sort(([a], [b]) => a.loc
+   return {
+     id: `bundled:${path}`, url, poster, visible: true,
+     ...bundledFeatureOverrides[path.replace("./assets/models/", "")],
+-    name: path.split("/").pop()!.replace(/\.glb$/i, "").replace(/[-_]+/g, " ").replace(/^cam$/i, "Camera").replace(/\b\w/g, c => c.toUpperCase()),
++    name: bundledLabName(path),
+     category: "3D model", description: "Inspect the geometry, materials and surface structure in real time.",
+   };
+ });
+-function validModelUrl(value: string) {
+-  try {
+-    if (!/^https?:\/\//i.test(value) && !/^\/(?!\/)/.test(value)) return false;
+-    const parsed = new URL(value, "https://local.invalid");
+-    return /^https?:$/.test(parsed.protocol) && /\.glb$/i.test(parsed.pathname);
+-  } catch { return false; }
+-}
+ export function getLabModels(content: Pick<Content, "labModels" | "labIncludeBundled">): LabModel[] {
+-  const custom = (content.labModels ?? []).filter(m => m.visible && m.name.trim() && validModelUrl(m.url.trim())).map((m, i) => ({ ...m, id: `custom:${m.id || i}`, url: m.url.trim() }));
++  const custom = (content.labModels ?? []).filter(m => m.visible && m.name.trim() && validLabModelUrl(m.url.trim())).map((m, i) => ({ ...m, id: `custom:${m.id || i}`, url: m.url.trim() }));
+   return [...custom, ...(content.labIncludeBundled !== false ? bundledModels : [])];
+ }
+diff --git a/src/QuickSearch.tsx b/src/QuickSearch.tsx
+index 99078e0..b423d4a 100644
+--- a/src/QuickSearch.tsx
++++ b/src/QuickSearch.tsx
+@@ -1,4 +1,5 @@
+-import {visibleLabMedia} from "./labExperiments";
++import {labPageEntries} from "./labExperiments";
++import {getLabModels} from "./LabModels";
+ import { isAcademicWork } from "./workClassification";
+ import { publicPages, commercialPath, kindLabels } from "./commercialConfig";
+ import { useEffect, useMemo, useRef, useState } from "react";
+@@ -45,7 +46,7 @@ export default function QuickSearch({ open, onClose, available, showreel, onShow
+     if (directory) result.push({ id:'nav-experiences',title:directory.label,detail:'Page · Feature directory',href:directory.href });
+     for(const p of publicPages(c.commercial)) result.push({id:commercialPath(p),title:p.title,detail:kindLabels[p.kind],keywords:p.description,href:commercialPath(p)});
+     if(availableKey.split("|").includes("product-studio")) result.push({id:"product-studio",title:"Product experience studio",detail:"Interactive GLB models",href:"/product-studio"});
+-    if (availableKey.split("|").includes("playground")) for (const m of visibleLabMedia(c.labMedia)) result.push({id:`lab-${m.id}`,title:m.name,detail:`Creative Lab · ${m.category || m.kind}`,keywords:m.description,href:publicHref(`#lab-media-${encodeURIComponent(m.id)}`,home)});
++    if (availableKey.split("|").includes("playground")) for (const m of labPageEntries(getLabModels(c),c.labMedia)) result.push({id:`lab-${m.path}`,title:m.name,detail:`Creative Lab · ${m.category || m.kind}`,keywords:[m.description,m.tools,m.notes].join(" "),href:m.path});
+     if (showreel) result.push({ id: "play-reel", title: "Watch showreel", detail: "Video", keywords: "film motion cinema", showreel: true });
+     for (const link of links) if(link.target !== "product-studio" && link.target !== "experiences") result.push({ id: `nav-${link.target}`, title: link.label, detail: `Section · ${link.group}`, href: publicHref(link.href, home) });
+     for (const [i, w] of c.works.entries()) if (w.visible && !isAcademicWork(w)) result.push({ id: `work-${i}`, title: w.title, detail: `Project · ${[c.categories.find(cat => cat.id === w.category)?.name, w.year].filter(Boolean).join(" · ")}`, keywords: [w.description, w.tags, w.renderer, w.subtitle].filter(Boolean).join(" "), work: w });
+diff --git a/src/content.tsx b/src/content.tsx
+index f4108b0..0dd84cf 100644
+--- a/src/content.tsx
++++ b/src/content.tsx
+@@ -155,6 +155,9 @@ export type LabModel = {
+   disableParts?: boolean;
+   topologyUrl?: string;
+   labLayout?: "auto" | "wide" | "square" | "portrait";
++  tools?: string;
++  notes?: string;
++  gallery?: string;
+ };
+ 
+ export type PortfolioDocument = {
+@@ -1015,6 +1018,9 @@ function merge(saved: Partial<Content> | null): Content {
+         configuratorColors: reviewText(m.configuratorColors).slice(0,500),
+         disableParts: m.disableParts === true,
+         topologyUrl: reviewText(m.topologyUrl),
++        tools: reviewText(m.tools).slice(0,240),
++        notes: reviewText(m.notes).slice(0,6000),
++        gallery: reviewText(m.gallery).slice(0,24000),
+         labLayout: m.labLayout === "wide" || m.labLayout === "square" || m.labLayout === "portrait" ? m.labLayout : "auto",
+       })) : [];
+   out.labMedia = normalizeLabMedia(saved.labMedia);
+diff --git a/src/labExperiments.ts b/src/labExperiments.ts
+index d198190..ec8f7c3 100644
+--- a/src/labExperiments.ts
++++ b/src/labExperiments.ts
+@@ -1,5 +1,5 @@
+ export type LabMediaKind = 'image' | 'video' | 'nodes';
+-export type LabMedia = {id:string; name:string; category:string; description:string; kind:LabMediaKind; image:string; video:string; poster:string; graphImage:string; graph:string; layout:'auto'|'wide'|'square'|'portrait'; visible:boolean};
++export type LabMedia = {id:string; name:string; category:string; description:string; kind:LabMediaKind; image:string; video:string; poster:string; graphImage:string; graph:string; tools?:string; notes?:string; gallery?:string; layout:'auto'|'wide'|'square'|'portrait'; visible:boolean};
+ const text=(v:unknown,n:number)=>typeof v==='string'?v.trim().slice(0,n):'';
+ export function labMediaUrl(value:unknown):string {
+   const s=text(value,2048); if(!s||/[\u0000-\u001f\u007f\\]/.test(s))return '';
+@@ -83,6 +83,33 @@ export function normalizeLabMedia(value:unknown):LabMedia[] {
+   if(!Array.isArray(value))return [];
+   const seen=new Set<string>();return value.slice(0,100).flatMap((v,i)=>{if(!v||typeof v!=='object')return [];const id=text(v.id,100)||`media-${i}`;if(seen.has(id))return [];seen.add(id);
+     const kind:LabMediaKind=v.kind==='video'||v.kind==='nodes'?v.kind:'image';const layout=v.layout==='wide'||v.layout==='square'||v.layout==='portrait'?v.layout:'auto';
+-    return [{id,name:text(v.name,120),category:text(v.category,80),description:text(v.description,3000),kind,image:labMediaUrl(v.image),video:labMediaUrl(v.video),poster:labMediaUrl(v.poster),graphImage:labMediaUrl(v.graphImage),graph:typeof v.graph==='string'?v.graph.slice(0,16000):'',layout,visible:v.visible===true}];});
++    return [{id,name:text(v.name,120),category:text(v.category,80),description:text(v.description,3000),kind,image:labMediaUrl(v.image),video:labMediaUrl(v.video),poster:labMediaUrl(v.poster),graphImage:labMediaUrl(v.graphImage),graph:typeof v.graph==='string'?v.graph.slice(0,16000):'',tools:text(v.tools,240),notes:text(v.notes,6000),gallery:labGallery(v.gallery).join('\n'),layout,visible:v.visible===true}];});
+ }
+ export function visibleLabMedia(value:unknown){return normalizeLabMedia(value).filter(m=>m.visible&&m.name&&(m.kind==='image'?m.image:m.kind==='video'?m.video:parseGraph(m.graph)||m.graphImage||m.image||m.video));}
++
++/** Permanent public routes use asset IDs, not editable titles. Hash only IDs that cannot safely form a URL segment. */
++export function labEntryPath(kind:'model'|'media',id:string):string {
++  if(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)&&id.length<=100)return `/lab/${kind}-id-${id}`;
++  let hash=14695981039346656037n;
++  for(const byte of new TextEncoder().encode(id))hash=BigInt.asUintN(64,(hash^BigInt(byte))*1099511628211n);
++  return `/lab/${kind}-key-${hash.toString(16).padStart(16,'0')}`;
++}
++export const labKindLabels={model:'3D / CGI',image:'Image / render',video:'Motion / video',nodes:'Node experiment'} as const;
++export type LabPageModel={id:string;name:string;category:string;description:string;poster?:string;labLayout?:string;tools?:string;notes?:string;gallery?:string};
++export type LabPageEntry<M extends LabPageModel=LabPageModel>={path:string;id:string;name:string;category:string;description:string;poster:string;layout:string;kind:'model'|LabMediaKind;model?:M;media?:LabMedia;tools:string;notes:string;gallery:string[]};
++export function labGallery(value:unknown):string[]{return [...new Set(text(value,24000).split(/\r?\n/).map(labMediaUrl).filter(Boolean))].slice(0,12);}
++export function validLabModelUrl(value:unknown):boolean {
++  if(typeof value!=='string')return false;
++  const s=value.trim();if(!/^https?:\/\//i.test(s)&&!/^\/(?!\/)/.test(s))return false;
++  try{const u=new URL(s,'https://local.invalid');return /^https?:$/.test(u.protocol)&&!u.username&&!u.password&&/\.glb$/i.test(u.pathname);}catch{return false;}
++}
++export function bundledLabName(path:string):string {return path.split('/').pop()!.replace(/\.glb$/i,'').replace(/[-_]+/g,' ').replace(/^cam$/i,'Camera').replace(/\b\w/g,c=>c.toUpperCase());}
++/** Match CMS merge and getLabModels for the Node-only SEO generator. Bundled metadata is supplied separately. */
++export function customLabPageModels(value:unknown):LabPageModel[]{
++  if(!Array.isArray(value))return [];
++  return value.filter(m=>m&&typeof m==='object').flatMap((m,i)=>m.visible===true&&typeof m.name==='string'&&m.name.trim()&&validLabModelUrl(m.url)?[{id:`custom:${typeof m.id==='string'&&m.id?m.id:`lab-${i}`}`,name:m.name,category:typeof m.category==='string'?m.category:'',description:typeof m.description==='string'?m.description:'',poster:labMediaUrl(m.poster),tools:text(m.tools,240),notes:text(m.notes,6000),gallery:text(m.gallery,24000)}]:[]);
++}
++export function labPageEntries<M extends LabPageModel>(models:readonly M[],media:unknown):LabPageEntry<M>[] {
++  const entries:LabPageEntry<M>[]=[...models.map(m=>({path:labEntryPath('model',m.id),id:m.id,name:m.name,category:m.category,description:m.description,poster:labMediaUrl(m.poster),layout:m.labLayout||'auto',kind:'model' as const,model:m,tools:text(m.tools,240),notes:text(m.notes,6000),gallery:labGallery(m.gallery)})),...visibleLabMedia(media).map(m=>({path:labEntryPath('media',m.id),id:`media:${m.id}`,name:m.name,category:m.category,description:m.description,poster:m.poster||m.image||m.graphImage,layout:m.layout,kind:m.kind,media:m,tools:text(m.tools,240),notes:text(m.notes,6000),gallery:labGallery(m.gallery)}))];
++  const seen=new Set<string>();return entries.filter(e=>{if(seen.has(e.path))return false;seen.add(e.path);return true;});
++}
+diff --git a/src/navConfig.ts b/src/navConfig.ts
+index f83dc65..7bb1794 100644
+--- a/src/navConfig.ts
++++ b/src/navConfig.ts
+@@ -20,7 +20,7 @@ export const NAV_TARGETS: readonly { target: string; label: string; group: NavGr
+   { target: "process", label: "Process", group: "Services", anchor: "process" },
+   { target: "testimonials", label: "Testimonials", group: "Services", anchor: "testimonials" },
+   { target: "faq", label: "FAQ", group: "Services", anchor: "faq" },
+-  { target: "playground", label: "Creative Lab", group: "Explore", anchor: "playground" },
++  { target: "playground", label: "Creative Lab", group: "Explore", anchor: "playground", href: "/lab" },
+   { target: "toolkit", label: "Creative toolkit", group: "Explore", anchor: "toolkit" },
+   { target: "blog", label: "Insights & articles", group: "Explore", anchor: "blog", href: "/blog" },
+   { target: "exhibition", label: "Virtual exhibition", group: "Explore", anchor: "exhibition", href: "/exhibition" },
+diff --git a/src/sitemap.ts b/src/sitemap.ts
+index 33d7845..5bf1268 100644
+--- a/src/sitemap.ts
++++ b/src/sitemap.ts
+@@ -1,3 +1,4 @@
++import {labPageEntries,customLabPageModels,type LabPageModel} from "./labExperiments";
+ import { isAcademicWork } from "./workClassification";
+ import { commercialPath, pageKinds, publicPages } from "./commercialConfig";
+ import { projectPath } from "./projectRoutes";
+@@ -6,6 +7,8 @@ import { absoluteUrl, canonicalUrl, siteOrigin, validCanonicalOrigin } from "./s
+ export type SitemapContent = {
+   seo: { siteUrl: string };
+   commercial?: unknown;
++  labMedia?: unknown;
++  labModels?: unknown;
+   sections?: { id: string; show: boolean }[];
+   works: { visible: boolean; category?: string; caseStudyEnabled?: boolean; slug?: string; image?: string }[];
+ };
+@@ -14,7 +17,7 @@ const slugOk = (value: string | undefined): value is string => !!value && /^[a-z
+ const xml = (value: string) => value.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c]!));
+ 
+ /** Input must be the published content and the public posts endpoint, never the editor draft. */
+-export function buildSitemap(content: SitemapContent, posts: SitemapPost[], now = Date.now()) {
++export function buildSitemap(content: SitemapContent, posts: SitemapPost[], now = Date.now(), models: LabPageModel[] = customLabPageModels(content.labModels)) {
+   if (!validCanonicalOrigin(content.seo.siteUrl)) throw new Error("Set and publish a valid HTTPS site origin before exporting the sitemap.");
+   const origin = siteOrigin(content.seo.siteUrl);
+   const entries = new Map<string, { image?: string; lastmod?: string; video?: { title:string; description:string; thumbnail:string; src:string; player:boolean } }>();
+@@ -30,6 +33,7 @@ export function buildSitemap(content: SitemapContent, posts: SitemapPost[], now
+   for (const work of content.works) {
+     if (work.visible && !isAcademicWork(work) && work.caseStudyEnabled !== false && slugOk(work.slug)) add(projectPath(work.slug), work.image);
+   }
++  if(content.sections?.some(s=>s.id==="playground"&&s.show)){const experiments=labPageEntries(models,content.labMedia);if(experiments.length)add("/lab");for(const e of experiments)add(e.path,e.poster);}
+   const commercial = publicPages(content.commercial);
+   for (const kind of pageKinds) if (commercial.some(p=>p.kind===kind)) add(`/${kind}`);
+   for (const page of commercial) {
+diff --git a/tests/experiment-pages.test.mjs b/tests/experiment-pages.test.mjs
+new file mode 100644
+index 0000000..c324274
+--- /dev/null
++++ b/tests/experiment-pages.test.mjs
+@@ -0,0 +1,17 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {mkdtempSync,copyFileSync,writeFileSync,readFileSync,existsSync,rmSync} from 'node:fs';
++import {tmpdir} from 'node:os';
++import {join} from 'node:path';
++import {spawnSync} from 'node:child_process';
++import {labEntryPath,labPageEntries,labGallery,customLabPageModels,bundledLabName,geometryExample} from '../src/labExperiments.ts';
++const model={id:'a',name:'Model',category:'CGI',description:'Render',visible:true,url:'/model.glb',poster:'/poster.webp'};
++const media={id:'node-study',name:'Node study',kind:'nodes',description:'<script>untrusted</script>',category:'Motion',graph:geometryExample('wave'),visible:true,image:'/output.webp',video:'/output.mp4',graphImage:'/nodes.webp',tools:'Blender',notes:'Technical note',gallery:'/extra.webp\nhttps://example.com/extra2.webp'};
++test('stable safe paths and separate model/media namespaces',()=>{for(const id of ['my-study','custom:123','bundled:./assets/models/foo/bar.glb','../<script>','සිංහල','x'.repeat(500)]){for(const k of ['model','media'])assert.match(labEntryPath(k,id),/^\/lab\/[a-z0-9-]+$/);assert.notEqual(labEntryPath('model',id),labEntryPath('media',id));}assert.notEqual(labEntryPath('media','a'),labEntryPath('media','b'));assert.equal(labPageEntries([],[media])[0].path,labPageEntries([],[{...media,name:'Renamed'}])[0].path);});
++test('published entry selection and duplicate IDs',()=>{const models=customLabPageModels([model,{...model,id:'draft',visible:false},{...model,id:'bad',url:'javascript:bad'},{...model,id:'a'}]);const entries=labPageEntries(models,[media,{...media,id:'hidden',visible:false},{...media,id:'broken',graph:'',image:'',video:'',graphImage:''},media]);assert.equal(entries.length,2);assert.equal(entries[0].path,labEntryPath('model','custom:a'));assert.equal(entries[1].path,labEntryPath('media','node-study'));});
++test('model metadata normalization mirrors runtime fallback IDs',()=>{assert.equal(customLabPageModels([null,{...model,id:''}])[0].id,'custom:lab-0');assert.equal(bundledLabName('./assets/models/cam.glb'),'Camera');});
++test('gallery normalized and bounded',()=>{assert.deepEqual(labGallery('/a.webp\n/a.webp\n//evil.example/image\njavascript:alert(1)\nhttp://bad.test/a\nhttps://example.com/b.webp'),['/a.webp','https://example.com/b.webp']);assert.equal(labGallery(Array.from({length:30},(_,i)=>`/${i}.webp`).join('\n')).length,12);assert.equal(labPageEntries([],[media])[0].notes,'Technical note');});
++function build(enabled,bundled=true){const dir=mkdtempSync(join(tmpdir(),'lab-seo-'));try{copyFileSync('index.html',join(dir,'index.html'));writeFileSync(join(dir,'snapshot.json'),JSON.stringify({content:{seo:{siteUrl:'https://example.com',title:'Portfolio',description:'Portfolio',ogImage:'/cover.webp'},hero:{first:'Test',last:'Artist'},works:[],sections:[{id:'playground',show:enabled}],labIncludeBundled:bundled,labModels:[model,{...model,id:'draft',name:'PRIVATE_DRAFT',visible:false}],labMedia:[media,{...media,id:'hidden',name:'PRIVATE_MEDIA',visible:false}]},posts:[]}));const r=spawnSync(process.execPath,['--experimental-strip-types','scripts/prerender-seo.mjs','--snapshot',join(dir,'snapshot.json')],{encoding:'utf8',env:{...process.env,SEO_OUT_DIR:dir}});assert.equal(r.status,0,r.stderr);const read=p=>readFileSync(join(dir,p),'utf8');const file=labEntryPath('media',media.id).slice(1)+'.html',modelFile=labEntryPath('model','custom:a').slice(1)+'.html',bundledFile=labEntryPath('model','bundled:./assets/models/cam.glb').slice(1)+'.html';const sitemap=read('sitemap.xml');if(enabled){assert.ok(existsSync(join(dir,'lab.html')));assert.ok(existsSync(join(dir,modelFile)));assert.equal(existsSync(join(dir,bundledFile)),bundled);const html=read(file);assert.match(html,/Technical note/);assert.match(html,/&lt;script&gt;untrusted&lt;\/script&gt;/);assert.ok(!html.includes('<script>untrusted</script>'));assert.match(html,/CreativeWork/);assert.match(html,/output\.mp4/);assert.match(html,/extra2\.webp/);assert.ok(html.includes('https://example.com'+labEntryPath('media',media.id)));assert.ok(sitemap.includes(labEntryPath('media',media.id)));assert.ok(read('llms.txt').includes(labEntryPath('media',media.id)));assert.ok(read('index.html').includes(labEntryPath('media',media.id)));}else{assert.ok(!existsSync(join(dir,'lab.html')));assert.ok(!existsSync(join(dir,file)));assert.ok(!sitemap.includes('/lab/'));}assert.ok(!sitemap.includes(labEntryPath('media','hidden')));assert.ok(!sitemap.includes(labEntryPath('model','custom:draft')));assert.ok(!read('index.html').includes('PRIVATE_MEDIA'));}finally{rmSync(dir,{recursive:true,force:true});}}
++test('offline SEO generates public HTML, metadata, sitemap and bundled model routes',()=>build(true));
++test('disabled lab excluded from static HTML and sitemap',()=>build(false));
++test('bundled model preference respected',()=>build(true,false));

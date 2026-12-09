@@ -20,7 +20,7 @@ export const NAV_TARGETS: readonly { target: string; label: string; group: NavGr
   { target: "process", label: "Process", group: "Services", anchor: "process" },
   { target: "testimonials", label: "Testimonials", group: "Services", anchor: "testimonials" },
   { target: "faq", label: "FAQ", group: "Services", anchor: "faq" },
-  { target: "playground", label: "3D Lab", group: "Explore", anchor: "playground" },
+  { target: "playground", label: "Creative Lab", group: "Explore", anchor: "playground", href: "/lab" },
   { target: "toolkit", label: "Creative toolkit", group: "Explore", anchor: "toolkit" },
   { target: "blog", label: "Insights & articles", group: "Explore", anchor: "blog", href: "/blog" },
   { target: "exhibition", label: "Virtual exhibition", group: "Explore", anchor: "exhibition", href: "/exhibition" },
@@ -53,7 +53,7 @@ export function normalizeNavigation(raw: unknown): NavigationSettings {
       const base = fallback.items.find((x) => x.target === item.target);
       if (!base) continue;
       used.add(base.target);
-      items.push({ target: base.target, label: typeof item.label === "string" ? item.label.trim().slice(0, 48) || base.label : base.label,
+      items.push({ target: base.target, label: item.target === "playground" && item.label === "3D Lab" ? base.label : typeof item.label === "string" ? item.label.trim().slice(0, 48) || base.label : base.label,
         group: NAV_GROUPS.includes(item.group) ? item.group : base.group,
         visible: typeof item.visible === "boolean" ? item.visible : true });
     }

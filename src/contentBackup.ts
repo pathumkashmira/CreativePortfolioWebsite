@@ -17,7 +17,7 @@ export function parseBackup(raw:string):Content {
   const doc:unknown=JSON.parse(raw);
   if(!object(doc)||doc.format!==BACKUP_FORMAT||!object(doc.content)) throw new Error("Choose a portfolio content backup JSON file.");
   const data=doc.content;
-  for(const k of Object.keys(defaultContent)) if(!Object.prototype.hasOwnProperty.call(data,k)) throw new Error(`Backup missing ${k}`);
+  for(const k of Object.keys(defaultContent)) if(k!=="labMedia"&&!Object.prototype.hasOwnProperty.call(data,k)) throw new Error(`Backup missing ${k}`);
   for(const k of ["__proto__","constructor","prototype"]) if(Object.prototype.hasOwnProperty.call(data,k)) throw new Error("Invalid backup key");
   validate(data,defaultContent,"content");
   const fields:Record<string,string[]>={works:["title","year","description","polygons","renderer","image","category","visible","featured"],categories:["id","name","description","layout"],sections:["id","label","title","accent","intro","show"],tools:["name","use"],ventures:["name","subtitle","description","period","video"],links:["label","url"],collaborations:["name","relationship","description","logo","logoBackground","website","visible"],testimonials:["name"],labModels:["name"]};

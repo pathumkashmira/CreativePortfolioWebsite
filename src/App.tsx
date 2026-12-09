@@ -17,7 +17,9 @@ import { publicNavigationTargets } from "./publicNavigation";
 import { FeatureDiscovery, ExperiencesPage } from "./FeatureDiscovery";
 import { MotionProvider, useReducedMotion } from "./Motion";
 import { ResourceCards, ResourceFooterLinks } from "./Resources";
-import Playground from "./Playground";
+import CreativeLab from "./CreativeLab";
+import ExperimentPages from "./ExperimentPages";
+import {visibleLabMedia} from "./labExperiments";
 import { getLabModels } from "./LabModels";
 import { heroAssetAllowed } from "./sceneAssetPolicy";
 import { TestimonialGrid, visibleTestimonials } from "./Testimonials";
@@ -496,7 +498,7 @@ function Site() {
   const sections = c.sections.filter((x) => x.show
     && (x.id !== "clients" || visibleCollaborations(c.collaborations).length > 0)
     && (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0)
-    && (x.id !== "playground" || labModels.length > 0));
+    && (x.id !== "playground" || labModels.length > 0 || visibleLabMedia(c.labMedia).length > 0));
   const num = (id: string) => String(sections.findIndex((x) => x.id === id) + 1).padStart(2, "0");
   const navigationTargets = publicNavigationTargets(c);
 
@@ -869,7 +871,7 @@ function Site() {
     playground: (s) => (
       <section id="playground" key={s.id} className="mx-auto max-w-[1500px] scroll-mt-24 px-5 py-20 md:px-10 md:py-28">
         <SectionHead n={num(s.id)} s={s} />
-        <Playground accent={c.theme.accent} models={labModels} />
+        <CreativeLab accent={c.theme.accent} models={labModels} media={c.labMedia} />
       </section>
     ),
     testimonials: (s) => (
@@ -1200,10 +1202,11 @@ export default function App() {
   if (pathname.startsWith("/blog/")) { try { slug = decodeURIComponent(pathname.slice(6)); } catch { slug = pathname.slice(6); } }
   const project = projectSlugFromPath(path);
   const commercialRoute = parseCommercialPath(pathname);
-  const publicBackdrop = !admin && pathname !== "/client-portal" && !commercialRoute && pathname !== "/product-studio";
+  const labRoute = pathname === "/lab" || pathname.startsWith("/lab/");
+  const publicBackdrop = !labRoute && !admin && pathname !== "/client-portal" && !commercialRoute && pathname !== "/product-studio";
   const page = admin ? (
     <AdminMeta><Admin /></AdminMeta>
-  ) : commercialRoute ? <CommercialPageRoute {...commercialRoute} /> : pathname === "/product-studio" ? <ProductStudioPage /> : project !== null ? (
+  ) : labRoute ? <ExperimentPages key={pathname} pathname={pathname} /> : commercialRoute ? <CommercialPageRoute {...commercialRoute} /> : pathname === "/product-studio" ? <ProductStudioPage /> : project !== null ? (
     <CaseStudy key={project} slug={project} />
   ) : pathname === "/experiences" ? (
     <ExperiencesPage />
