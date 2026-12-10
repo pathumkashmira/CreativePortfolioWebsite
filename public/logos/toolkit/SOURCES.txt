@@ -1,0 +1,12 @@
+Toolkit brand references (not endorsements or certification badges).
+Devicon v2.17.0 (MIT): https://github.com/devicons/devicon/tree/v2.17.0
+Simple Icons 11.15.0 (CC0; individual trademark rights may apply): https://github.com/simple-icons/simple-icons/tree/11.15.0
+blender: https://raw.githubusercontent.com/devicons/devicon/v2.17.0/icons/blender/blender-original.svg
+photoshop: https://raw.githubusercontent.com/devicons/devicon/v2.17.0/icons/photoshop/photoshop-original.svg
+illustrator: https://raw.githubusercontent.com/devicons/devicon/v2.17.0/icons/illustrator/illustrator-original.svg
+figma: https://raw.githubusercontent.com/devicons/devicon/v2.17.0/icons/figma/figma-original.svg
+threejs: https://raw.githubusercontent.com/devicons/devicon/v2.17.0/icons/threejs/threejs-original.svg
+aws: https://raw.githubusercontent.com/devicons/devicon/v2.17.0/icons/amazonwebservices/amazonwebservices-original-wordmark.svg
+excel: https://raw.githubusercontent.com/simple-icons/simple-icons/11.15.0/icons/microsoftexcel.svg
+coreldraw: https://raw.githubusercontent.com/simple-icons/simple-icons/11.15.0/icons/coreldraw.svg
+University and CA institution marks can be supplied in the CMS; no official emblems are fabricated.

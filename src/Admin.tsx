@@ -1134,8 +1134,9 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
                 ] },
               ]} items={draft.tools.map((tool) => ({ ...tool, category: toolGroup(tool), logo: tool.logo ?? "", logoBackground: tool.logoBackground ?? "transparent" }))} make={() => ({ name: "New tool", category: "3D & CGI", use: "", logo: "", logoBackground: "transparent" })} noun="tool" onChange={p("tools")} titleOf={(x) => x.name} />
             </Card>
-            <Card title="Academic & business foundation">
-              <ListEditor {...tk} fields={[{ key: "label", label: "Label" }, { key: "text", label: "Details", type: "textarea", wide: true }]} items={draft.education} make={() => ({ label: "Education", text: "" })} noun="entry" onChange={p("education")} titleOf={(x) => `${x.label}: ${x.text}`} />
+            <Card title="Academic & professional foundations">
+              <p className="mb-4 text-sm text-white/60">Add education and training entries, an institution name and an authorized institution logo. Use separate entries for individual custom logos. Existing training text remains supported.</p>
+              <ListEditor<Content["education"][number]> {...tk} fields={[{ key: "label", label: "Type / status" }, { key: "institution", label: "Institution / organization" }, { key: "text", label: "Credential details", type: "textarea", wide: true }, { key: "logo", label: "Institution logo", type: "image", wide: true, hint: "Upload an authorized transparent PNG/WebP or provide an image URL" }, { key: "logoBackground", label: "Logo background", type: "select", options: ["transparent", "light", "dark"] }]} items={draft.education} make={() => ({ label: "Education", text: "", institution: "", logo: "", logoBackground: "transparent" })} noun="entry" onChange={p("education")} titleOf={(x) => `${x.institution || x.label}: ${x.text}`} />
             </Card>
           </div>
         );

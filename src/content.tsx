@@ -43,6 +43,7 @@ export const TOOL_GROUPS = [
   "Other tools",
 ] as const;
 export type ToolGroup = (typeof TOOL_GROUPS)[number];
+export type EducationEntry = { label: string; text: string; institution?: string; logo?: string; logoBackground?: "transparent" | "light" | "dark" };
 export type StudioTool = {
   name: string;
   use: string;
@@ -240,7 +241,7 @@ export type Content = {
     showFilxyStats?: boolean;
   }[];
   aboutFacts: { label: string; value: string }[];
-  education: { label: string; text: string }[];
+  education: EducationEntry[];
   contact: { kicker: string; headline1: string; headlineOutline: string; headline2: string };
   footerNote: string;
   links: { label: string; url: string; handle?: string }[];
@@ -449,11 +450,11 @@ export const defaultContent: Content = {
     },
     {
       id: "toolkit",
-      label: "Creative toolkit",
-      title: "Powered by technology.",
-      accent: "Driven by creativity.",
+      label: "Toolkit & credentials",
+      title: "Built with technology.",
+      accent: "Refined through practice.",
       intro:
-        "A multidisciplinary toolkit for 3D production, visual design, AI-assisted filmmaking and creative development. I combine creative tools and technical workflows to turn ideas into digital experiences.",
+        "My toolkit spans 3D production, visual design and interactive creative development. Academic study and professional learning strengthen the strategy, structure and execution behind my work.",
       show: true,
     },
     {
@@ -1043,6 +1044,16 @@ function merge(saved: Partial<Content> | null): Content {
       savedSecs.splice(Math.min(i, savedSecs.length), 0, d);
   });
   out.sections = (savedSecs.length ? savedSecs : defaultContent.sections).map(s => s.id === "archive" && s.intro === "Studio renders, university days, everyday moments and academic milestones. Each chapter has its own rhythm. Open any piece for photos, video and the story behind it." ? { ...s, intro: "Studio renders, commercial projects and creative explorations. Open any piece for photos, video and the story behind it." } : s);
+  // Refresh the previous toolkit heading without replacing independently edited CMS copy.
+  out.sections = out.sections.map(s => {
+    if (s.id !== "toolkit" || s.title !== "Powered by technology." || s.accent !== "Driven by creativity.") return s;
+    const next = defaultContent.sections.find(x => x.id === "toolkit")!;
+    const legacyIntro = [
+      "A multidisciplinary toolkit for 3D production, visual design, AI-assisted filmmaking and creative development. I combine creative tools and technical workflows to turn ideas into digital experiences.",
+      "A multidisciplinary toolkit combining 3D production, visual design, AI powered filmmaking and creative development. I integrate artistic expertise with emerging technologies to build efficient workflows and meaningful digital experiences.",
+    ];
+    return { ...s, label: s.label === "Creative toolkit" ? next.label : s.label, title: next.title, accent: next.accent, intro: legacyIntro.includes(s.intro.trim()) ? next.intro : s.intro };
+  });
   out.sections = out.sections.map(s => s.id === "playground" ? {...s, label:s.label === "3D Lab" ? "Creative Lab" : s.label, title:s.title === "Explore in 3D." ? "Inside the experiment." : s.title, intro:s.intro === "An interactive look at the geometry behind the final image. Rotate, zoom and switch rendering modes to explore the models in real time." ? defaultContent.sections.find(x=>x.id==="playground")!.intro : s.intro} : s);
   out.films = saved.films ?? [];
   out.filmKinds = saved.filmKinds?.length ? saved.filmKinds : defaultContent.filmKinds;

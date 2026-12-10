@@ -52,6 +52,7 @@ import {
   TOOL_GROUPS,
   toolGroup,
   type StudioTool,
+  type EducationEntry,
   type Section,
   type Work,
 } from "./content";
@@ -419,73 +420,64 @@ function Gallery({ n, s }: { n: string; s: Section }) {
   );
 }
 
-function ToolLogo({ tool }: { tool: StudioTool }) {
+// Bundled brand marks are used only when the CMS has no custom logo.
+function defaultToolLogo(name: string): { src: string; light?: boolean } | undefined {
+  const n = name.trim().toLowerCase();
+  const base = "/logos/toolkit/";
+  if (/^blender(?:\s|$)/.test(n)) return { src: base + "blender.svg" };
+  if (/^(?:adobe\s+)?photoshop\b/.test(n)) return { src: base + "photoshop.svg" };
+  if (/^(?:adobe\s+)?illustrator\b/.test(n)) return { src: base + "illustrator.svg" };
+  if (/^coreldraw\b/.test(n)) return { src: base + "coreldraw.svg" };
+  if (/^figma\b/.test(n)) return { src: base + "figma.svg" };
+  if (/^three\.js\b|^three\.js\s*\/|^webgl$/.test(n)) return { src: base + "threejs.svg", light: true };
+  if (/^aws\b|^amazon web services\b/.test(n)) return { src: base + "aws.svg", light: true };
+  if (/^(?:microsoft\s+)?excel\b|^work smarter with microsoft excel\b/.test(n)) return { src: base + "excel.svg" };
+  return undefined;
+}
+
+function ToolLogo({ tool, large = false, initials: customInitials }: { tool: StudioTool; large?: boolean; initials?: string }) {
+  const fallback = defaultToolLogo(tool.name);
+  const src = tool.logo?.trim() || fallback?.src || "";
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [tool.logo]);
-  const initials =
-    tool.name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((word) => word[0])
-      .join("")
-      .toUpperCase() || "?";
-  const background =
-    tool.logoBackground === "light"
-      ? "bg-white"
-      : tool.logoBackground === "dark"
-        ? "bg-black"
-        : "bg-white/[0.04]";
+  useEffect(() => setFailed(false), [src]);
+  const initials = customInitials || tool.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase() || "?";
+  const light = tool.logoBackground === "light" || (!tool.logo?.trim() && fallback?.light);
+  const background = light ? "bg-white" : tool.logoBackground === "dark" ? "bg-black" : "bg-white/[0.04]";
   return (
-    <div
-      className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/10 p-2.5 ${background}`}
-    >
-      {tool.logo && !failed ? (
-        <img
-          alt=""
-          className="h-full w-full object-contain"
-          decoding="async"
-          loading="lazy"
-          onError={() => setFailed(true)}
-          src={tool.logo}
-        />
+    <div className={`flex shrink-0 items-center justify-center rounded-xl border border-white/10 ${large ? "h-16 w-16 p-2.5 sm:h-20 sm:w-20 sm:p-3" : "h-11 w-11 p-2 sm:h-12 sm:w-12"} ${background}`}>
+      {src && !failed ? (
+        <img alt="" className="h-full w-full object-contain" decoding="async" loading="lazy" onError={() => setFailed(true)} src={src} />
       ) : (
-        <span
-          aria-hidden="true"
-          className={`font-mono text-base font-bold ${tool.logoBackground === "light" ? "text-black" : "text-acid"}`}
-        >
-          {initials}
-        </span>
+        <span aria-hidden="true" className={`font-mono text-sm font-bold ${light ? "text-black" : "text-acid"}`}>{initials}</span>
       )}
     </div>
   );
 }
 
 function ToolTile({ tool }: { tool: StudioTool }) {
-  const move = (e: React.PointerEvent<HTMLDivElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
-    e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
-  };
   return (
-    <div
-      className="tool-tile group relative h-full overflow-hidden rounded-2xl border border-white/10 bg-panel/80 p-4 transition-all duration-300 hover:-translate-y-1 hover:border-acid/50 sm:p-5"
-      onPointerMove={move}
-    >
-      <div className="tool-glow pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-      <div className="relative flex items-center gap-4">
-        <ToolLogo tool={tool} />
-        <div className="min-w-0">
-          <h3 className="break-words text-base font-semibold leading-tight sm:text-lg">
-            {tool.name}
-          </h3>
-          {tool.use && (
-            <p className="mt-1.5 break-words text-sm leading-relaxed text-white/60">{tool.use}</p>
-          )}
-        </div>
+    <article className="group flex min-w-0 items-start gap-3 rounded-xl border border-white/10 bg-panel/70 p-3 transition-colors hover:border-acid/50 sm:p-4">
+      <ToolLogo tool={tool} />
+      <div className="min-w-0 flex-1 self-center">
+        <h4 className="break-words text-sm font-semibold leading-snug sm:text-base">{tool.name}</h4>
+        {tool.use && <p className="mt-1 break-words text-xs leading-relaxed text-white/65 sm:text-sm">{tool.use}</p>}
       </div>
-    </div>
+    </article>
   );
+}
+
+function credentialCards(entries: EducationEntry[]) {
+  return entries.filter(e => e.text?.trim()).flatMap(e => {
+    // Only split the existing compact training list when there is no explicit institution or logo.
+    const details = e.text.trim();
+    const chunks = !e.institution && !e.logo && /^training$/i.test(e.label) ? details.split(/\s+·\s+/).filter(Boolean) : [details];
+    return chunks.map(text => {
+      const inferred = /University of Ruhuna/i.test(text) ? "University of Ruhuna" : /Chartered Accountancy|ICASL|CA Sri Lanka/i.test(text) ? "CA Sri Lanka" : /^AWS\b/i.test(text) ? "Amazon Web Services" : /\bExcel\b/i.test(text) ? "Microsoft Excel" : "";
+      const name = e.institution?.trim() || inferred || e.label || "Professional development";
+      const initials = inferred === "University of Ruhuna" ? "UOR" : inferred === "CA Sri Lanka" ? "CA" : undefined;
+      return { ...e, text, name, initials };
+    });
+  });
 }
 
 function ScrollText({ text, compact = false }: { text: string; compact?: boolean }) {
@@ -979,58 +971,61 @@ function Site() {
         </div>
       </section>
     ),
-    toolkit: (s) => (
-      <section
-        className="mx-auto max-w-[1500px] px-5 py-28 md:px-10 md:py-40"
-        id="toolkit"
-        key={s.id}
-      >
-        <div className="grid gap-12 lg:grid-cols-[0.7fr_1.3fr] lg:gap-16">
-          <div className="lg:sticky lg:top-28 lg:self-start">
-            <SectionHead n={num(s.id)} s={s} />
-            {c.education.length > 0 && (
-              <div className="mt-10 border-t border-white/10 pt-8">
-                <h3 className="font-mono text-xs uppercase tracking-widest text-acid">
-                  Academic &amp; business foundation
-                </h3>
-                <div className="mt-5 grid gap-4">
-                  {c.education.map((e, i) => (
-                    <div className="border-l border-acid/40 pl-4" key={i}>
-                      <p className="font-mono text-[10px] uppercase tracking-widest text-white/45">
-                        {e.label}
-                      </p>
-                      <p className="mt-1 text-sm leading-relaxed text-white/75">{e.text}</p>
-                    </div>
-                  ))}
+    toolkit: (s) => {
+      const credentials = credentialCards(c.education);
+      const groups = TOOL_GROUPS.map(group => ({ group, tools: c.tools.filter(tool => toolGroup(tool) === group) })).filter(item => item.tools.length);
+      return (
+        <section className="mx-auto max-w-[1500px] px-5 py-24 md:px-10 md:py-36" id="toolkit" key={s.id}>
+          <div className="grid min-w-0 items-start gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
+            <div className="min-w-0">
+              <SectionHead n={num(s.id)} s={s} />
+              {groups.length > 0 && (
+                <div className="mt-8 flex flex-wrap gap-2 border-t border-white/10 pt-6">
+                  {groups.map(({group}) => <span key={group} className="rounded-full border border-white/15 px-3 py-2 font-mono text-[10px] uppercase tracking-wider text-white/70">{group}</span>)}
                 </div>
-              </div>
-            )}
-          </div>
-          <div className="grid min-w-0 gap-8">
-            {TOOL_GROUPS.map((group) => {
-              const tools = c.tools.filter((tool) => toolGroup(tool) === group);
-              if (!tools.length) return null;
-              return (
-                <div key={group}>
-                  <h3 className="mb-4 flex items-center gap-3 font-mono text-xs uppercase tracking-widest text-acid">
-                    <span className="h-px w-6 shrink-0 bg-acid/60" />
-                    {group}
-                    <span className="ml-auto text-white/45">
-                      {String(tools.length).padStart(2, "0")}
-                    </span>
+              )}
+            </div>
+            <div className="grid min-w-0 gap-5">
+              {groups.map(({group, tools}) => (
+                <div className="rounded-2xl border border-white/10 bg-panel/40 p-3 sm:p-5" key={group}>
+                  <h3 className="mb-4 flex min-w-0 items-center gap-3 font-mono text-[11px] uppercase tracking-widest text-acid">
+                    <span className="h-px w-5 shrink-0 bg-acid/60" />
+                    <span className="min-w-0 break-words">{group}</span>
+                    <span aria-label={tools.length + " tools"} className="ml-auto shrink-0 text-white/50">{String(tools.length).padStart(2, "0")}</span>
                   </h3>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {tools.map((tool, i) => (
-                      <ToolTile key={`${tool.name}-${i}`} tool={tool} />
-                    ))}
+                  <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                    {tools.map((tool, i) => <ToolTile key={tool.name + "-" + i} tool={tool} />)}
                   </div>
                 </div>
-              );
-            })}
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
-    ),
+          {credentials.length > 0 && (
+            <div className="mt-14 border-t border-white/15 pt-10 md:mt-20 md:pt-12">
+              <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-acid">Learning &amp; professional development</p>
+                  <h3 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">Academic &amp; professional foundations.</h3>
+                  <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/65">Education and training that complement my creative practice.</p>
+                </div>
+              </div>
+              <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {credentials.map((entry, i) => (
+                  <article key={entry.name + "-" + i} className="flex min-w-0 items-center gap-4 rounded-2xl border border-white/10 bg-panel/65 p-4 transition-colors hover:border-acid/40 sm:p-5">
+                    <ToolLogo tool={{ name: entry.name, use: "", logo: entry.logo, logoBackground: entry.logoBackground }} large initials={entry.initials} />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-mono text-[10px] uppercase tracking-widest text-acid">{entry.label}</p>
+                      <h4 className="mt-1 break-words text-base font-semibold leading-snug">{entry.name}</h4>
+                      <p className="mt-1 break-words text-sm leading-relaxed text-white/65">{entry.text}</p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      );
+    },
     capabilities: (s) => (
       <section
         className="mx-auto max-w-[1500px] px-5 py-28 md:px-10 md:py-40"
