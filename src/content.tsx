@@ -265,7 +265,7 @@ export type Content = {
   servicesNote: string;
   faqs: { question: string; answer: string }[];
   articles: { date: string; title: string; readTime: string; url: string }[];
-  journey: { period: string; role: string; org: string; url?: string; details?: string }[];
+  journey: { period: string; role: string; org: string; url?: string; details?: string; logo?: string; logoBackground?: "transparent" | "light" | "dark" }[];
   tools: StudioTool[];
   seo: { title: string; description: string; keywords: string; ogImage: string; siteUrl: string };
 };

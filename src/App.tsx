@@ -1,4 +1,5 @@
 import { isAcademicWork } from "./workClassification";
+import { publicUrl } from "./creativeConfig";
 import { parseCommercialPath } from "./commercialConfig";
 import CommercialLinks from "./CommercialLinks";
 import { projectSlugFromPath } from "./projectRoutes";
@@ -1149,55 +1150,44 @@ function Site() {
       </section>
     ),
     journey: (s) => (
-      <section
-        className="mx-auto grid max-w-[1500px] gap-20 border-t border-white/10 px-5 py-28 md:grid-cols-2 md:px-10 md:py-40"
-        id="journey"
-        key={s.id}
-      >
-        <div>
-          <Reveal>
-            <Label n={num(s.id)}>{s.label}</Label>
-          </Reveal>
-          <JourneyExplorer entries={c.journey} />
-        </div>
-        <div>
-          <Reveal>
-            <Label n="">Writing</Label>
-          </Reveal>
-          {c.articles.map(({ date: d, title: t, readTime: m, url }, i) => {
-            const inner = (
-              <>
-                <p className="font-mono text-xs text-white/50">
-                  {d} · {m} read
-                </p>
-                <h3 className="mt-3 flex items-start justify-between gap-6 text-xl font-semibold leading-snug transition-colors group-hover:text-acid md:text-2xl">
-                  {t}
-                  {url && (
-                    <span className="transition-transform group-hover:-translate-y-1 group-hover:translate-x-1">
-                      ↗
-                    </span>
-                  )}
-                </h3>
-              </>
-            );
-            return (
-              <Reveal delay={i * 100} key={t + i}>
-                {url ? (
-                  <a
-                    className="group block border-t border-white/15 py-7 transition-all hover:pl-3"
-                    href={url}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    {inner}
-                  </a>
-                ) : (
-                  <div className="group block border-t border-white/15 py-7">{inner}</div>
-                )}
-              </Reveal>
-            );
-          })}
-          <div className="border-t border-white/15" />
+      <section className="mx-auto max-w-[1500px] border-t border-white/10 px-5 py-24 md:px-10 md:py-36" id="journey" key={s.id}>
+        <Reveal>
+          <SectionHead n={num(s.id)} s={{...s, title:s.title || "Always evolving.", accent:s.accent || "Always creating.", intro:s.intro || "A journey through creative work, entrepreneurship and technology — with notes from the process along the way."}} />
+        </Reveal>
+        <div className="mt-10 grid min-w-0 items-start gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-14">
+          <div className="min-w-0">
+            <div className="mb-6">
+              <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-acid">01 / Career &amp; milestones</p>
+              <h3 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">My professional journey.</h3>
+              <p className="mt-2 text-sm leading-relaxed text-white/65">Roles, ventures and creative experience over time.</p>
+            </div>
+            <JourneyExplorer entries={c.journey} ventures={c.ventures} />
+          </div>
+          <aside className="min-w-0 rounded-3xl border border-white/10 bg-panel/40 p-4 sm:p-7" aria-label="Writing and insights">
+            <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-acid">02 / Writing &amp; insights</p>
+            <h3 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">Notes from the studio.</h3>
+            <p className="mt-2 text-sm leading-relaxed text-white/65">Articles and ideas on creative practice, tools and technology.</p>
+            <div className="mt-6 grid gap-3">
+              {c.articles.filter(a=>a.title?.trim()).map(({date,title,readTime,url},i)=>{
+                const href=publicUrl(url);
+                const meta=[date,readTime?(/\bread\b/i.test(readTime)?readTime:readTime+" read"):""].filter(Boolean).join(" · ");
+                const inner=(
+                  <>
+                    <div className="flex min-w-0 items-center justify-between gap-3">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-acid">{String(i+1).padStart(2,"0")} / Article</span>
+                      {href&&<span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 text-acid transition-colors group-hover:bg-acid group-hover:text-black">↗</span>}
+                    </div>
+                    <h4 className="mt-3 break-words text-base font-semibold leading-snug sm:text-lg">{title}</h4>
+                    {meta&&<p className="mt-3 break-words font-mono text-[11px] text-white/60">{meta}</p>}
+                    {!href&&<p className="mt-2 text-xs text-white/50">Link not available</p>}
+                  </>
+                );
+                const style="group block min-w-0 rounded-2xl border border-white/10 bg-ink/60 p-4 sm:p-5";
+                return href?<a key={title+i} href={href} target={href.startsWith("https://")?"_blank":undefined} rel="noopener noreferrer" className={style+" transition-colors hover:border-acid/50 focus-visible:outline-2 focus-visible:outline-acid"}>{inner}</a>:<article key={title+i} className={style}>{inner}</article>;
+              })}
+            </div>
+            <a href="/blog" className="mt-6 inline-flex items-center gap-3 rounded-full border border-acid/40 px-5 py-3 text-sm font-semibold text-acid transition-colors hover:bg-acid hover:text-black focus-visible:outline-2 focus-visible:outline-acid">Explore the journal <span aria-hidden="true">→</span></a>
+          </aside>
         </div>
       </section>
     ),

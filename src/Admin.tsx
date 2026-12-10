@@ -1116,7 +1116,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
       case "articles":
         return <ListEditor {...tk} fields={[{ key: "title", label: "Title", wide: true }, { key: "date", label: "Date" }, { key: "readTime", label: "Read time" }, { key: "url", label: "Link URL", wide: true }]} items={draft.articles} make={() => ({ date: "", title: "", readTime: "5 min", url: "" })} noun="article" onChange={p("articles")} titleOf={(x) => x.title} />;
       case "journey":
-        return <ListEditor {...tk} fields={[{ key: "period", label: "Period" }, { key: "role", label: "Role" }, { key: "org", label: "Organization" }, { key: "details", label: "Milestone details", type: "textarea", wide: true }, { key: "url", label: "Organization link (optional)", wide: true }]} items={draft.journey} make={() => ({ period: "", role: "", org: "" })} noun="entry" onChange={p("journey")} titleOf={(x) => `${x.role} · ${x.org}`} />;
+        return <ListEditor {...tk} fields={[{ key: "period", label: "Period" }, { key: "role", label: "Role" }, { key: "org", label: "Organization" }, { key: "details", label: "Milestone details", type: "textarea", wide: true }, { key: "url", label: "Organization link (optional)", wide: true }, { key: "logo", label: "Organization logo (optional)", type: "image", wide: true }, { key: "logoBackground", label: "Logo background", type: "select", options: ["transparent", "light", "dark"] }]} items={draft.journey} make={() => ({ period: "", role: "", org: "" })} noun="entry" onChange={p("journey")} titleOf={(x) => `${x.role} · ${x.org}`} />;
       case "tools":
         return (
           <div className="grid gap-6">
