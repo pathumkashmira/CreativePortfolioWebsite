@@ -548,12 +548,12 @@ export const defaultContent: Content = {
     { label: "Education", text: "Chartered Accountancy, ICASL Business Level (2025—)" },
     { label: "Training", text: "AWS Cloud Practitioner · AWS Node Runners · Leadership · Excel" },
   ],
-  contact: {
-    kicker: "Project inquiries",
-    headline1: "Let's build",
-    headlineOutline: "something",
-    headline2: "unreal ↗",
-  },
+ contact: {
+  kicker: "Available for collaborations",
+  headline1: "Let's bring",
+  headlineOutline: "ideas",
+  headline2: "to life.",
+},
   footerNote: "",
   keywords: [
     "Product Animation",

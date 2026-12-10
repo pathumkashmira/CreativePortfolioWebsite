@@ -2,8 +2,16 @@ import { isAcademicWork } from "./workClassification";
 import { parseCommercialPath } from "./commercialConfig";
 import CommercialLinks from "./CommercialLinks";
 import { projectSlugFromPath } from "./projectRoutes";
-import {CreativeLinks, CreativeThemeControl, JourneyExplorer, ExhibitionPage, CollectionsPage, AssetLibraryPage, SinhalaPage, PresentationPage} from "./CreativeExperiences";
-import ClientPortal from "./ClientPortal";
+import {
+  CreativeLinks,
+  CreativeThemeControl,
+  JourneyExplorer,
+  ExhibitionPage,
+  CollectionsPage,
+  AssetLibraryPage,
+  SinhalaPage,
+  PresentationPage,
+} from "./CreativeExperiences";
 import QuickSearch from "./QuickSearch";
 import FitHeroName from "./FitHeroName";
 import AboutPortrait from "./AboutPortrait";
@@ -18,8 +26,7 @@ import { FeatureDiscovery, ExperiencesPage } from "./FeatureDiscovery";
 import { MotionProvider, useReducedMotion } from "./Motion";
 import { ResourceCards, ResourceFooterLinks } from "./Resources";
 import CreativeLab from "./CreativeLab";
-import ExperimentPages from "./ExperimentPages";
-import {visibleLabMedia} from "./labExperiments";
+import { visibleLabMedia } from "./labExperiments";
 import { getLabModels } from "./LabModels";
 import { heroAssetAllowed } from "./sceneAssetPolicy";
 import { TestimonialGrid, visibleTestimonials } from "./Testimonials";
@@ -36,7 +43,18 @@ import Archive, { Detail } from "./Archive";
 import Films from "./Films";
 
 import { AutoVideo, Glass, VideoBg, isDirectVideo } from "./Video";
-import { ContentProvider, api, useContent, useContentCtx, useSeo, TOOL_GROUPS, toolGroup, type StudioTool, type Section, type Work } from "./content";
+import {
+  ContentProvider,
+  api,
+  useContent,
+  useContentCtx,
+  useSeo,
+  TOOL_GROUPS,
+  toolGroup,
+  type StudioTool,
+  type Section,
+  type Work,
+} from "./content";
 import { Scramble, SplitTitle, Typewriter } from "./Text";
 import { Cursor, CountUp, Reveal, ScrollBar, TiltCard } from "./Fx";
 import {
@@ -58,13 +76,19 @@ import {
   SiFiverr,
 } from "./SocialIcons";
 
-const CommercialPageRoute = lazy(() => import("./CommercialPages").then(m=>({default:m.CommercialPageRoute})));
-const ProductStudioPage = lazy(() => import("./CommercialPages").then(m=>({default:m.ProductStudioPage})));
+const CommercialPageRoute = lazy(() =>
+  import("./CommercialPages").then((m) => ({ default: m.CommercialPageRoute })),
+);
+const ProductStudioPage = lazy(() =>
+  import("./CommercialPages").then((m) => ({ default: m.ProductStudioPage })),
+);
+const ClientPortal = lazy(() => import("./ClientPortal"));
+const ExperimentPages = lazy(() => import("./ExperimentPages"));
 const Admin = lazy(() => import("./Admin"));
 const CaseStudy = lazy(() => import("./CaseStudy"));
-const BlogIndex = lazy(() => import("./Blog").then(m => ({ default: m.BlogIndex })));
-const BlogPost = lazy(() => import("./Blog").then(m => ({ default: m.BlogPost })));
-const LatestPosts = lazy(() => import("./Blog").then(m => ({ default: m.LatestPosts })));
+const BlogIndex = lazy(() => import("./Blog").then((m) => ({ default: m.BlogIndex })));
+const BlogPost = lazy(() => import("./Blog").then((m) => ({ default: m.BlogPost })));
+const LatestPosts = lazy(() => import("./Blog").then((m) => ({ default: m.LatestPosts })));
 
 const socialIcons: Record<string, IconType> = {
   linkedin: FaLinkedinIn,
@@ -114,7 +138,19 @@ function Cta({ children, dark = false }: { children: ReactNode; dark?: boolean }
 
 function Marquee({ items, rev = false }: { items: string[]; rev?: boolean }) {
   const reduced = useReducedMotion();
-  if (reduced) return <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 px-5 font-semibold text-xl md:text-2xl">{items.map((w, i) => <span key={i}>{w} <span className="text-acid" aria-hidden="true">✦</span></span>)}</div>;
+  if (reduced)
+    return (
+      <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 px-5 font-semibold text-xl md:text-2xl">
+        {items.map((w, i) => (
+          <span key={i}>
+            {w}{" "}
+            <span className="text-acid" aria-hidden="true">
+              ✦
+            </span>
+          </span>
+        ))}
+      </div>
+    );
   return (
     <div className="overflow-hidden">
       <div className={`marquee ${rev ? "rev" : ""}`}>
@@ -172,13 +208,16 @@ function Gallery({ n, s }: { n: string; s: Section }) {
   useEffect(() => {
     if (reduced || !works.length) {
       if (track.current) track.current.style.transform = "";
-      imgs.current.forEach(im => { if (im) im.style.transform = ""; });
+      imgs.current.forEach((im) => {
+        if (im) im.style.transform = "";
+      });
       return;
     }
     let raf = 0;
     const update = () => {
       raf = 0;
-      const o = outer.current, t = track.current;
+      const o = outer.current,
+        t = track.current;
       if (!o || !t) return;
       if (window.innerWidth < 768) {
         t.style.transform = "";
@@ -215,7 +254,14 @@ function Gallery({ n, s }: { n: string; s: Section }) {
 
   return (
     <section id="work">
-      <div className="mx-auto flex max-w-[1500px] justify-end px-5 pt-4 md:px-10"><a href="/work" className="font-mono text-xs uppercase tracking-widest text-acid hover:underline">All case studies ↗</a></div>
+      <div className="mx-auto flex max-w-[1500px] justify-end px-5 pt-4 md:px-10">
+        <a
+          href="/work"
+          className="font-mono text-xs uppercase tracking-widest text-acid hover:underline"
+        >
+          All case studies ↗
+        </a>
+      </div>
       <div
         className={reduced ? "relative" : "relative md:h-[calc(var(--n)*90vh+50vh)]"}
         ref={outer}
@@ -223,12 +269,28 @@ function Gallery({ n, s }: { n: string; s: Section }) {
       >
         <div className={reduced ? "" : "md:sticky md:top-0 md:h-screen md:overflow-hidden"}>
           <div
-            className={reduced ? "mx-auto grid max-w-[1500px] gap-10 px-5 py-24 md:grid-cols-2 md:px-10" : "flex flex-col gap-10 px-5 py-24 md:h-full md:w-max md:flex-row md:items-center md:gap-14 md:px-[8vw] md:py-0"}
+            className={
+              reduced
+                ? "mx-auto grid max-w-[1500px] gap-10 px-5 py-24 md:grid-cols-2 md:px-10"
+                : "flex flex-col gap-10 px-5 py-24 md:h-full md:w-max md:flex-row md:items-center md:gap-14 md:px-[8vw] md:py-0"
+            }
             ref={track}
           >
-            <div className={reduced ? "w-full md:col-span-2" : "w-full whitespace-normal md:w-[34vw] md:shrink-0"}>
+            <div
+              className={
+                reduced
+                  ? "w-full md:col-span-2"
+                  : "w-full whitespace-normal md:w-[34vw] md:shrink-0"
+              }
+            >
               <SectionHead n={n} s={s} />
-              <p className={reduced ? "hidden" : "mt-10 hidden items-center gap-3 font-mono text-xs uppercase tracking-widest text-white/50 md:flex"}>
+              <p
+                className={
+                  reduced
+                    ? "hidden"
+                    : "mt-10 hidden items-center gap-3 font-mono text-xs uppercase tracking-widest text-white/50 md:flex"
+                }
+              >
                 Keep scrolling <span className="inline-block animate-pulse">→</span>
               </p>
             </div>
@@ -236,7 +298,11 @@ function Gallery({ n, s }: { n: string; s: Section }) {
             {works.map((w, i) => (
               <article
                 aria-label={`View details: ${w.title}`}
-                className={reduced ? "slide min-w-0 w-full cursor-pointer whitespace-normal" : "slide w-full cursor-pointer whitespace-normal md:w-[58vw] md:shrink-0"}
+                className={
+                  reduced
+                    ? "slide min-w-0 w-full cursor-pointer whitespace-normal"
+                    : "slide w-full cursor-pointer whitespace-normal md:w-[58vw] md:shrink-0"
+                }
                 data-hover
                 key={w.title + i}
                 onClick={() => setPlaying(i)}
@@ -249,7 +315,9 @@ function Gallery({ n, s }: { n: string; s: Section }) {
                 role="button"
                 tabIndex={0}
               >
-                <div className={`relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/10 bg-panel ${reduced ? "" : "md:aspect-auto md:h-[54vh]"}`}>
+                <div
+                  className={`relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/10 bg-panel ${reduced ? "" : "md:aspect-auto md:h-[54vh]"}`}
+                >
                   {isDirectVideo(w.video) ? (
                     <AutoVideo
                       className="absolute inset-0 h-full w-full object-cover md:will-change-transform"
@@ -315,7 +383,13 @@ function Gallery({ n, s }: { n: string; s: Section }) {
             <div className={reduced ? "hidden" : "hidden w-[20vw] shrink-0 md:block"} />
           </div>
 
-          <div className={reduced ? "hidden" : "pointer-events-none absolute inset-x-[8vw] bottom-8 hidden items-center gap-5 md:flex"}>
+          <div
+            className={
+              reduced
+                ? "hidden"
+                : "pointer-events-none absolute inset-x-[8vw] bottom-8 hidden items-center gap-5 md:flex"
+            }
+          >
             <span className="font-mono text-xs text-white/60">
               {String(active + 1).padStart(2, "0")}
             </span>
@@ -348,14 +422,38 @@ function Gallery({ n, s }: { n: string; s: Section }) {
 function ToolLogo({ tool }: { tool: StudioTool }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [tool.logo]);
-  const initials = tool.name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "?";
-  const background = tool.logoBackground === "light" ? "bg-white" : tool.logoBackground === "dark" ? "bg-black" : "bg-white/[0.04]";
+  const initials =
+    tool.name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((word) => word[0])
+      .join("")
+      .toUpperCase() || "?";
+  const background =
+    tool.logoBackground === "light"
+      ? "bg-white"
+      : tool.logoBackground === "dark"
+        ? "bg-black"
+        : "bg-white/[0.04]";
   return (
-    <div className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/10 p-2.5 ${background}`}>
+    <div
+      className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/10 p-2.5 ${background}`}
+    >
       {tool.logo && !failed ? (
-        <img alt="" className="h-full w-full object-contain" decoding="async" loading="lazy" onError={() => setFailed(true)} src={tool.logo} />
+        <img
+          alt=""
+          className="h-full w-full object-contain"
+          decoding="async"
+          loading="lazy"
+          onError={() => setFailed(true)}
+          src={tool.logo}
+        />
       ) : (
-        <span aria-hidden="true" className={`font-mono text-base font-bold ${tool.logoBackground === "light" ? "text-black" : "text-acid"}`}>
+        <span
+          aria-hidden="true"
+          className={`font-mono text-base font-bold ${tool.logoBackground === "light" ? "text-black" : "text-acid"}`}
+        >
           {initials}
         </span>
       )}
@@ -370,13 +468,20 @@ function ToolTile({ tool }: { tool: StudioTool }) {
     e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
   };
   return (
-    <div className="tool-tile group relative h-full overflow-hidden rounded-2xl border border-white/10 bg-panel/80 p-4 transition-all duration-300 hover:-translate-y-1 hover:border-acid/50 sm:p-5" onPointerMove={move}>
+    <div
+      className="tool-tile group relative h-full overflow-hidden rounded-2xl border border-white/10 bg-panel/80 p-4 transition-all duration-300 hover:-translate-y-1 hover:border-acid/50 sm:p-5"
+      onPointerMove={move}
+    >
       <div className="tool-glow pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
       <div className="relative flex items-center gap-4">
         <ToolLogo tool={tool} />
         <div className="min-w-0">
-          <h3 className="break-words text-base font-semibold leading-tight sm:text-lg">{tool.name}</h3>
-          {tool.use && <p className="mt-1.5 break-words text-sm leading-relaxed text-white/60">{tool.use}</p>}
+          <h3 className="break-words text-base font-semibold leading-tight sm:text-lg">
+            {tool.name}
+          </h3>
+          {tool.use && (
+            <p className="mt-1.5 break-words text-sm leading-relaxed text-white/60">{tool.use}</p>
+          )}
         </div>
       </div>
     </div>
@@ -412,7 +517,11 @@ function ScrollText({ text, compact = false }: { text: string; compact?: boolean
       ref={ref}
     >
       {words.map((w, i) => (
-        <span className="transition-opacity duration-200" key={i} style={{ opacity: reduced ? 1 : 0.18 }}>
+        <span
+          className="transition-opacity duration-200"
+          key={i}
+          style={{ opacity: reduced ? 1 : 0.18 }}
+        >
           {w}{" "}
         </span>
       ))}
@@ -472,12 +581,14 @@ function BackToTop() {
 }
 
 function Site() {
-  const {content:c,loaded} = useContentCtx();
-  useEffect(()=>{
-    if(!loaded || !/^#[a-z][a-z0-9-]*$/i.test(location.hash)) return;
-    const frame = requestAnimationFrame(()=>document.getElementById(location.hash.slice(1))?.scrollIntoView({block:'start'}));
-    return ()=>cancelAnimationFrame(frame);
-  },[loaded]);
+  const { content: c, loaded } = useContentCtx();
+  useEffect(() => {
+    if (!loaded || !/^#[a-z][a-z0-9-]*$/i.test(location.hash)) return;
+    const frame = requestAnimationFrame(() =>
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [loaded]);
   const [showreelOpen, setShowreelOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickProject, setQuickProject] = useState<Work | null>(null);
@@ -493,18 +604,30 @@ function Site() {
   }, []);
 
   const labModels = useMemo(() => getLabModels(c), [c.labModels, c.labIncludeBundled]);
-  const heroModelUrls = useMemo(() => labModels.filter(heroAssetAllowed).map(model => model.url), [labModels]);
-  const heroWalkerUrl = labModels.find(model => model.assetType === "character" && !model.disableHero)?.url;
-  const sections = c.sections.filter((x) => x.show
-    && (x.id !== "clients" || visibleCollaborations(c.collaborations).length > 0)
-    && (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0)
-    && (x.id !== "playground" || labModels.length > 0 || visibleLabMedia(c.labMedia).length > 0));
+  const heroModelUrls = useMemo(
+    () => labModels.filter(heroAssetAllowed).map((model) => model.url),
+    [labModels],
+  );
+  const heroWalkerUrl = labModels.find(
+    (model) => model.assetType === "character" && !model.disableHero,
+  )?.url;
+  const sections = c.sections.filter(
+    (x) =>
+      x.show &&
+      (x.id !== "clients" || visibleCollaborations(c.collaborations).length > 0) &&
+      (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0) &&
+      (x.id !== "playground" || labModels.length > 0 || visibleLabMedia(c.labMedia).length > 0),
+  );
   const num = (id: string) => String(sections.findIndex((x) => x.id === id) + 1).padStart(2, "0");
   const navigationTargets = publicNavigationTargets(c);
 
   const render: Record<string, (s: Section) => ReactNode> = {
     clients: (s) => (
-      <section id="clients" key={s.id} className="mx-auto max-w-[1500px] scroll-mt-24 px-5 py-20 md:px-10 md:py-28">
+      <section
+        id="clients"
+        key={s.id}
+        className="mx-auto max-w-[1500px] scroll-mt-24 px-5 py-20 md:px-10 md:py-28"
+      >
         <SectionHead n={num(s.id)} s={s} />
         <CollaborationGrid entries={c.collaborations} />
       </section>
@@ -513,14 +636,37 @@ function Site() {
     films: (s) => <Films key={s.id} n={num(s.id)} s={s} />,
     archive: (s) => <Archive key={s.id} n={num(s.id)} s={s} />,
     blog: (s) => (
-      <LoadBoundary key={s.id} fallback={<section id="blog" className="mx-auto max-w-[1500px] px-5 py-24"><a className="text-acid underline" href="/blog">Read articles →</a></section>}><Suspense fallback={<section id="blog" className="mx-auto max-w-[1500px] px-5 py-24 text-white/60" role="status">Loading articles…</section>}><LatestPosts
-        accent={s.accent}
-        intro={s.intro}
+      <LoadBoundary
         key={s.id}
-        label={s.label}
-        n={num(s.id)}
-        title={s.title}
-      /></Suspense></LoadBoundary>
+        fallback={
+          <section id="blog" className="mx-auto max-w-[1500px] px-5 py-24">
+            <a className="text-acid underline" href="/blog">
+              Read articles →
+            </a>
+          </section>
+        }
+      >
+        <Suspense
+          fallback={
+            <section
+              id="blog"
+              className="mx-auto max-w-[1500px] px-5 py-24 text-white/60"
+              role="status"
+            >
+              Loading articles…
+            </section>
+          }
+        >
+          <LatestPosts
+            accent={s.accent}
+            intro={s.intro}
+            key={s.id}
+            label={s.label}
+            n={num(s.id)}
+            title={s.title}
+          />
+        </Suspense>
+      </LoadBoundary>
     ),
 
     about: (s) => (
@@ -533,7 +679,11 @@ function Site() {
           <Label n={num(s.id)}>{s.label}</Label>
         </Reveal>
 
-        <AboutPortrait key={c.profile.aboutPortrait?.src} settings={c.profile.aboutPortrait} name={`${c.hero.first} ${c.hero.last}`}>
+        <AboutPortrait
+          key={c.profile.aboutPortrait?.src}
+          settings={c.profile.aboutPortrait}
+          name={`${c.hero.first} ${c.hero.last}`}
+        >
           {(withPortrait) => <ScrollText text={c.profile.about} compact={withPortrait} />}
         </AboutPortrait>
 
@@ -549,105 +699,129 @@ function Site() {
         </div>
 
         {/* Biography and professional networks */}
-        <div className="mt-16 grid gap-14 border-t border-white/15 pt-12 lg:grid-cols-[1.2fr_1fr]">
+        <div className="mt-16 grid items-start gap-8 border-t border-white/15 pt-12 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)] lg:gap-14">
           {/* Biography */}
-          <Reveal>
+          <Reveal className="min-w-0">
             <p className="font-mono text-xs uppercase tracking-widest text-acid">
               01 / Behind the work
             </p>
 
             <h3 className="mt-5 text-3xl font-semibold tracking-tight md:text-4xl">
-              Creativity meets strategy.
+              Art meets technology.
             </h3>
 
-            <p className="mt-6 max-w-2xl whitespace-pre-line text-lg leading-relaxed text-white/65">
+            <p className="mt-6 max-w-2xl whitespace-pre-line break-words text-base leading-relaxed text-white/65 md:text-lg">
               {c.profile.bio}
             </p>
-            <a href="/about" className="mt-4 inline-block text-sm text-acid underline underline-offset-4">Full professional profile ↗</a>
 
-            {c.profile.available && (
-              <div className="mt-8 flex items-center gap-3">
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-acid opacity-50" />
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-acid" />
-                </span>
-
-                <span className="font-mono text-xs uppercase tracking-wider text-acid">
-                  Open to global collaborations
-                </span>
-              </div>
-            )}
+            <a
+              href="/about"
+              className="mt-7 inline-flex items-center gap-5 rounded-full border border-acid/40 px-6 py-3.5 text-sm font-semibold text-acid transition-all duration-300 hover:border-acid hover:bg-acid hover:text-black focus-visible:outline-2 focus-visible:outline-acid"
+            >
+              Explore my profile
+              <span aria-hidden="true">↗</span>
+            </a>
           </Reveal>
 
-          {/* Social media */}
-          <Reveal delay={100}>
+          {/* Professional connections */}
+          <Reveal
+            delay={100}
+            className="min-w-0 rounded-3xl border border-white/10 bg-white/[0.025] p-5 backdrop-blur-md sm:p-8"
+          >
             <p className="font-mono text-xs uppercase tracking-widest text-acid">
               02 / Connect with me
             </p>
 
-            <div className="mt-6 flex flex-wrap gap-3">
-              {c.links
-                .filter((l) => /^https?:\/\//i.test(l.url.trim()))
-                .map((l) => {
-                  const Icon = socialIcons[l.label.trim().toLowerCase()] || FaGlobe;
+            {c.profile.available && (
+              <div className="mt-5 flex items-center gap-3">
+                <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-acid opacity-50 motion-reduce:animate-none" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-acid" />
+                </span>
+                <span className="font-mono text-[10px] uppercase tracking-wider text-acid">
+                  Open to global collaborations
+                </span>
+              </div>
+            )}
 
-                  return (
-                    <a
-                      key={l.label}
-                      href={l.url}
-                      target="_blank"
-                      rel="me noopener noreferrer"
-                      aria-label={`Visit my ${l.label} profile`}
-                      data-hover
-                      className="group relative flex h-14 w-14 items-center justify-center rounded-xl border border-white/10 bg-white/[0.025] text-white/70 transition-all duration-300 hover:-translate-y-1 hover:border-acid hover:bg-acid hover:text-black focus-visible:outline-2 focus-visible:outline-acid"
-                    >
-                      <Icon
-                        aria-hidden="true"
-                        className="h-6 w-6 transition-transform duration-300 group-hover:scale-110"
-                      />
+            <h3 className="mt-4 text-3xl font-semibold tracking-tight">
+              Let&apos;s connect.
+            </h3>
+            <p className="mt-3 text-sm leading-relaxed text-white/60">
+              {c.profile.available
+                ? "Open to creative projects, professional networking and international collaborations."
+                : "Explore my creative work and connect across professional networks."}
+            </p>
 
-                      {/* Platform name tooltip */}
-                      <span className="pointer-events-none absolute -top-10 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-md bg-acid px-3 py-1.5 text-xs font-semibold text-black opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                        {l.label}
-                      </span>
-                    </a>
-                  );
-                })}
-            </div>
+            {c.links.some((l) => /^https?:\/\//i.test(l.url.trim())) && (
+              <div className="mt-6 flex flex-wrap gap-3">
+                {c.links
+                  .filter((l) => /^https?:\/\//i.test(l.url.trim()))
+                  .map((l, i) => {
+                    const Icon = socialIcons[l.label.trim().toLowerCase()] || FaGlobe;
+                    return (
+                      <a
+                        key={`${l.label}-${i}`}
+                        href={l.url.trim()}
+                        target="_blank"
+                        rel="me noopener noreferrer"
+                        aria-label={`Visit my ${l.label} profile`}
+                        data-hover
+                        className="group relative flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.025] text-white/80 transition-all duration-300 hover:-translate-y-1 hover:border-acid hover:bg-acid hover:text-black focus-visible:outline-2 focus-visible:outline-acid"
+                      >
+                        <Icon
+                          aria-hidden="true"
+                          className={`transition-transform duration-300 group-hover:scale-110 ${
+                            Icon === SiFiverr ? "h-8 w-11" : "h-6 w-6"
+                          }`}
+                        />
+                        <span className="pointer-events-none absolute -top-10 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-md bg-acid px-3 py-1.5 text-xs font-semibold text-black opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                          {l.label}
+                        </span>
+                      </a>
+                    );
+                  })}
+              </div>
+            )}
 
-            {/* Direct contact */}
-            <div className="mt-8 border-t border-white/10 pt-6">
-              <p className="font-mono text-[10px] uppercase tracking-widest text-white/50">
-                Direct contact
-              </p>
-
-              <div className="mt-4 flex flex-wrap gap-3">
+            {(c.profile.email || c.profile.whatsapp) && (
+              <div className="mt-7 grid gap-2 border-t border-white/10 pt-5">
+                <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-white/50">
+                  Direct contact
+                </p>
                 {c.profile.email && (
                   <a
                     href={`mailto:${c.profile.email}`}
-                    className="group inline-flex items-center gap-3 rounded-full border border-white/15 px-5 py-3 text-sm transition hover:border-acid hover:bg-acid hover:text-black"
+                    className="group flex min-w-0 items-center gap-3 rounded-xl border border-white/10 px-4 py-3.5 text-sm font-medium transition hover:border-acid hover:bg-acid hover:text-black focus-visible:outline-2 focus-visible:outline-acid"
                   >
-                    <FaEnvelope className="text-acid group-hover:text-black" />
-                    Email me
+                    <FaEnvelope aria-hidden="true" className="h-5 w-5 shrink-0 text-acid group-hover:text-black" />
+                    <span className="flex-1">Email me</span>
+                    <span aria-hidden="true" className="shrink-0">↗</span>
                   </a>
                 )}
-
                 {c.profile.whatsapp && (
                   <a
                     href={`https://wa.me/${c.profile.whatsapp.replace(/\D/g, "")}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="group inline-flex items-center gap-3 rounded-full border border-white/15 px-5 py-3 text-sm transition hover:border-acid hover:bg-acid hover:text-black"
+                    className="group flex min-w-0 items-center gap-3 rounded-xl border border-white/10 px-4 py-3.5 text-sm font-medium transition hover:border-acid hover:bg-acid hover:text-black focus-visible:outline-2 focus-visible:outline-acid"
                   >
-                    <FaWhatsapp className="text-lg text-acid group-hover:text-black" />
-                    WhatsApp
+                    <FaWhatsapp aria-hidden="true" className="h-5 w-5 shrink-0 text-acid group-hover:text-black" />
+                    <span className="flex-1">WhatsApp</span>
+                    <span aria-hidden="true" className="shrink-0">↗</span>
                   </a>
                 )}
               </div>
-            </div>
+            )}
+
+            {c.profile.location && (
+              <div className="mt-6 flex items-center gap-3 border-t border-white/10 pt-5 text-sm text-white/60">
+                <FaGlobe aria-hidden="true" className="h-4 w-4 shrink-0 text-acid" />
+                <span className="min-w-0 break-words">{c.profile.location} · Worldwide</span>
+              </div>
+            )}
           </Reveal>
         </div>
-        {c.works.some(w => w.visible && isAcademicWork(w)) && <a href="/about#education" className="mt-10 inline-flex rounded-full border border-white/20 px-5 py-3 text-sm font-medium text-acid hover:border-acid">Education & qualifications ↗</a>}
         <ResourceCards resources={c.resources} />
       </section>
     ),
@@ -674,62 +848,133 @@ function Site() {
       <section className="py-28 md:py-40" id="ventures" key={s.id}>
         <div className="mx-auto max-w-[1500px] px-5 md:px-10">
           <SectionHead n={num(s.id)} s={s} />
-          <div className={`mt-16 grid gap-5 sm:grid-cols-2 ${c.ventures.length >= 3 ? "xl:grid-cols-3" : ""}`}>
-            {c.ventures.filter((v) => v.name.trim()).map((v, i) => {
-              const hasVideo = !!v.video && isDirectVideo(v.video);
-              const accent = v.tone === "accent" && !hasVideo;
-              const url = (v.url ?? "").trim();
-              const external = /^https?:\/\//i.test(url);
-              const linked = external || url === "#contact";
-              const logoPlate = v.logoPlate === "light" ? "bg-white" : v.logoPlate === "dark" ? "bg-black" : "";
-              return (
-                <Reveal className="h-full min-w-0" delay={(i % 3) * 100} key={`${v.name}-${i}`}>
-                  <TiltCard className={`group relative h-full overflow-hidden rounded-3xl border p-5 md:p-7 ${accent ? "border-acid bg-acid text-black" : "border-white/10 bg-panel text-white"}`}>
-                    {hasVideo && <VideoBg src={v.video} />}
-                    <Glass className="flex h-full min-h-[420px] flex-col" on={hasVideo}>
-                      <div className="mb-7 flex h-20 items-center justify-between gap-3">
-                        {v.logo ? (
-                          <div className={`flex h-full max-w-[80%] items-center rounded-xl ${logoPlate ? `${logoPlate} px-3 py-2` : ""}`}>
-                            <img alt={`${v.name} logo`} className="max-h-full w-auto max-w-full object-contain object-left" src={v.logo} loading="lazy" decoding="async" />
-                          </div>
-                        ) : (
-                          <span aria-hidden="true" className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border text-2xl font-bold ${accent ? "border-black/20 bg-black/5" : "border-white/15 bg-white/5"}`}>
-                            {v.name.trim().slice(0, 2).toUpperCase()}
-                          </span>
-                        )}
-                        <span className="font-mono text-xs text-current/50">{String(i + 1).padStart(2, "0")}</span>
-                      </div>
-                      <p className={`font-mono text-[10px] uppercase tracking-widest ${accent ? "text-black/70" : "text-acid"}`}>{v.period}</p>
-                      <h3 className="mt-3 break-words text-3xl font-semibold tracking-tight md:text-4xl">{v.name}</h3>
-                      <p className="mt-2 text-sm text-current/70">{v.subtitle}</p>
-                      <p className="mt-6 whitespace-pre-line text-sm leading-relaxed text-current/80 md:text-base">{v.description}</p>
-                      {v.showFilxyStats && c.profile.filxyStatsVerified === true && (
-                        <div className="mt-7 grid grid-cols-2 gap-3 border-t border-current/20 pt-5 sm:grid-cols-3">
-                          {[
-                            { label: "Customers", value: c.profile.filxyCustomers, suffix: "+", decimals: 0 },
-                            { label: "Orders", value: c.profile.filxyOrders, suffix: "+", decimals: 0 },
-                            { label: "Rating", value: c.profile.filxyRating, suffix: "★", decimals: 1 },
-                          ].map((stat) => (
-                            <div className="min-w-0" key={stat.label}>
-                              <b className="block text-xl font-semibold tracking-tight"><CountUp to={stat.value} suffix={stat.suffix} decimals={stat.decimals} /></b>
-                              <span className="font-mono text-[9px] uppercase tracking-wide text-current/70">{stat.label}</span>
+          <div
+            className={`mt-16 grid gap-5 sm:grid-cols-2 ${c.ventures.length >= 3 ? "xl:grid-cols-3" : ""}`}
+          >
+            {c.ventures
+              .filter((v) => v.name.trim())
+              .map((v, i) => {
+                const hasVideo = !!v.video && isDirectVideo(v.video);
+                const accent = v.tone === "accent" && !hasVideo;
+                const url = (v.url ?? "").trim();
+                const external = /^https?:\/\//i.test(url);
+                const linked = external || url === "#contact";
+                const logoPlate =
+                  v.logoPlate === "light" ? "bg-white" : v.logoPlate === "dark" ? "bg-black" : "";
+                return (
+                  <Reveal className="h-full min-w-0" delay={(i % 3) * 100} key={`${v.name}-${i}`}>
+                    <TiltCard
+                      className={`group relative h-full overflow-hidden rounded-3xl border p-5 md:p-7 ${accent ? "border-acid bg-acid text-black" : "border-white/10 bg-panel text-white"}`}
+                    >
+                      {hasVideo && <VideoBg src={v.video} />}
+                      <Glass className="flex h-full min-h-[420px] flex-col" on={hasVideo}>
+                        <div className="mb-7 flex h-20 items-center justify-between gap-3">
+                          {v.logo ? (
+                            <div
+                              className={`flex h-full max-w-[80%] items-center rounded-xl ${logoPlate ? `${logoPlate} px-3 py-2` : ""}`}
+                            >
+                              <img
+                                alt={`${v.name} logo`}
+                                className="max-h-full w-auto max-w-full object-contain object-left"
+                                src={v.logo}
+                                loading="lazy"
+                                decoding="async"
+                              />
                             </div>
-                          ))}
+                          ) : (
+                            <span
+                              aria-hidden="true"
+                              className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border text-2xl font-bold ${accent ? "border-black/20 bg-black/5" : "border-white/15 bg-white/5"}`}
+                            >
+                              {v.name.trim().slice(0, 2).toUpperCase()}
+                            </span>
+                          )}
+                          <span className="font-mono text-xs text-current/50">
+                            {String(i + 1).padStart(2, "0")}
+                          </span>
                         </div>
-                      )}
-                      <div className="mt-auto pt-8">
-                        {linked && (
-                          <a className={`relative z-10 inline-flex w-full items-center justify-between gap-3 rounded-full border px-4 py-3 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 ${accent ? "border-black/30 hover:bg-black hover:text-white focus-visible:outline-black" : "border-white/25 hover:border-acid hover:bg-acid hover:text-black focus-visible:outline-acid"}`} href={url} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})} onClick={url === "#contact" ? () => prefill("Something else", `I'd like to talk about ${v.name}.`) : undefined} data-hover>
-                            <span className="flex min-w-0 items-center gap-2"><FaGlobe aria-hidden="true" className="h-4 w-4 shrink-0" /><span className="break-words">{v.linkLabel || (external ? "Visit website" : "Get in touch")}</span></span>
-                            <span aria-hidden="true" className="shrink-0">↗</span>
-                          </a>
+                        <p
+                          className={`font-mono text-[10px] uppercase tracking-widest ${accent ? "text-black/70" : "text-acid"}`}
+                        >
+                          {v.period}
+                        </p>
+                        <h3 className="mt-3 break-words text-3xl font-semibold tracking-tight md:text-4xl">
+                          {v.name}
+                        </h3>
+                        <p className="mt-2 text-sm text-current/70">{v.subtitle}</p>
+                        <p className="mt-6 whitespace-pre-line text-sm leading-relaxed text-current/80 md:text-base">
+                          {v.description}
+                        </p>
+                        {v.showFilxyStats && c.profile.filxyStatsVerified === true && (
+                          <div className="mt-7 grid grid-cols-2 gap-3 border-t border-current/20 pt-5 sm:grid-cols-3">
+                            {[
+                              {
+                                label: "Customers",
+                                value: c.profile.filxyCustomers,
+                                suffix: "+",
+                                decimals: 0,
+                              },
+                              {
+                                label: "Orders",
+                                value: c.profile.filxyOrders,
+                                suffix: "+",
+                                decimals: 0,
+                              },
+                              {
+                                label: "Rating",
+                                value: c.profile.filxyRating,
+                                suffix: "★",
+                                decimals: 1,
+                              },
+                            ].map((stat) => (
+                              <div className="min-w-0" key={stat.label}>
+                                <b className="block text-xl font-semibold tracking-tight">
+                                  <CountUp
+                                    to={stat.value}
+                                    suffix={stat.suffix}
+                                    decimals={stat.decimals}
+                                  />
+                                </b>
+                                <span className="font-mono text-[9px] uppercase tracking-wide text-current/70">
+                                  {stat.label}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
                         )}
-                      </div>
-                    </Glass>
-                  </TiltCard>
-                </Reveal>
-              );
-            })}
+                        <div className="mt-auto pt-8">
+                          {linked && (
+                            <a
+                              className={`relative z-10 inline-flex w-full items-center justify-between gap-3 rounded-full border px-4 py-3 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 ${accent ? "border-black/30 hover:bg-black hover:text-white focus-visible:outline-black" : "border-white/25 hover:border-acid hover:bg-acid hover:text-black focus-visible:outline-acid"}`}
+                              href={url}
+                              {...(external
+                                ? { target: "_blank", rel: "noopener noreferrer" }
+                                : {})}
+                              onClick={
+                                url === "#contact"
+                                  ? () =>
+                                      prefill("Something else", `I'd like to talk about ${v.name}.`)
+                                  : undefined
+                              }
+                              data-hover
+                            >
+                              <span className="flex min-w-0 items-center gap-2">
+                                <FaGlobe aria-hidden="true" className="h-4 w-4 shrink-0" />
+                                <span className="break-words">
+                                  {v.linkLabel || (external ? "Visit website" : "Get in touch")}
+                                </span>
+                              </span>
+                              <span aria-hidden="true" className="shrink-0">
+                                ↗
+                              </span>
+                            </a>
+                          )}
+                        </div>
+                      </Glass>
+                    </TiltCard>
+                  </Reveal>
+                );
+              })}
           </div>
         </div>
       </section>
@@ -745,11 +990,15 @@ function Site() {
             <SectionHead n={num(s.id)} s={s} />
             {c.education.length > 0 && (
               <div className="mt-10 border-t border-white/10 pt-8">
-                <h3 className="font-mono text-xs uppercase tracking-widest text-acid">Academic &amp; business foundation</h3>
+                <h3 className="font-mono text-xs uppercase tracking-widest text-acid">
+                  Academic &amp; business foundation
+                </h3>
                 <div className="mt-5 grid gap-4">
                   {c.education.map((e, i) => (
                     <div className="border-l border-acid/40 pl-4" key={i}>
-                      <p className="font-mono text-[10px] uppercase tracking-widest text-white/45">{e.label}</p>
+                      <p className="font-mono text-[10px] uppercase tracking-widest text-white/45">
+                        {e.label}
+                      </p>
                       <p className="mt-1 text-sm leading-relaxed text-white/75">{e.text}</p>
                     </div>
                   ))}
@@ -766,10 +1015,14 @@ function Site() {
                   <h3 className="mb-4 flex items-center gap-3 font-mono text-xs uppercase tracking-widest text-acid">
                     <span className="h-px w-6 shrink-0 bg-acid/60" />
                     {group}
-                    <span className="ml-auto text-white/45">{String(tools.length).padStart(2, "0")}</span>
+                    <span className="ml-auto text-white/45">
+                      {String(tools.length).padStart(2, "0")}
+                    </span>
                   </h3>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    {tools.map((tool, i) => <ToolTile key={`${tool.name}-${i}`} tool={tool} />)}
+                    {tools.map((tool, i) => (
+                      <ToolTile key={`${tool.name}-${i}`} tool={tool} />
+                    ))}
                   </div>
                 </div>
               );
@@ -863,19 +1116,29 @@ function Site() {
           </div>
           <Reveal>
             <p className="mt-10 max-w-3xl text-sm text-white/55 md:text-base">{c.servicesNote}</p>
-            <div className="mt-6"><CommercialLinks /></div>
+            <div className="mt-6">
+              <CommercialLinks />
+            </div>
           </Reveal>
         </div>
       </section>
     ),
     playground: (s) => (
-      <section id="playground" key={s.id} className="mx-auto max-w-[1500px] scroll-mt-24 px-5 py-20 md:px-10 md:py-28">
+      <section
+        id="playground"
+        key={s.id}
+        className="mx-auto max-w-[1500px] scroll-mt-24 px-5 py-20 md:px-10 md:py-28"
+      >
         <SectionHead n={num(s.id)} s={s} />
         <CreativeLab accent={c.theme.accent} models={labModels} media={c.labMedia} />
       </section>
     ),
     testimonials: (s) => (
-      <section id="testimonials" key={s.id} className="mx-auto max-w-[1500px] scroll-mt-24 px-5 py-20 md:px-10 md:py-28">
+      <section
+        id="testimonials"
+        key={s.id}
+        className="mx-auto max-w-[1500px] scroll-mt-24 px-5 py-20 md:px-10 md:py-28"
+      >
         <SectionHead n={num(s.id)} s={s} />
         <TestimonialGrid entries={c.testimonials} />
       </section>
@@ -947,12 +1210,46 @@ function Site() {
 
   return (
     <main className="relative overflow-x-clip">
-      <a href="#top" className="site-skip-link" onClick={e => { e.preventDefault(); const target = document.getElementById("top"); target?.focus({ preventScroll: true }); target?.scrollIntoView({ behavior: "instant" }); }}>Skip to main content</a>
+      <a
+        href="#top"
+        className="site-skip-link"
+        onClick={(e) => {
+          e.preventDefault();
+          const target = document.getElementById("top");
+          target?.focus({ preventScroll: true });
+          target?.scrollIntoView({ behavior: "instant" });
+        }}
+      >
+        Skip to main content
+      </a>
       <Cursor />
       <ScrollBar />
       <Navigation available={navigationTargets} onSearch={openSearch} />
-      <QuickSearch open={searchOpen} onClose={() => setSearchOpen(false)} available={navigationTargets} showreel={hasShowreel} onShowreel={() => { trackEvent("showreel"); setShowreelOpen(true); }} onProject={setQuickProject} onService={(service) => { prefill(service, `Hi, I'm interested in ${service}.`); location.hash = "#contact"; document.getElementById("contact")?.scrollIntoView(); }} />
-      {quickProject && <Detail items={[quickProject]} index={0} onIndex={() => {}} onClose={() => setQuickProject(null)} catName={id => c.categories.find(cat => cat.id === id)?.name ?? "Other"} />}
+      <QuickSearch
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        available={navigationTargets}
+        showreel={hasShowreel}
+        onShowreel={() => {
+          trackEvent("showreel");
+          setShowreelOpen(true);
+        }}
+        onProject={setQuickProject}
+        onService={(service) => {
+          prefill(service, `Hi, I'm interested in ${service}.`);
+          location.hash = "#contact";
+          document.getElementById("contact")?.scrollIntoView();
+        }}
+      />
+      {quickProject && (
+        <Detail
+          items={[quickProject]}
+          index={0}
+          onIndex={() => {}}
+          onClose={() => setQuickProject(null)}
+          catName={(id) => c.categories.find((cat) => cat.id === id)?.name ?? "Other"}
+        />
+      )}
       <BackToTop />
 
       {/* HERO */}
@@ -962,40 +1259,53 @@ function Site() {
         tabIndex={-1}
       >
         {c.hero.style !== "particle-cinema" && (
-  <DeferredHero
-    accent={c.theme.accent}
-    variant={c.hero.style}
-    modelUrls={c.hero.style === "particles" ? heroModelUrls : undefined}
-    walkerUrl={c.hero.style === "particles" ? heroWalkerUrl : undefined}
-  />
-)}
+          <DeferredHero
+            accent={c.theme.accent}
+            variant={c.hero.style}
+            modelUrls={c.hero.style === "particles" ? heroModelUrls : undefined}
+            walkerUrl={c.hero.style === "particles" ? heroWalkerUrl : undefined}
+          />
+        )}
         <div
-  className={`pointer-events-none absolute inset-0 bg-gradient-to-r ${
-    c.hero.style === "particles" ||
-    c.hero.style === "particle-cinema"
-      ? "from-ink/45 via-ink/15 to-transparent"
-      : "from-ink via-ink/70 to-transparent md:via-ink/25"
-  }`}
-/>
+          className={`pointer-events-none absolute inset-0 bg-gradient-to-r ${
+            c.hero.style === "particles" || c.hero.style === "particle-cinema"
+              ? "from-ink/45 via-ink/15 to-transparent"
+              : "from-ink via-ink/70 to-transparent md:via-ink/25"
+          }`}
+        />
         <div className="relative z-10 mx-auto w-full max-w-[1500px]">
           <p className="mb-5 flex items-center gap-3 font-mono text-[10px] uppercase leading-relaxed tracking-[0.1em] text-white/70 md:mb-6 md:text-xs md:tracking-[0.25em]">
-            {c.profile.available && <span className="pulse-dot h-2 w-2 shrink-0 rounded-full bg-acid" />}{" "}
+            {c.profile.available && (
+              <span className="pulse-dot h-2 w-2 shrink-0 rounded-full bg-acid" />
+            )}{" "}
             {c.profile.available ? c.profile.availability : "Portfolio"} · {c.profile.location}
           </p>
-          
-<FitHeroName first={c.hero.first} last={c.hero.last} font={c.theme.font} />
+
+          <FitHeroName first={c.hero.first} last={c.hero.last} font={c.theme.font} />
 
           <p className="mt-6 min-h-[3em] break-words font-mono text-base leading-relaxed text-acid md:mt-8 md:min-h-[1.5em] md:text-2xl">
             <span className="text-white/60">&gt; </span>I&apos;m a{" "}
             <Typewriter words={c.hero.roles} />
           </p>
-          {c.commercial?.headline && <p className="mt-4 max-w-3xl text-xl font-semibold text-white md:text-2xl">{c.commercial.headline}</p>}
-          <p className="mt-3 max-w-xl text-base leading-relaxed text-white/75 md:mt-5 md:text-xl">{c.profile.intro}</p>
+          {c.commercial?.headline && (
+            <p className="mt-4 max-w-3xl text-xl font-semibold text-white md:text-2xl">
+              {c.commercial.headline}
+            </p>
+          )}
+          <p className="mt-3 max-w-xl text-base leading-relaxed text-white/75 md:mt-5 md:text-xl">
+            {c.profile.intro}
+          </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3 md:mt-10 md:gap-4">
             <a
               className="rounded-full bg-acid px-7 py-4 font-mono text-xs font-medium uppercase tracking-widest text-black transition hover:bg-white"
-              href={navigationTargets.includes("featured") ? "#work" : navigationTargets.includes("archive") ? "#archive" : "#contact"}
+              href={
+                navigationTargets.includes("featured")
+                  ? "#work"
+                  : navigationTargets.includes("archive")
+                    ? "#archive"
+                    : "#contact"
+              }
             >
               {c.hero.cta1}
             </a>
@@ -1005,7 +1315,14 @@ function Site() {
             >
               {c.hero.cta2}
             </a>
-            {hasShowreel && reel.heroButton && <ShowreelTrigger onPlay={() => { trackEvent("showreel"); setShowreelOpen(true); }} />}
+            {hasShowreel && reel.heroButton && (
+              <ShowreelTrigger
+                onPlay={() => {
+                  trackEvent("showreel");
+                  setShowreelOpen(true);
+                }}
+              />
+            )}
           </div>
 
           <dl className="mt-10 grid max-w-3xl grid-cols-2 gap-x-4 gap-y-5 border-t border-white/15 pt-6 min-[400px]:grid-cols-3 md:mt-14 md:gap-6">
@@ -1026,9 +1343,19 @@ function Site() {
       </section>
 
       <FeatureDiscovery compact />
-      {hasShowreel && reel.showSection && <ShowreelSection reel={reel} onPlay={() => { trackEvent("showreel"); setShowreelOpen(true); }} />}
+      {hasShowreel && reel.showSection && (
+        <ShowreelSection
+          reel={reel}
+          onPlay={() => {
+            trackEvent("showreel");
+            setShowreelOpen(true);
+          }}
+        />
+      )}
       {sections.map((s) => render[s.id]?.(s))}
-      {hasShowreel && showreelOpen && <ShowreelPlayer reel={reel} onClose={() => setShowreelOpen(false)} />}
+      {hasShowreel && showreelOpen && (
+        <ShowreelPlayer reel={reel} onClose={() => setShowreelOpen(false)} />
+      )}
 
       {/* CONTACT */}
       <footer
@@ -1040,80 +1367,144 @@ function Site() {
             <p className="mb-6 font-mono text-xs uppercase tracking-[0.25em] text-acid">
               <Scramble text={c.contact.kicker} />
             </p>
-            <a
-              className="block text-[clamp(2.8rem,9vw,9rem)] font-extrabold leading-[0.95] tracking-[-0.04em] transition-colors hover:text-acid"
-              href={`mailto:${c.profile.email}`}
+
+            <h2
+              className="min-w-0 max-w-full text-[clamp(1.9rem,7.5vw,7rem)] font-extrabold leading-[1.05] tracking-[-0.04em] [overflow-wrap:anywhere]"
               style={{ fontFamily: "var(--font-hero)" }}
             >
-              {c.contact.headline1} <span className="outline">{c.contact.headlineOutline}</span>{" "}
-              {c.contact.headline2}
+              <span className="block">{c.contact.headline1}</span>
+              <span className="outline block">{c.contact.headlineOutline}</span>
+              <span className="block">
+                {c.contact.headline2.replace(/\s*↗\s*$/, "")}{" "}
+                <span className="text-acid" aria-hidden="true">
+                  ↗
+                </span>
+              </span>
+            </h2>
+
+            <p className="mt-6 max-w-2xl text-base leading-relaxed text-white/65 md:text-xl">
+              Have a product, campaign or creative idea in mind? Let's create distinctive CGI,
+              compelling product animations and memorable digital experiences.
+            </p>
+
+            <a
+              href="#project-inquiry"
+              className="mt-7 inline-flex rounded-full bg-acid px-7 py-4 font-mono text-xs font-bold uppercase tracking-wider text-black transition hover:bg-white"
+            >
+              Start a project ↗
             </a>
           </Reveal>
-          <div className="mt-16 grid gap-14 md:grid-cols-[0.8fr_1.2fr]">
-            <Reveal>
-              <dl className="grid gap-6">
+
+          <div className="mt-12 grid min-w-0 gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+            <Reveal className="min-w-0">
+              <dl className="grid gap-5">
                 {[
-                  ["Email", c.profile.email, `mailto:${c.profile.email}`],
+                  ["Email", c.profile.email ? "Send me an email" : "", `mailto:${c.profile.email}`],
                   [
                     "WhatsApp",
-                    c.profile.whatsapp,
+                    c.profile.whatsapp ? "Let's chat" : "",
                     `https://wa.me/${c.profile.whatsapp.replace(/\D/g, "")}`,
                   ],
                   [
-                    "Fiverr",
-                    c.profile.fiverr,
-                    c.links.find((l) => /fiverr/i.test(l.label))?.url ?? "",
+                    "Freelance projects",
+                    "Hire me on Fiverr",
+                    c.links
+                      .find((l) => /fiverr/i.test(l.label) && /^https?:\/\//i.test(l.url.trim()))
+                      ?.url.trim() ?? "",
                   ],
-                  ["Based in", c.profile.location, ""],
                 ]
-                  .filter(([, v]) => v)
+                  .filter(([, v, h]) => v && h)
                   .map(([k, v, h]) => (
-                    <div className="border-t border-white/15 pt-4" key={k}>
-                      <dt className="font-mono text-xs uppercase tracking-widest text-white/50">
+                    <div className="min-w-0 border-t border-white/15 pt-5" key={k}>
+                      <dt className="font-mono text-[11px] uppercase tracking-widest text-white/50">
                         {k}
                       </dt>
-                      <dd className="mt-1 text-xl font-semibold">
-                        {h ? (
-                          <a className="hover:text-acid" href={h}>
-                            {v}
-                          </a>
-                        ) : (
-                          v
-                        )}
+                      <dd className="mt-2">
+                        <a
+                          className="flex items-center justify-between gap-3 text-lg font-semibold transition hover:text-acid sm:text-xl"
+                          href={h}
+                          target={/^https?:\/\//i.test(h) ? "_blank" : undefined}
+                          rel={/^https?:\/\//i.test(h) ? "noopener noreferrer" : undefined}
+                        >
+                          <span className="min-w-0 break-words">{v}</span>
+                          <span className="shrink-0 text-acid" aria-hidden="true">
+                            ↗
+                          </span>
+                        </a>
                       </dd>
                     </div>
                   ))}
+
+                <div className="border-t border-white/15 pt-5">
+                  <dt className="font-mono text-[11px] uppercase tracking-widest text-white/50">
+                    Based in
+                  </dt>
+                  <dd className="mt-2">
+                    <span className="block text-lg font-semibold">Sri Lanka</span>
+                    <span className="mt-1 block text-sm text-white/50">
+                      Available for remote collaborations worldwide.
+                    </span>
+                  </dd>
+                </div>
               </dl>
             </Reveal>
-            <Reveal delay={100}>
-              <ProjectInquiry allowSearchPrefill />
+
+            <Reveal delay={100} className="min-w-0">
+              <div id="project-inquiry" className="scroll-mt-24">
+                <ProjectInquiry allowSearchPrefill />
+              </div>
             </Reveal>
           </div>
-          <div className="mt-20 flex flex-wrap gap-3 font-mono text-xs uppercase tracking-widest">
-            {c.links
-              .filter((l) => l.url)
-              .map((l) => (
-                <a
-                  className="rounded-full border border-white/20 px-5 py-3 transition hover:border-acid hover:bg-acid hover:text-black"
-                  href={l.url}
-                  key={l.label}
-                  rel="me noopener noreferrer"
-                  target="_blank"
-                >
-                  {l.label}
-                </a>
-              ))}
-          </div>
+
+          {c.links.some((l) => /^https?:\/\//i.test(l.url.trim())) && (
+            <div className="mt-12 border-t border-white/10 pt-8">
+              <p className="font-mono text-xs uppercase tracking-[0.25em] text-acid">
+                Connect with me
+              </p>
+
+              <div className="mt-5 flex flex-wrap gap-3">
+                {c.links
+                  .filter((l) => /^https?:\/\//i.test(l.url.trim()))
+                  .map((l, i) => {
+                    const Icon = socialIcons[l.label.trim().toLowerCase()] || FaGlobe;
+
+                    return (
+                      <a
+                        key={`${l.label}-${i}`}
+                        href={l.url.trim()}
+                        target="_blank"
+                        rel="me noopener noreferrer"
+                        aria-label={`Visit my ${l.label} profile`}
+                        data-hover
+                        className="group relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] text-white/80 transition-all duration-300 hover:-translate-y-1 hover:border-acid hover:bg-acid hover:text-black focus-visible:outline-2 focus-visible:outline-acid sm:h-14 sm:w-14"
+                      >
+                        <Icon
+                          aria-hidden="true"
+                          className={`transition-transform duration-300 group-hover:scale-110 ${
+                            Icon === SiFiverr ? "h-6 w-10 sm:w-12" : "h-5 w-5 sm:h-6 sm:w-6"
+                          }`}
+                        />
+
+                        <span className="pointer-events-none absolute -top-10 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-md bg-acid px-3 py-1.5 text-xs font-semibold text-black opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                          {l.label}
+                        </span>
+                      </a>
+                    );
+                  })}
+              </div>
+
+              <p className="mt-5 text-sm text-white/45">
+                Explore my work and connect across platforms.
+              </p>
+            </div>
+          )}
           <ResourceFooterLinks resources={c.resources} />
           <CreativeLinks />
           <CommercialLinks />
         </div>
         <div className="mt-20 border-y border-white/10 py-4 text-white/15">
           <Marquee
-            items={[
-  `${c.hero.first} ${c.hero.last}`,
-  ...c.ventures.map((v) => v.name),
-]}
+            items={[`${c.hero.first} ${c.hero.last}`, ...c.ventures.map((v) => v.name)]}
             rev
           />
         </div>
@@ -1125,7 +1516,12 @@ function Site() {
           <a className="underline-offset-4 hover:text-acid hover:underline" href="#/admin">
             Admin
           </a>
-          {" · "}<a href="/privacy" className="hover:text-acid">Privacy</a>{" · "}<AnalyticsPrivacy />
+          {" · "}
+          <a href="/privacy" className="hover:text-acid">
+            Privacy
+          </a>
+          {" · "}
+          <AnalyticsPrivacy />
         </p>
       </footer>
     </main>
@@ -1147,30 +1543,16 @@ function ThemeApplier() {
   return null;
 }
 
-
-function PublicParticleShell({
-  children,
-}: {
-  children: ReactNode;
-}) {
+function PublicParticleShell({ children }: { children: ReactNode }) {
   const { theme } = useContent();
 
   return (
     <div className="particle-site-shell">
-      <div
-        className="particle-site-backdrop"
-        aria-hidden="true"
-      >
-        <DeferredHero
-          variant="particle-cinema"
-          accent={theme.accent}
-          ambient
-        />
+      <div className="particle-site-backdrop" aria-hidden="true">
+        <DeferredHero variant="particle-cinema" accent={theme.accent} ambient />
       </div>
 
-      <div className="particle-site-content">
-        {children}
-      </div>
+      <div className="particle-site-content">{children}</div>
     </div>
   );
 }
@@ -1182,7 +1564,10 @@ function AdminMeta({ children }: { children: ReactNode }) {
     if (robots) robots.content = robotsPolicy(true);
     setCanonical("");
     document.title = "Portfolio Admin";
-    return () => { if (robots) robots.content = robotsPolicy(); document.title = previous; };
+    return () => {
+      if (robots) robots.content = robotsPolicy();
+      document.title = previous;
+    };
   }, []);
   return children;
 }
@@ -1199,14 +1584,33 @@ export default function App() {
   }, []);
   const pathname = path.split("?")[0].replace(/\/+$/, "");
   let slug = "";
-  if (pathname.startsWith("/blog/")) { try { slug = decodeURIComponent(pathname.slice(6)); } catch { slug = pathname.slice(6); } }
+  if (pathname.startsWith("/blog/")) {
+    try {
+      slug = decodeURIComponent(pathname.slice(6));
+    } catch {
+      slug = pathname.slice(6);
+    }
+  }
   const project = projectSlugFromPath(path);
   const commercialRoute = parseCommercialPath(pathname);
   const labRoute = pathname === "/lab" || pathname.startsWith("/lab/");
-  const publicBackdrop = !labRoute && !admin && pathname !== "/client-portal" && !commercialRoute && pathname !== "/product-studio";
+  const publicBackdrop =
+    !labRoute &&
+    !admin &&
+    pathname !== "/client-portal" &&
+    !commercialRoute &&
+    pathname !== "/product-studio";
   const page = admin ? (
-    <AdminMeta><Admin /></AdminMeta>
-  ) : labRoute ? <ExperimentPages key={pathname} pathname={pathname} /> : commercialRoute ? <CommercialPageRoute {...commercialRoute} /> : pathname === "/product-studio" ? <ProductStudioPage /> : project !== null ? (
+    <AdminMeta>
+      <Admin />
+    </AdminMeta>
+  ) : labRoute ? (
+    <ExperimentPages key={pathname} pathname={pathname} />
+  ) : commercialRoute ? (
+    <CommercialPageRoute {...commercialRoute} />
+  ) : pathname === "/product-studio" ? (
+    <ProductStudioPage />
+  ) : project !== null ? (
     <CaseStudy key={project} slug={project} />
   ) : pathname === "/experiences" ? (
     <ExperiencesPage />
@@ -1218,13 +1622,19 @@ export default function App() {
     <BlogIndex />
   ) : slug ? (
     <BlogPost key={slug} slug={slug} />
-  ) : pathname === "/exhibition" ? <ExhibitionPage />
-    : pathname === "/collections" ? <CollectionsPage />
-    : pathname === "/assets-library" ? <AssetLibraryPage />
-    : pathname === "/si" ? <SinhalaPage />
-    : pathname === "/presentation" ? <PresentationPage />
-    : pathname === "/client-portal" ? <ClientPortal />
-    : pathname === "/privacy" ? (
+  ) : pathname === "/exhibition" ? (
+    <ExhibitionPage />
+  ) : pathname === "/collections" ? (
+    <CollectionsPage />
+  ) : pathname === "/assets-library" ? (
+    <AssetLibraryPage />
+  ) : pathname === "/si" ? (
+    <SinhalaPage />
+  ) : pathname === "/presentation" ? (
+    <PresentationPage />
+  ) : pathname === "/client-portal" ? (
+    <ClientPortal />
+  ) : pathname === "/privacy" ? (
     <PrivacyPage />
   ) : !pathname ? (
     <Site />
@@ -1234,15 +1644,19 @@ export default function App() {
   const withNav = !admin && pathname !== "/client-portal" && (!!pathname || project !== null);
   const publicPage = withNav ? <GlobalNavigation>{page}</GlobalNavigation> : page;
   return (
-  <ContentProvider>
-    <ThemeApplier />
-    {!admin && pathname !== "/client-portal" && <AnalyticsTracker path={path} />}
-    <MotionProvider enabled={!admin && pathname !== "/client-portal"} displayOptions={<CreativeThemeControl enabled={!admin && pathname !== "/client-portal"} />}>
-    <LoadBoundary key={`${admin ? "admin" : path}`} fallback={<PageError />}>
-      <Suspense fallback={<PageLoading />}>
-        {publicBackdrop ? <PublicParticleShell>{publicPage}</PublicParticleShell> : publicPage}
-      </Suspense>
-    </LoadBoundary>
-    </MotionProvider>
-  </ContentProvider>
-);}
+    <ContentProvider>
+      <ThemeApplier />
+      {!admin && pathname !== "/client-portal" && <AnalyticsTracker path={path} />}
+      <MotionProvider
+        enabled={!admin && pathname !== "/client-portal"}
+        displayOptions={<CreativeThemeControl enabled={!admin && pathname !== "/client-portal"} />}
+      >
+        <LoadBoundary key={`${admin ? "admin" : path}`} fallback={<PageError />}>
+          <Suspense fallback={<PageLoading />}>
+            {publicBackdrop ? <PublicParticleShell>{publicPage}</PublicParticleShell> : publicPage}
+          </Suspense>
+        </LoadBoundary>
+      </MotionProvider>
+    </ContentProvider>
+  );
+}

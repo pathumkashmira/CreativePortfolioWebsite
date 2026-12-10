@@ -9,11 +9,27 @@ import {publicPages,commercialPath,pageKinds,kindLabels,publicMedia,validSlug,sp
 const out=process.env.SEO_OUT_DIR||'dist';
 const shell=await readFile(join(out,'index.html'),'utf8');
 if(!/<div\s+id=["']root["']\s*>\s*<\/div>/i.test(shell))throw Error('Expected a fresh Vite SPA build. Run pnpm build before generating SEO files.');
+// Check launch approval before making network requests or reading a snapshot.
+const blocked=/<meta\b[^>]*name=["']robots["'][^>]*content=["'][^"']*noindex/i.test(shell)||JSON.parse(await readFile('.figma/make/site.json','utf8')).robots?.index===false;
+if(blocked)throw Error('SEO build indexing is disabled (.figma/make/site.json robots.index or HTML robots meta). Use pnpm build for preview. Enable indexing only after approving the public production launch, then rebuild.');
 const snapshotIndex=process.argv.indexOf('--snapshot');let c,posts;
 if(snapshotIndex>=0){({content:c,posts}=JSON.parse(await readFile(process.argv[snapshotIndex+1],'utf8')));}else{
  const info=await readFile('utils/supabase/info.tsx','utf8');const id=info.match(/projectId\s*=\s*["']([a-z0-9]+)["']/)?.[1],key=info.match(/publicAnonKey\s*=\s*["']([^"']+)["']/)?.[1];if(!id||!key)throw Error('Public Supabase configuration missing');
  const api=`https://${id}.supabase.co/functions/v1/make-server-49d7236d`;
- const fetchPublic=async path=>{const response=await fetch(api+path,{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error(`Public endpoint ${path} returned ${response.status}`);return response.json();};
+ // Use the platform's trusted CA store (see package.json). Never bypass TLS checks.
+ if(process.env.NODE_TLS_REJECT_UNAUTHORIZED==='0')throw Error('Unsafe TLS configuration: unset NODE_TLS_REJECT_UNAUTHORIZED before the live SEO build.');
+ const fetchPublic=async path=>{
+  let response;
+  try{response=await fetch(api+path,{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(15000),redirect:'error'});}
+  catch(error){
+   const code=error?.cause?.code;
+   const certificateError=['SELF_SIGNED_CERT_IN_CHAIN','DEPTH_ZERO_SELF_SIGNED_CERT','UNABLE_TO_VERIFY_LEAF_SIGNATURE','UNABLE_TO_GET_ISSUER_CERT_LOCALLY','CERT_HAS_EXPIRED','CERT_NOT_YET_VALID','ERR_TLS_CERT_ALTNAME_INVALID'].includes(code);
+   const advice=certificateError?'Check the trusted CA store in the build environment. If needed, use NODE_EXTRA_CA_CERTS with a PEM bundle provided by your platform administrator. Do not disable TLS validation. Alternatively use an explicitly supplied public snapshot or build in a trusted network environment.':'Check Supabase availability, network/proxy configuration and outbound HTTPS access.';
+   throw new Error(`SEO fetch failed for ${path} (${code||error?.name||'network error'}). ${advice} No SEO pages were generated.`,{cause:error});
+  }
+  if(!response.ok)throw Error(`Public endpoint ${path} returned ${response.status}`);
+  return response.json();
+ };
  const [data,articles]=await Promise.all([fetchPublic('/content'),fetchPublic('/posts')]);c=data.content;posts=articles.posts;
  if(!Array.isArray(posts))throw Error('Invalid public article list');
  // The list endpoint intentionally omits the body. Fetch each public article, not admin data.
@@ -31,8 +47,6 @@ const absolute=x=>{const s=publicMedia(x);return s?new URL(s,origin).href:'';};
 const name=`${c.hero.first} ${c.hero.last}`, pages=publicPages(c.commercial), works=c.works.filter(w=>w?.visible===true&&!isAcademicWork(w)&&w.caseStudyEnabled!==false&&typeof w.slug==='string'&&validSlug(w.slug));
 const live=posts.filter(p=>p?.status==='published'&&validSlug(p.slug)&&Number.isFinite(Date.parse(p.publishedAt))&&Date.parse(p.publishedAt)<=Date.now());
 if(live.some(p=>typeof p.content!=='string'||!p.content.trim()))throw Error('Published article body missing from snapshot');
-const blocked=/<meta\b[^>]*name=["']robots["'][^>]*content=["'][^"']*noindex/i.test(shell)||JSON.parse(await readFile('.figma/make/site.json','utf8')).robots?.index===false;
-if(blocked)throw Error('Build indexing is disabled. Do not generate an indexable snapshot until launch is approved.');
 const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));const json=v=>JSON.stringify(v).replace(/</g,'\\u003c');
 const para=v=>`<p>${esc(v)}</p>`;const link=(p,title)=>`<li><a href="${esc(p)}">${esc(title)}</a></li>`;const list=items=>`<ul>${items.join('')}</ul>`;
 const entries=new Map();const put=(path,title,desc,body,{image='',schema,video,noindex=false,canonical="",images=[],h1=title}={})=>{if(entries.has(path))throw Error(`Duplicate route ${path}`);entries.set(path,{title,desc,body,image,schema,video,noindex,canonical,images,h1});};

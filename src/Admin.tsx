@@ -1179,7 +1179,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
                 {text("intro", "Hero introduction", "textarea")}{text("about", "About statement", "textarea")}
                 {text("bio", "Biography (third person, shown in About and used by search engines)", "textarea")}
                 <label className="sm:col-span-2"><Label hint="one per line: name spellings, handles, domains people may search">Also searched as</Label><textarea className={`${inputCls} min-h-28`} onBlur={() => u("aliases", pr.aliases.map((x) => x.trim()).filter(Boolean))} onChange={(e) => u("aliases", e.target.value.split("\n"))} value={pr.aliases.join("\n")} /></label>
-                {text("email", "Email")}{text("whatsapp", "WhatsApp")}{text("fiverr", "Fiverr handle")}{text("location", "Location & timezone")}
+                {text("email", "Email")}{text("whatsapp", "WhatsApp")}{text("location", "Location & timezone")}
               </div>
             </Card>
             <Card title="About image / portrait">

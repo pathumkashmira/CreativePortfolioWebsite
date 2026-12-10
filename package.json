@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "format": "oxfmt",
-    "build:seo": "vite build && node --experimental-strip-types scripts/prerender-seo.mjs"
+    "build:seo": "vite build && node --use-system-ca --experimental-strip-types scripts/prerender-seo.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
