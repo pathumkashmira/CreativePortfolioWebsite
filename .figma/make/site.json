@@ -1,7 +1,7 @@
 {
   "description": "Explore a vibrant creative portfolio showcasing standout projects, designer services, and experience through expressive visuals and engaging motion.",
   "robots": {
-    "index": false
+    "index": true
   },
   "icons": {
     "icon": "/.figma/make/favicon.png"
