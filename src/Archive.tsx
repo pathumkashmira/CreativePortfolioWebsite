@@ -1,3 +1,4 @@
+import {ProjectGallery,InlineProjectPanel} from "./ProjectGallery";
 import { isAcademicWork } from "./workClassification";
 import { coverImageProps, optimizedCover } from "./coverImages";
 import { trackEvent } from "./analytics";
@@ -25,108 +26,9 @@ function Badge({ text, className = "" }: { text?: string; className?: string }) 
   return <span className={`hl-badge ${className}`}>★ {text}</span>;
 }
 
-/* ================= detail viewer ================= */
-export function Detail({ items, index, onIndex, onClose, catName }: { items: Work[]; index: number; onIndex: (i: number) => void; onClose: () => void; catName: (id: string) => string }) {
-  const w = items[index];
-  const lastTracked = useRef<Work | null>(null);
-  useEffect(() => { if (lastTracked.current !== w) { lastTracked.current = w; trackEvent("project", w.slug || ""); } }, [w]);
-  const media = useMemo(() => mediaOf(w), [w]);
-  const [m, setM] = useState(0);
-  useEffect(() => setM(0), [index]);
-  const go = useCallback((d: number) => onIndex((index + d + items.length) % items.length), [index, items.length, onIndex]);
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const overflow = document.body.style.overflow;
-    el.showModal();
-    document.body.style.overflow = "hidden";
-    return () => {
-      if (el.open) el.close();
-      document.body.style.overflow = overflow;
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
-    };
-  }, []);
-
-  const cur = media[Math.min(m, Math.max(0, media.length - 1))];
-  const embed = cur?.type === "video" ? embedUrl(cur.src) : null;
-  const tags = (w.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean);
-  const meta = [w.year, w.location].filter(Boolean).join(" · ");
-
-  return createPortal(
-    <dialog ref={dialog} aria-label={w.title} className="fixed inset-0 m-0 h-[100dvh] max-h-none w-full max-w-none overflow-y-auto bg-black/90 text-white backdrop:bg-black/90 backdrop-blur-md project-detail-dialog" onClick={onClose} onCancel={e => { e.preventDefault(); onClose(); }} onKeyDown={e => {
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (e.target instanceof Element && e.target.closest("video,iframe,input,select,textarea,[contenteditable]"))) return;
-      if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); go(e.key === "ArrowRight" ? 1 : -1); }
-    }}>
-      <div className="mx-auto flex min-h-full max-w-7xl items-center px-4 py-16 md:px-10">
-        <div className={`grid w-full gap-6 ${media.length ? "lg:grid-cols-[1.6fr_1fr]" : "mx-auto max-w-2xl"}`} onClick={(e) => e.stopPropagation()}>
-          {cur && (
-            <div>
-              <div className="overflow-hidden rounded-2xl border border-white/15 bg-black">
-                {cur.type === "image" ? (
-                  <img alt={w.title} className="max-h-[70vh] w-full object-contain" src={cur.src} />
-                ) : embed ? (
-                  <iframe allow="autoplay; fullscreen" allowFullScreen className="aspect-video w-full" src={embed} title={w.title} />
-                ) : (
-                  <video autoPlay className="max-h-[70vh] w-full" controls playsInline poster={optimizedCover(w.image)} src={cur.src} />
-                )}
-              </div>
-              {media.length > 1 && (
-                <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-                  {media.map((x, i) => (
-                    <button aria-label={`Show media ${i + 1}`} className={`relative h-16 w-24 shrink-0 overflow-hidden rounded-lg border-2 transition ${i === m ? "border-acid" : "border-transparent opacity-60 hover:opacity-100"}`} key={i} onClick={() => setM(i)} type="button">
-                      {x.type === "video" ? (w.image ? <img alt="" className="h-full w-full object-cover" loading="lazy" {...coverImageProps(w.image, "96px")} /> : <span className="flex h-full items-center justify-center bg-panel text-xs">Video</span>) : <img alt="" className="h-full w-full object-cover" loading="lazy" {...coverImageProps(x.src, "96px")} />}
-                      {x.type === "video" && <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-sm">▶</span>}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className={`flex flex-col rounded-2xl border bg-panel p-6 md:p-8 ${w.highlight ? "hl" : "border-white/10"}`}>
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="font-mono text-xs uppercase tracking-widest text-acid">{catName(w.category)}</p>
-              <Badge text={w.highlight} />
-            </div>
-            <h3 className="mt-3 text-3xl font-semibold leading-tight tracking-tight">{w.title}</h3>
-            {w.subtitle && <p className="mt-2 text-white/60">{w.subtitle}</p>}
-            {meta && <p className="mt-2 font-mono text-xs uppercase tracking-widest text-white/50">{meta}</p>}
-            {w.description && <p className="mt-6 whitespace-pre-line text-white/70">{w.description}</p>}
-            {(w.polygons || w.renderer) && (
-              <div className="mt-6 flex flex-wrap gap-2">
-                {w.polygons && <span className="rounded-full bg-acid px-3 py-1 font-mono text-[11px] uppercase tracking-widest text-black">{w.polygons}</span>}
-                {w.renderer && <span className="rounded-full border border-white/25 px-3 py-1 font-mono text-[11px] uppercase tracking-widest">{w.renderer}</span>}
-              </div>
-            )}
-            {tags.length > 0 && (
-              <div className="mt-6 flex flex-wrap gap-2">
-                {tags.map((t) => <span className="rounded-full bg-white/10 px-3 py-1 text-xs text-white/70" key={t}>#{t}</span>)}
-              </div>
-            )}
-            {w.link && (
-              <a className="mt-6 inline-flex w-fit items-center gap-2 rounded-full bg-acid px-5 py-3 font-mono text-xs font-medium uppercase tracking-widest text-black transition hover:bg-white" href={w.link} rel="noopener noreferrer" target="_blank">
-                {w.linkLabel || "Open link"} ↗
-              </a>
-            )}
-            {w.caseStudyEnabled !== false && (
-              <a className="mt-6 inline-flex w-fit items-center gap-2 rounded-full border border-acid/70 px-5 py-3 font-mono text-xs font-medium uppercase tracking-widest text-acid transition hover:bg-acid hover:text-black" href={projectHref(w)}>View full case study ↗</a>
-            )}
-            <div className="mt-auto flex items-center justify-between gap-3 pt-8">
-              <span className="font-mono text-xs text-white/40">{index + 1} / {items.length}</span>
-              <div className="flex gap-2">
-                <button aria-label="Previous work" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 transition hover:bg-acid hover:text-black" onClick={() => go(-1)} type="button">←</button>
-                <button aria-label="Next work" className="flex h-11 w-11 items-center justify-center rounded-full border border-white/25 transition hover:bg-acid hover:text-black" onClick={() => go(1)} type="button">→</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <button autoFocus aria-label="Close project details" className="fixed right-5 top-5 z-10 flex h-12 w-12 items-center justify-center rounded-full border border-white/30 bg-black/50 text-xl transition hover:bg-acid hover:text-black" onClick={e => { e.stopPropagation(); onClose(); }} type="button">✕</button>
-    </dialog>,
-    document.body,
-  );
+export function Detail({items,index,onIndex,onClose,catName}:{items:Work[];index:number;onIndex:(i:number)=>void;onClose:()=>void;catName:(id:string)=>string}){
+  const w=items[index];if(!w)return null;
+  return <div><InlineProjectPanel work={w} category={catName(w.category)} onClose={onClose}/>{items.length>1&&<div className="flex justify-center gap-4 pb-6"><button type="button" onClick={()=>onIndex((index+items.length-1)%items.length)}>← Previous</button><button type="button" onClick={()=>onIndex((index+1)%items.length)}>Next →</button></div>}</div>;
 }
 
 /* ================= layout: spotlight index ================= */
@@ -327,7 +229,7 @@ export default function Archive({ n, s }: { n: string; s: Section }) {
   const [query, setQuery] = useState("");
   const [year, setYear] = useState("all");
   const [sort, setSort] = useState("curated");
-  const [view, setView] = useState<"curated" | "grid">("curated");
+  const [view, setView] = useState<"masonry" | "curated" | "grid">("masonry");
   const years = [...new Set(visible.map(w=>w.year).filter(Boolean))].sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}));
   const filtered = useMemo(()=>{
     const tokens=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -372,7 +274,7 @@ export default function Archive({ n, s }: { n: string; s: Section }) {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <p className="font-mono text-[10px] uppercase tracking-widest text-white/55">Browse your way</p>
           <div className="inline-flex rounded-full border border-white/15 bg-ink/80 p-1" role="group" aria-label="Project display mode">
-            {([ ["curated", "Curated"], ["grid", "Grid"] ] as const).map(([id,label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`min-h-10 rounded-full px-4 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-acid ${view === id ? "bg-acid text-black" : "text-white/70 hover:text-acid"}`}>{label}</button>)}
+            {([ ["masonry", "Masonry"], ["grid", "Grid"], ["curated", "Editorial"] ] as const).map(([id,label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`min-h-10 rounded-full px-4 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-acid ${view === id ? "bg-acid text-black" : "text-white/70 hover:text-acid"}`}>{label}</button>)}
           </div>
         </div>
         {chips.length > 1 && (
@@ -410,7 +312,7 @@ export default function Archive({ n, s }: { n: string; s: Section }) {
                     <p className="relative mx-auto mt-3 max-w-md text-white/55">New pieces for {cat.name} are on the way. Check back shortly.</p>
                   </div>
                 ) : (
-                  <L items={items} onOpen={(i) => setOpen({ items, i })} />
+                  view === "curated" ? <L items={items} onOpen={(i) => setOpen({ items, i })} /> : <ProjectGallery items={items} categoryName={catName} uniform={view==="grid"} />
                 )}
               </div>
             );

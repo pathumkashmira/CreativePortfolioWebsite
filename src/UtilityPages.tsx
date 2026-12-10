@@ -1,3 +1,4 @@
+import {ProjectGallery} from "./ProjectGallery";
 import { publicUrl } from "./creativeConfig";
 import { isAcademicWork } from "./workClassification";
 import { coverImageProps } from "./coverImages";
@@ -48,12 +49,7 @@ export function WorkIndex() {
     <p className="font-mono text-xs uppercase tracking-widest text-acid">Portfolio / case studies</p>
     <h1 className="mt-4 text-5xl font-extrabold tracking-tight md:text-7xl">Selected work.</h1>
     <p className="mt-5 max-w-2xl text-white/70">Explore the creative process, production details and final results behind each published project.</p>
-    {!loaded ? <p role="status" className="mt-10 text-white/60">Loading projects…</p> : works.length === 0 ? <p className="mt-10 text-white/60">No case studies are currently available.</p> : <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-      {works.map(w => <a key={w.slug} href={projectHref(w)} className="group block overflow-hidden rounded-2xl border border-white/15 bg-panel/85 hover:border-acid">
-        {w.image && <img {...coverImageProps(w.image, "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw")} alt={`${w.title} project cover`} loading="lazy" className="aspect-[4/3] w-full object-cover" />}
-        <div className="p-5"><p className="text-xs text-acid">{c.categories.find(cat => cat.id === w.category)?.name || "Project"}{w.year ? ` · ${w.year}` : ""}</p><h2 className="mt-2 text-xl font-semibold">{w.title}</h2>{w.description && <p className="mt-2 line-clamp-3 text-sm text-white/65">{w.description}</p>}<span className="mt-4 inline-block text-sm text-acid">View case study ↗</span></div>
-      </a>)}
-    </div>}
+    {!loaded ? <p role="status" className="mt-10 text-white/60">Loading projects…</p> : works.length === 0 ? <p className="mt-10 text-white/60">No case studies are currently available.</p> : <div className="mt-10"><ProjectGallery items={works} categoryName={id=>c.categories.find(cat=>cat.id===id)?.name||"Project"}/></div>}
     <a href="/#contact" className="mt-12 inline-flex rounded-full bg-acid px-6 py-3 font-semibold text-black">Discuss a project ↗</a>
   </main>;
 }

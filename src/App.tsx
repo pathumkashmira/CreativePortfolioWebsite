@@ -1,3 +1,4 @@
+import {ProjectGallery} from "./ProjectGallery";
 import { isAcademicWork } from "./workClassification";
 import { publicUrl } from "./creativeConfig";
 import { parseCommercialPath } from "./commercialConfig";
@@ -33,7 +34,7 @@ import { heroAssetAllowed } from "./sceneAssetPolicy";
 import { TestimonialGrid, visibleTestimonials } from "./Testimonials";
 import { CollaborationGrid, visibleCollaborations } from "./Clients";
 
-import { ShowreelPlayer, ShowreelSection, ShowreelTrigger, showreelSource } from "./Showreel";
+import { ShowreelSection, ShowreelTrigger, showreelSource } from "./Showreel";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DeferredHero, LoadBoundary, PageLoading, PageError } from "./Deferred";
 import { usePath } from "./router";
@@ -195,230 +196,11 @@ function SectionHead({ n, s, className = "" }: { n: string; s: Section; classNam
   );
 }
 
-/** Pinned section: vertical scroll drives a horizontal gallery on desktop */
-function Gallery({ n, s }: { n: string; s: Section }) {
-  const { works: allWorks, categories } = useContent();
-  const reduced = useReducedMotion();
-  const works = allWorks.filter((w) => w.visible && !isAcademicWork(w) && w.featured);
-  const outer = useRef<HTMLDivElement>(null);
-  const track = useRef<HTMLDivElement>(null);
-  const bar = useRef<HTMLDivElement>(null);
-  const imgs = useRef<(HTMLElement | null)[]>([]);
-  const [playing, setPlaying] = useState<number | null>(null);
-  const [active, setActive] = useState(0);
-
-  useEffect(() => {
-    if (reduced || !works.length) {
-      if (track.current) track.current.style.transform = "";
-      imgs.current.forEach((im) => {
-        if (im) im.style.transform = "";
-      });
-      return;
-    }
-    let raf = 0;
-    const update = () => {
-      raf = 0;
-      const o = outer.current,
-        t = track.current;
-      if (!o || !t) return;
-      if (window.innerWidth < 768) {
-        t.style.transform = "";
-        imgs.current.forEach((im) => im && (im.style.transform = ""));
-        return;
-      }
-      const total = Math.max(1, o.offsetHeight - window.innerHeight);
-      const p = Math.min(Math.max(-o.getBoundingClientRect().top / total, 0), 1);
-      const max = Math.max(0, t.scrollWidth - window.innerWidth);
-      t.style.transform = `translate3d(${-p * max}px,0,0)`;
-      if (bar.current) bar.current.style.transform = `scaleX(${p})`;
-      setActive(Math.min(works.length - 1, Math.max(0, Math.floor(p * works.length * 0.999))));
-      imgs.current.forEach((im) => {
-        if (!im) return;
-        const r = im.parentElement!.getBoundingClientRect();
-        const off = (r.left + r.width / 2 - window.innerWidth / 2) / window.innerWidth;
-        im.style.transform = `translate3d(${-off * 90}px,0,0) scale(1.18)`;
-      });
-    };
-    const onScroll = () => {
-      if (!raf) raf = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      cancelAnimationFrame(raf);
-    };
-  }, [works.length, reduced]);
-
-  if (!works.length) return null;
-
-  return (
-    <section id="work">
-      <div className="mx-auto flex max-w-[1500px] justify-end px-5 pt-4 md:px-10">
-        <a
-          href="/work"
-          className="font-mono text-xs uppercase tracking-widest text-acid hover:underline"
-        >
-          All case studies ↗
-        </a>
-      </div>
-      <div
-        className={reduced ? "relative" : "relative md:h-[calc(var(--n)*90vh+50vh)]"}
-        ref={outer}
-        style={{ ["--n" as string]: works.length }}
-      >
-        <div className={reduced ? "" : "md:sticky md:top-0 md:h-screen md:overflow-hidden"}>
-          <div
-            className={
-              reduced
-                ? "mx-auto grid max-w-[1500px] gap-10 px-5 py-24 md:grid-cols-2 md:px-10"
-                : "flex flex-col gap-10 px-5 py-24 md:h-full md:w-max md:flex-row md:items-center md:gap-14 md:px-[8vw] md:py-0"
-            }
-            ref={track}
-          >
-            <div
-              className={
-                reduced
-                  ? "w-full md:col-span-2"
-                  : "w-full whitespace-normal md:w-[34vw] md:shrink-0"
-              }
-            >
-              <SectionHead n={n} s={s} />
-              <p
-                className={
-                  reduced
-                    ? "hidden"
-                    : "mt-10 hidden items-center gap-3 font-mono text-xs uppercase tracking-widest text-white/50 md:flex"
-                }
-              >
-                Keep scrolling <span className="inline-block animate-pulse">→</span>
-              </p>
-            </div>
-
-            {works.map((w, i) => (
-              <article
-                aria-label={`View details: ${w.title}`}
-                className={
-                  reduced
-                    ? "slide min-w-0 w-full cursor-pointer whitespace-normal"
-                    : "slide w-full cursor-pointer whitespace-normal md:w-[58vw] md:shrink-0"
-                }
-                data-hover
-                key={w.title + i}
-                onClick={() => setPlaying(i)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setPlaying(i);
-                  }
-                }}
-                role="button"
-                tabIndex={0}
-              >
-                <div
-                  className={`relative aspect-[4/3] overflow-hidden rounded-2xl border border-white/10 bg-panel ${reduced ? "" : "md:aspect-auto md:h-[54vh]"}`}
-                >
-                  {isDirectVideo(w.video) ? (
-                    <AutoVideo
-                      className="absolute inset-0 h-full w-full object-cover md:will-change-transform"
-                      poster={w.image}
-                      refCb={(el) => {
-                        imgs.current[i] = el;
-                      }}
-                      src={w.video!}
-                    />
-                  ) : (
-                    <img
-                      alt={`${w.title} — 3D render by Pethum Kashmira`}
-                      className="absolute inset-0 h-full w-full object-cover md:will-change-transform"
-                      loading="lazy"
-                      ref={(el) => {
-                        imgs.current[i] = el;
-                      }}
-                      {...coverImageProps(w.image, "(min-width: 768px) 58vw, 100vw")}
-                    />
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
-                  <span className="absolute left-5 top-5 font-mono text-xs tracking-widest text-white/80">
-                    {String(i + 1).padStart(2, "0")} / {String(works.length).padStart(2, "0")}
-                  </span>
-                  {w.highlight && (
-                    <span className="hl-badge absolute left-5 top-12">★ {w.highlight}</span>
-                  )}
-                  <span className="absolute right-5 top-5 rounded-full border border-white/30 bg-black/30 px-3 py-1 font-mono text-[10px] uppercase tracking-widest backdrop-blur">
-                    {w.renderer}
-                  </span>
-                  {w.video && (
-                    <button
-                      aria-label={`Play video: ${w.title}`}
-                      className="glass absolute bottom-5 right-5 flex items-center gap-2 rounded-full px-4 py-2 font-mono text-[11px] uppercase tracking-widest transition hover:bg-acid hover:text-black"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPlaying(i);
-                      }}
-                      type="button"
-                    >
-                      <span className="text-sm">▶</span> Watch
-                    </button>
-                  )}
-                  <span className="absolute bottom-5 left-5 rounded-full bg-acid px-4 py-1.5 font-mono text-[11px] font-medium uppercase tracking-widest text-black">
-                    {w.polygons}
-                  </span>
-                </div>
-                <div className="mt-5 flex items-start justify-between gap-8">
-                  <div className="max-w-xl">
-                    <h3 className="text-2xl font-semibold tracking-tight md:text-3xl">{w.title}</h3>
-                    <div className="slide-line mt-3 h-px w-full bg-acid" />
-                    <p className="mt-3 text-sm text-white/60 md:text-base">{w.description}</p>
-                  </div>
-                  <span className="flex flex-col items-end gap-2 font-mono text-sm text-acid">
-                    {w.year}
-                    <span className="slide-more text-[11px] uppercase tracking-widest text-white/60">
-                      View details ↗
-                    </span>
-                  </span>
-                </div>
-              </article>
-            ))}
-            <div className={reduced ? "hidden" : "hidden w-[20vw] shrink-0 md:block"} />
-          </div>
-
-          <div
-            className={
-              reduced
-                ? "hidden"
-                : "pointer-events-none absolute inset-x-[8vw] bottom-8 hidden items-center gap-5 md:flex"
-            }
-          >
-            <span className="font-mono text-xs text-white/60">
-              {String(active + 1).padStart(2, "0")}
-            </span>
-            <div className="h-px flex-1 bg-white/15">
-              <div
-                className="h-full origin-left bg-acid"
-                ref={bar}
-                style={{ transform: "scaleX(0)" }}
-              />
-            </div>
-            <span className="font-mono text-xs text-white/60">
-              {String(works.length).padStart(2, "0")}
-            </span>
-          </div>
-        </div>
-      </div>
-      {playing !== null && works[playing] && (
-        <Detail
-          catName={(id) => categories.find((c) => c.id === id)?.name ?? "Other"}
-          index={playing}
-          items={works}
-          onClose={() => setPlaying(null)}
-          onIndex={setPlaying}
-        />
-      )}
-    </section>
-  );
+function Gallery({n,s}:{n:string;s:Section}){
+  const {works:allWorks,categories}=useContent();
+  const works=allWorks.filter(w=>w.visible&&!isAcademicWork(w)&&w.featured);
+  if(!works.length)return null;
+  return <section id="work" className="mx-auto max-w-[1500px] px-5 py-24 md:px-10 md:py-36"><Reveal><SectionHead n={n} s={s}/></Reveal><div className="mt-10"><ProjectGallery items={works} categoryName={id=>categories.find(c=>c.id===id)?.name||"Project"}/></div><a href="/work" className="mt-8 inline-flex rounded-full border border-acid/40 px-6 py-3 text-sm font-semibold text-acid hover:bg-acid hover:text-black">Explore all work ↗</a></section>;
 }
 
 // Bundled brand marks are used only when the CMS has no custom logo.
@@ -583,6 +365,7 @@ function Site() {
     return () => cancelAnimationFrame(frame);
   }, [loaded]);
   const [showreelOpen, setShowreelOpen] = useState(false);
+  const openShowreel=()=>{setShowreelOpen(true);requestAnimationFrame(()=>document.getElementById("showreel")?.scrollIntoView({block:"start"}));};
   const [searchOpen, setSearchOpen] = useState(false);
   const [quickProject, setQuickProject] = useState<Work | null>(null);
   const openSearch = () => setSearchOpen(true);
@@ -1217,7 +1000,7 @@ function Site() {
         showreel={hasShowreel}
         onShowreel={() => {
           trackEvent("showreel");
-          setShowreelOpen(true);
+          openShowreel();
         }}
         onProject={setQuickProject}
         onService={(service) => {
@@ -1304,7 +1087,7 @@ function Site() {
               <ShowreelTrigger
                 onPlay={() => {
                   trackEvent("showreel");
-                  setShowreelOpen(true);
+                  openShowreel();
                 }}
               />
             )}
@@ -1328,19 +1111,17 @@ function Site() {
       </section>
 
       <FeatureDiscovery compact />
-      {hasShowreel && reel.showSection && (
+      {hasShowreel && (reel.showSection || showreelOpen) && (
         <ShowreelSection
           reel={reel}
           onPlay={() => {
             trackEvent("showreel");
-            setShowreelOpen(true);
+            openShowreel();
           }}
         />
       )}
       {sections.map((s) => render[s.id]?.(s))}
-      {hasShowreel && showreelOpen && (
-        <ShowreelPlayer reel={reel} onClose={() => setShowreelOpen(false)} />
-      )}
+
 
       {/* CONTACT */}
       <footer

@@ -1,3 +1,4 @@
+import {mediaKind as galleryMediaKind} from "./mediaPolicy";
 import BlenderImport from "./BlenderImport";
 import {labEntryPath} from "./labExperiments";
 import {getLabModels} from "./LabModels";
@@ -190,15 +191,17 @@ function GalleryInput({ value, onChange, token, notify }: { value: string[]; onC
     for (const file of Array.from(files)) {
       try {
         const form = new FormData();
-        const prepared=optimize ? await optimizePublicImage(file, profile) : file;
-        if (prepared.size > PUBLIC_IMAGE_LIMIT) throw new Error("Image exceeds 8 MiB. Resize or compress it first.");
+        const video=/^video\/(mp4|webm|quicktime)$/.test(file.type);
+        if(!video&&!file.type.startsWith("image/"))throw new Error("Choose an image, MP4, WebM or MOV.");
+        const prepared=!video&&optimize?await optimizePublicImage(file,profile):file;
+        if(prepared.size>(video?50*1024*1024:PUBLIC_IMAGE_LIMIT))throw new Error(video?"Video exceeds 50 MiB. Compress it first.":"Image exceeds 8 MiB. Resize or compress it first.");
         form.append("file", prepared);
         urls.push((await api<{ url: string }>("/admin/upload", { form, token })).url);
       } catch (e) {
         notify(`${file.name}: ${(e as Error).message}`, "err");
       }
     }
-    if (urls.length) { onChange([...value, ...urls]); notify(`${urls.length} photo${urls.length > 1 ? "s" : ""} uploaded`); }
+    if (urls.length) { onChange([...value, ...urls]); notify(`${urls.length} media file${urls.length > 1 ? "s" : ""} uploaded`); }
     setBusy(false); if (ref.current) ref.current.value="";
   };
   return (
@@ -206,16 +209,16 @@ function GalleryInput({ value, onChange, token, notify }: { value: string[]; onC
       <div className="flex flex-wrap gap-3">
         {value.map((u, i) => (
           <div className="group relative h-20 w-28 overflow-hidden rounded-lg border border-white/15" key={u + i}>
-            <img alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" src={u} />
-            <button aria-label="Remove photo" className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-full bg-black/80 text-xs text-white" disabled={busy} onClick={() => onChange(value.filter((_, x) => x !== i))} type="button">✕</button>
+            {galleryMediaKind(u)==="video"?<video src={u} muted playsInline preload="metadata" className="h-full w-full object-cover"/>:<img alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" src={u} />}
+            <button aria-label="Remove media" className="absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-full bg-black/80 text-xs text-white" disabled={busy} onClick={() => onChange(value.filter((_, x) => x !== i))} type="button">✕</button>
           </div>
         ))}
-        <input accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className="hidden" multiple onChange={(e) => e.target.files?.length && add(e.target.files)} ref={ref} type="file" />
-        <button className="flex h-20 w-28 items-center justify-center rounded-lg border border-dashed border-white/30 text-xs text-white/60 transition hover:border-acid hover:text-acid" disabled={busy} onClick={() => ref.current?.click()} type="button">{busy ? "Uploading..." : "+ Add photos"}</button>
+        <input accept="image/png,image/jpeg,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime" className="hidden" multiple onChange={(e) => e.target.files?.length && add(e.target.files)} ref={ref} type="file" />
+        <button className="flex h-20 w-28 items-center justify-center rounded-lg border border-dashed border-white/30 text-xs text-white/60 transition hover:border-acid hover:text-acid" disabled={busy} onClick={() => ref.current?.click()} type="button">{busy ? "Uploading..." : "+ Add media"}</button>
       </div>
       <label className="mt-2 flex items-center gap-2 text-xs text-white/55"><input type="checkbox" checked={optimize} disabled={busy} onChange={e=>setOptimize(e.target.checked)} /> Optimize still PNG/JPEG to WebP</label>
       {optimize && <label className="flex items-center gap-2 text-xs text-white/65">Image size <select aria-label="Image optimization profile" className="rounded border border-white/20 bg-ink p-1" disabled={busy} value={profile} onChange={e=>setProfile(e.target.value as ImageProfile)}><option value="web">Web · 1920px</option><option value="thumbnail">Thumbnail · 640px</option><option value="detail">Detail · 2560px</option></select></label>}
-      <p className="mt-2 text-[11px] text-white/40">Select several photos at once. They appear as a carousel in the work's detail view.</p>
+      <p className="mt-2 text-[11px] text-white/40">Select images and videos together. They appear in the project's mixed-media gallery. MP4/WebM recommended.</p>
     </div>
   );
 }
@@ -636,11 +639,11 @@ function WorksPanel({ draft, setDraft, token, notify }: { draft: Content; setDra
           { key: "compareBefore", label: "Comparison — before / wireframe", type: "image" },
           { key: "compareAfter", label: "Comparison — final render", type: "image" },
           { key: "compareBeforeLabel", label: "Before label" }, { key: "compareAfterLabel", label: "After label" },
-          { key: "caseProcessImages", label: "Behind-the-scenes images / wireframes", type: "gallery", wide: true },
+          { key: "caseProcessImages", label: "Behind-the-scenes media / wireframes", type: "gallery", wide: true },
           { key: "image", label: "Cover image", type: "image" },
           { key: "shareImage", label: "Social share image (optional)", type: "image", hint: "1200 × 630 px recommended; falls back to project cover" },
-          { key: "gallery", label: "More photos (carousel)", type: "gallery" },
-          { key: "video", label: "Video (optional)", type: "video", hint: "plays on the card; opens full in the detail view" },
+          { key: "gallery", label: "Project gallery (images & videos)", type: "gallery" },
+          { key: "video", label: "Video (optional)", type: "video", hint: "Muted autoplay inline; visitors can pause or enable sound" },
           { key: "link", label: "Link URL", hint: "certificate, paper, project page...", wide: true }, { key: "linkLabel", label: "Link button text", hint: "e.g. View certificate" },
           { key: "tags", label: "Tags", hint: "comma separated", wide: true },
           { key: "polygons", label: "Poly count", hint: "3D works only" }, { key: "renderer", label: "Renderer / tool", hint: "3D works only" },

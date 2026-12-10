@@ -1,34 +1,24 @@
 import { isAcademicWork } from "./workClassification";
 import RenderCompare from "./RenderCompare";
-import { coverImageProps, optimizedCover } from "./coverImages";
+import { coverImageProps } from "./coverImages";
 import { trackEvent } from "./analytics";
 import { robotsPolicy, setCanonical } from "./seoPolicy";
 import { absoluteUrl, canonicalUrl, siteOrigin } from "./seoUrls";
 import { useEffect, useRef, useState } from "react";
 import { projectHref, useContentCtx, type Work } from "./content";
-import { embedUrl } from "./Video";
+import {InlineVideo} from "./InlineVideo";
+import {MediaGallery,galleryItems} from "./MediaGallery";
+import {ProjectGallery} from "./ProjectGallery";
 
 const button = "inline-flex items-center justify-center gap-2 rounded-full border border-white/20 px-5 py-3 text-sm font-medium transition hover:border-acid hover:text-acid focus-visible:outline-2 focus-visible:outline-acid";
 const label = "font-mono text-xs uppercase tracking-[0.18em] text-acid";
 
-function CaseMedia({ work }: { work: Work }) {
-  const [play, setPlay] = useState(false);
-  const video = work.video?.trim();
-  const embed = video ? embedUrl(video) : null;
-  if (!work.image && !video) return null;
-  return (
-    <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-black">
-      {play && video ? (
-        embed ? <iframe allow="autoplay; fullscreen; picture-in-picture" allowFullScreen className="aspect-video w-full" src={embed} title={`${work.title} video`} />
-          : <video autoPlay controls playsInline className="max-h-[75vh] w-full" poster={optimizedCover(work.image || undefined)} src={video} />
-      ) : (
-        <>
-          {work.image ? <img alt={`${work.title} — project cover`} className="max-h-[75vh] w-full object-contain" fetchPriority="high" {...coverImageProps(work.image, "(min-width: 1280px) 1152px, 100vw")} /> : <div className="aspect-video bg-panel" />}
-          {video && <button aria-label={`Play ${work.title} video`} className="absolute inset-0 flex items-center justify-center bg-black/30 transition hover:bg-black/50" onClick={() => setPlay(true)} type="button"><span className="flex h-16 w-16 items-center justify-center rounded-full bg-acid text-xl text-black md:h-20 md:w-20">▶</span></button>}
-        </>
-      )}
-    </div>
-  );
+function CaseMedia({work}:{work:Work}){
+  if(!work.image&&!work.video)return null;
+  return <div className={`grid min-w-0 items-start gap-4 ${work.image&&work.video?"lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]":""}`}>
+    {work.video&&<InlineVideo src={work.video} poster={work.image} title={work.title}/>}
+    {work.image&&<figure className="overflow-hidden rounded-2xl border border-white/10 bg-black"><img {...coverImageProps(work.image,"(min-width:1280px) 60vw, 100vw")} alt={`${work.title} — project cover`} className="max-h-[75vh] w-full object-contain" fetchPriority="high"/></figure>}
+  </div>;
 }
 
 function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, name: string, fallbackImage: string) {
@@ -119,11 +109,11 @@ export default function CaseStudy({ slug }: { slug: string }) {
           <div className="mx-auto mt-16 max-w-5xl space-y-12 md:mt-24">{blocks.map(([heading,body],i) => <section className="grid gap-4 border-t border-white/10 pt-8 md:grid-cols-[0.7fr_1.3fr]" key={heading}><h2 className="text-2xl font-semibold tracking-tight"><span className={`${label} mr-3`}>{String(i+1).padStart(2,"0")}</span>{heading}</h2><p className="whitespace-pre-line break-words leading-relaxed text-white/70 md:text-lg">{body}</p></section>)}</div>
           {[{ title:"Behind the scenes", images:work.caseProcessImages }, { title:"Project gallery", images:work.gallery }].map(group => {
             const images = (group.images ?? []).filter(Boolean); if (!images.length) return null;
-            return <section className="mt-16 md:mt-24" key={group.title}><h2 className="mb-6 text-3xl font-semibold tracking-tight">{group.title}<span className="text-acid">.</span></h2><div className="grid gap-4 sm:grid-cols-2">{images.map((src,i) => <figure className="overflow-hidden rounded-2xl border border-white/10 bg-panel" key={`${src}-${i}`}><img alt={`${work.title} — ${group.title.toLowerCase()} ${i+1}`} className="w-full object-contain" decoding="async" loading="lazy" src={src}/></figure>)}</div></section>;
+            return <section className="mt-16 md:mt-24" key={group.title}><h2 className="mb-6 text-3xl font-semibold tracking-tight">{group.title}<span className="text-acid">.</span></h2><MediaGallery items={galleryItems(images,work.title+" — "+group.title)}/></section>;
           })}
           {work.link && /^https?:\/\//i.test(work.link) && <a className={`${button} mt-8`} href={work.link} rel="noopener noreferrer" target="_blank">{work.linkLabel || "View original project"} ↗</a>}
           <section className="mt-20 rounded-3xl border border-white/10 bg-panel/70 p-6 md:p-10"><p className={label}>{c.profile.available ? "Available for creative projects" : "Project inquiries"}</p><h2 className="mt-4 text-3xl font-semibold tracking-tight md:text-5xl">Have something in mind?</h2><a className="mt-6 inline-flex rounded-full bg-acid px-6 py-3 text-sm font-semibold text-black transition hover:bg-white" href="/#contact">Start a project ↗</a></section>
-          {related.length > 0 && <section className="mt-20"><h2 className="mb-6 text-3xl font-semibold">Explore more work.</h2><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{related.map(w => <a className="group overflow-hidden rounded-2xl border border-white/10 bg-panel/80 transition hover:border-acid" href={projectHref(w)} key={w.slug}>{w.image && <img alt="" className="aspect-video w-full object-cover" loading="lazy" {...coverImageProps(w.image)}/>}<div className="flex items-center justify-between gap-3 p-5"><span className="font-semibold">{w.title}</span><span className="text-acid">↗</span></div></a>)}</div></section>}
+          {related.length > 0 && <section className="mt-20"><h2 className="mb-6 text-3xl font-semibold">Explore more work.</h2><ProjectGallery items={related} categoryName={id=>c.categories.find(cat=>cat.id===id)?.name||"Project"}/></section>}
         </article>
       )}
       <footer className="border-t border-white/10 px-5 py-8 text-center text-xs text-white/50">© {new Date().getFullYear()} {name} · <a href="/" className="hover:text-acid">pethum.dev</a> · <a className="hover:text-acid" href="/privacy">Privacy</a></footer>
