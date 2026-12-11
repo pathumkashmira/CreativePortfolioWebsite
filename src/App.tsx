@@ -1,3 +1,5 @@
+import {PrestigeSpotlight} from "./PrestigeCampaignView";
+import {prestigeReady} from "./prestigeCampaign";
 import {ProjectGallery} from "./ProjectGallery";
 import { isAcademicWork } from "./workClassification";
 import { publicUrl } from "./creativeConfig";
@@ -200,7 +202,8 @@ function Gallery({n,s}:{n:string;s:Section}){
   const {works:allWorks,categories}=useContent();
   const works=allWorks.filter(w=>w.visible&&!isAcademicWork(w)&&w.featured);
   if(!works.length)return null;
-  return <section id="work" className="mx-auto max-w-[1500px] px-5 py-24 md:px-10 md:py-36"><Reveal><SectionHead n={n} s={s}/></Reveal><div className="mt-10"><ProjectGallery items={works} categoryName={id=>categories.find(c=>c.id===id)?.name||"Project"}/></div><a href="/work" className="mt-8 inline-flex rounded-full border border-acid/40 px-6 py-3 text-sm font-semibold text-acid hover:bg-acid hover:text-black">Explore all work ↗</a></section>;
+  const campaign=works.find(prestigeReady);
+  return <section id="work" className="mx-auto max-w-[1500px] px-5 py-24 md:px-10 md:py-36"><Reveal><SectionHead n={n} s={s}/></Reveal><div className="mt-10">{campaign&&<PrestigeSpotlight work={campaign}/>}<ProjectGallery items={works.filter(w=>w!==campaign)} categoryName={id=>categories.find(c=>c.id===id)?.name||"Project"}/></div><a href="/work" className="mt-8 inline-flex rounded-full border border-acid/40 px-6 py-3 text-sm font-semibold text-acid hover:bg-acid hover:text-black">Explore all work ↗</a></section>;
 }
 
 // Bundled brand marks are used only when the CMS has no custom logo.

@@ -1,3 +1,5 @@
+import PrestigeImport from "./PrestigeImport";
+import {PRESTIGE_SLUG} from "./prestigeCampaign";
 import {mediaKind as galleryMediaKind} from "./mediaPolicy";
 import BlenderImport from "./BlenderImport";
 import {labEntryPath} from "./labExperiments";
@@ -605,13 +607,14 @@ function Security({ token, notify, onLogout }: { token: string; notify: (m: stri
   );
 }
 
-function WorksPanel({ draft, setDraft, token, notify }: { draft: Content; setDraft: (c: Content) => void; token: string; notify: (m: string, k?: "ok" | "err") => void }) {
+function WorksPanel({ draft, setDraft, token, notify }: { draft: Content; setDraft: (c: Content | ((previous: Content)=>Content)) => void; token: string; notify: (m: string, k?: "ok" | "err") => void }) {
   const [cat, setCat] = useState("all");
   const choices = draft.categories.map((c) => ({ value: c.id, label: c.name }));
   const count = (id: string) => draft.works.filter((w) => w.category === id).length;
   return (
     <div className="grid gap-5">
       <p className="text-sm text-white/60">Academic entries appear under About → Education &amp; qualifications, not in project galleries or case studies. Keep their Academic category to preserve this separation.</p>
+      <PrestigeImport token={token} notify={notify} exists={draft.works.some(w=>w.slug===PRESTIGE_SLUG)} category={draft.categories.find(c=>c.id==="3d-cgi")?.id||""} onImport={work=>{setCat("all");setDraft(previous=>previous.works.some(w=>w.slug===PRESTIGE_SLUG)?previous:{...previous,works:[work,...previous.works]});}}/>
       <div className="flex flex-wrap items-center gap-2">
         {[{ id: "all", name: "All" }, ...draft.categories].map((c) => (
           <button className={`rounded-full border px-4 py-2 text-sm transition ${cat === c.id ? "border-acid bg-acid font-semibold text-black" : "border-white/20 text-white/70 hover:border-acid hover:text-acid"}`} key={c.id} onClick={() => setCat(c.id)} type="button">
