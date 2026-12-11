@@ -1,3 +1,4 @@
+import {publicProjectPresentation} from "./prestigePresentation";
 import {PrestigeFilm,PrestigeStills,prestigeTheme} from "./PrestigeCampaignView";
 import {isPrestige} from "./prestigeCampaign";
 import { isAcademicWork } from "./workClassification";
@@ -6,7 +7,7 @@ import { coverImageProps } from "./coverImages";
 import { trackEvent } from "./analytics";
 import { robotsPolicy, setCanonical } from "./seoPolicy";
 import { absoluteUrl, canonicalUrl, siteOrigin } from "./seoUrls";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { projectHref, useContentCtx, type Work } from "./content";
 import {InlineVideo} from "./InlineVideo";
 import {MediaGallery,galleryItems} from "./MediaGallery";
@@ -68,7 +69,8 @@ function useCaseMeta(work: Work | undefined, loaded: boolean, siteUrl: string, n
 export default function CaseStudy({ slug }: { slug: string }) {
   const { content: c, loaded } = useContentCtx();
   const works = c.works.filter(w => w.visible && !isAcademicWork(w) && w.caseStudyEnabled !== false);
-  const work = works.find(w => w.slug === slug);
+  const originalWork = works.find(w => w.slug === slug);
+  const work = useMemo(()=>originalWork ? publicProjectPresentation(originalWork) : undefined,[originalWork]);
   const moved = loaded && c.sections.some(s => s.id === "about" && s.show) && c.works.some(w => w.visible && isAcademicWork(w) && w.slug === slug);
   useEffect(() => { if (moved) location.replace("/about#education"); }, [moved]);
   const tracked = useRef(false);

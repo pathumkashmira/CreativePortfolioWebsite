@@ -202,8 +202,7 @@ function Gallery({n,s}:{n:string;s:Section}){
   const {works:allWorks,categories}=useContent();
   const works=allWorks.filter(w=>w.visible&&!isAcademicWork(w)&&w.featured);
   if(!works.length)return null;
-  const campaign=works.find(prestigeReady);
-  return <section id="work" className="mx-auto max-w-[1500px] px-5 py-24 md:px-10 md:py-36"><Reveal><SectionHead n={n} s={s}/></Reveal><div className="mt-10">{campaign&&<PrestigeSpotlight work={campaign}/>}<ProjectGallery items={works.filter(w=>w!==campaign)} categoryName={id=>categories.find(c=>c.id===id)?.name||"Project"}/></div><a href="/work" className="mt-8 inline-flex rounded-full border border-acid/40 px-6 py-3 text-sm font-semibold text-acid hover:bg-acid hover:text-black">Explore all work ↗</a></section>;
+  return <section id="work" className="mx-auto max-w-[1500px] px-5 py-24 md:px-10 md:py-36"><Reveal><SectionHead n={n} s={s}/></Reveal><div className="mt-10"><ProjectGallery items={works.filter(w=>!prestigeReady(w))} categoryName={id=>categories.find(c=>c.id===id)?.name||"Project"}/></div><a href="/work" className="mt-8 inline-flex rounded-full border border-acid/40 px-6 py-3 text-sm font-semibold text-acid hover:bg-acid hover:text-black">Explore all work ↗</a></section>;
 }
 
 // Bundled brand marks are used only when the CMS has no custom logo.
@@ -360,6 +359,7 @@ function BackToTop() {
 
 function Site() {
   const { content: c, loaded } = useContentCtx();
+  const prestigeCampaign=loaded?c.works.find(w=>w.featured&&prestigeReady(w)&&!isAcademicWork(w)):undefined;
   useEffect(() => {
     if (!loaded || !/^#[a-z][a-z0-9-]*$/i.test(location.hash)) return;
     const frame = requestAnimationFrame(() =>
@@ -1113,6 +1113,7 @@ function Site() {
         <Marquee items={c.keywords.length ? c.keywords : ["3D"]} />
       </section>
 
+      {prestigeCampaign&&<PrestigeSpotlight work={prestigeCampaign}/>}
       <FeatureDiscovery compact />
       {hasShowreel && (reel.showSection || showreelOpen) && (
         <ShowreelSection

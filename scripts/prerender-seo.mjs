@@ -1,3 +1,4 @@
+import {publicProjectPresentation,isPrestigeProject} from "../src/prestigePresentation.ts";
 import {mediaKind} from "../src/mediaPolicy.ts";
 import {parseBlenderSource} from '../src/blenderSource.ts';
 import {labPageEntries,customLabPageModels,bundledLabName,labKindLabels,parseGraph,geometryShapeNames,materialPatternNames} from "../src/labExperiments.ts";
@@ -43,6 +44,7 @@ if(snapshotIndex>=0){({content:c,posts}=JSON.parse(await readFile(process.argv[s
  })));}
 }
 if(!c||!c.seo||!c.hero||!Array.isArray(c.works)||!Array.isArray(posts))throw Error('Publish CMS content first; public snapshot is incomplete.');
+c={...c,works:c.works.map(publicProjectPresentation)};
 const origin=new URL(c.seo.siteUrl);if(origin.protocol!=='https:'||origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash)throw Error('Publish a valid HTTPS canonical site origin first.');
 const absolute=x=>{const s=publicMedia(x);return s?new URL(s,origin).href:'';};
 const name=`${c.hero.first} ${c.hero.last}`, pages=publicPages(c.commercial), works=c.works.filter(w=>w?.visible===true&&!isAcademicWork(w)&&w.caseStudyEnabled!==false&&typeof w.slug==='string'&&validSlug(w.slug));
@@ -67,8 +69,8 @@ const credentials=c.works.filter(w=>w?.visible===true&&isAcademicWork(w));
 const education=credentials.length?`<section id="education"><h2>Education &amp; qualifications</h2>${credentials.map(w=>`<article><h3>${esc(w.title)}</h3>${para([w.subtitle,w.year].filter(Boolean).join(' · '))}${paragraphs(w.description)}${imageTag(w.image,w.title)}${w.highlight?para(w.highlight):''}</article>`).join('')}</section>`:'';
 const about=shown('about')?section('About',paragraphs(c.profile?.about)+paragraphs(c.profile?.bio)+(portrait?imageTag(portrait,c.profile?.aboutPortrait?.alt||name):'')+list((c.aboutFacts||[]).map(f=>`<li>${esc(f.label)}: ${esc(f.value)}</li>`))):'';
 const mediaTag=(src,title)=>mediaKind(src)==="video"&&absolute(src)?`<video controls playsinline preload="none" src="${esc(absolute(src))}" style="max-width:100%;height:auto"></video>`:imageTag(src,title);
-const projectCards=items=>items.map(w=>`<article><h3>${w.caseStudyEnabled!==false&&validSlug(w.slug||'')?`<a href="/work/${esc(w.slug)}">${esc(w.title)}</a>`:esc(w.title)}</h3>${para(w.description)}${imageTag(w.image,w.title)}</article>`).join('');
-const homeWorks=c.works.filter(w=>w?.visible===true&&!isAcademicWork(w)&&(shown('archive')||(shown('featured')&&w.featured)));
+const projectCards=items=>items.map(w=>`<article><h3>${w.caseStudyEnabled!==false&&validSlug(w.slug||'')?`<a href="/work/${esc(w.slug)}">${esc(w.title)}</a>`:esc(w.title)}</h3>${para(w.description)}${isPrestigeProject(w)&&absolute(w.video)?mediaTag(w.video,w.title):imageTag(w.image,w.title)}</article>`).join('');
+const homeWorks=c.works.filter(w=>w?.visible===true&&!isAcademicWork(w)&&(shown('archive')||(shown('featured')&&w.featured)||(isPrestigeProject(w)&&w.featured&&w.caseStudyEnabled!==false&&!!w.video)));
 const capabilities=shown('capabilities')?section('Capabilities',(c.capabilities||[]).map(v=>`<h3>${esc(v.title)}</h3>${para(v.description)}`).join('')):'';
 const serviceLinks=pages.filter(p=>p.kind==='services');
 // Bundled files use the same IDs and names as Vite's model glob. No hashed asset URL is guessed.

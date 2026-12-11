@@ -1,3 +1,4 @@
+import {publicProjectPresentation} from "./prestigePresentation";
 import {ProjectGallery,InlineProjectPanel} from "./ProjectGallery";
 import { isAcademicWork } from "./workClassification";
 import { coverImageProps, optimizedCover } from "./coverImages";
@@ -222,7 +223,7 @@ const LAYOUT: Record<string, (p: { items: Work[]; onOpen: Open }) => ReactNode> 
 /* ================= section ================= */
 export default function Archive({ n, s }: { n: string; s: Section }) {
   const { works, categories } = useContent();
-  const visible = useMemo(() => works.filter((w) => w.visible && !isAcademicWork(w)), [works]);
+  const visible = useMemo(() => works.filter((w) => w.visible && !isAcademicWork(w)).map(publicProjectPresentation), [works]);
   const cats = useMemo(() => categories.filter(c => !isAcademicWork({ category: c.id })), [categories]);
   const highlights = useMemo(() => visible.filter((w) => w.highlight), [visible]);
   const [active, setActive] = useState("all");
