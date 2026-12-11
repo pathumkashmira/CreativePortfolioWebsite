@@ -645,6 +645,7 @@ function WorksPanel({ draft, setDraft, token, notify }: { draft: Content; setDra
           { key: "caseProcessImages", label: "Behind-the-scenes media / wireframes", type: "gallery", wide: true },
           { key: "image", label: "Cover image", type: "image" },
           { key: "shareImage", label: "Social share image (optional)", type: "image", hint: "1200 × 630 px recommended; falls back to project cover" },
+          { key: "campaignLogo", label: "Campaign brand logo (optional)", type: "image", wide: true, hint: "Upload the actual authorized brand logo, preferably transparent PNG or WebP. Used on PRESTIGE campaign." },
           { key: "gallery", label: "Project gallery (images & videos)", type: "gallery" },
           { key: "video", label: "Video (optional)", type: "video", hint: "Muted autoplay inline; visitors can pause or enable sound" },
           { key: "link", label: "Link URL", hint: "certificate, paper, project page...", wide: true }, { key: "linkLabel", label: "Link button text", hint: "e.g. View certificate" },

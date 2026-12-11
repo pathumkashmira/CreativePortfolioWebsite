@@ -72,6 +72,7 @@ export type Section = {
   show: boolean;
 };
 export type Work = {
+  campaignLogo?: string;
   slug?: string;
   caseStudyEnabled?: boolean;
   shareImage?: string;
