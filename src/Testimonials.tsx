@@ -26,7 +26,7 @@ function Avatar({ name, photo }: { name: string; photo: string }) {
 export function TestimonialGrid({ entries }: { entries: Testimonial[] }) {
   const visible = visibleTestimonials(entries);
   if (!visible.length) return null;
-  return <div className="mt-10 grid gap-4 md:mt-14 sm:grid-cols-2 xl:grid-cols-3">
+  return <div className={"mt-10 grid gap-4 md:mt-14 "+(visible.length===1?"max-w-4xl":visible.length===2?"sm:grid-cols-2":"sm:grid-cols-2 xl:grid-cols-3")}>
     {visible.map((entry, index) => {
       const source = reviewSource(entry.sourceUrl);
       const rating = reviewRating(entry.rating);

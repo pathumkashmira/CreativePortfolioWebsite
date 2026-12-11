@@ -1,3 +1,5 @@
+import {TestimonialGrid} from "./Testimonials";
+import {projectTestimonials} from "./testimonialProjects";
 import {publicProjectPresentation} from "./prestigePresentation";
 import {PrestigeFilm,PrestigeStills,prestigeTheme} from "./PrestigeCampaignView";
 import {isPrestige} from "./prestigeCampaign";
@@ -116,6 +118,11 @@ export default function CaseStudy({ slug }: { slug: string }) {
             const images = (group.images ?? []).filter(Boolean); if (!images.length) return null;
             return <section className="mt-16 md:mt-24" key={group.title}><h2 className="mb-6 text-3xl font-semibold tracking-tight">{group.title}<span className="text-acid">.</span></h2><MediaGallery items={galleryItems(images,work.title+" — "+group.title)}/></section>;
           })}
+          {projectTestimonials(c.testimonials,work).length>0&&<section id="client-feedback" className="mt-16 min-w-0 border-t border-white/15 pt-8 md:mt-24 md:pt-12">
+            <p className={label}>Client feedback / In their words</p>
+            <h2 className="mt-4 text-3xl font-semibold tracking-tight md:text-5xl">The client’s perspective.</h2>
+            <TestimonialGrid entries={projectTestimonials(c.testimonials,work)}/>
+          </section>}
           {work.link && /^https?:\/\//i.test(work.link) && <a className={`${button} mt-8`} href={work.link} rel="noopener noreferrer" target="_blank">{work.linkLabel || "View original project"} ↗</a>}
           <section className="mt-20 rounded-3xl border border-white/10 bg-panel/70 p-6 md:p-10"><p className={label}>{c.profile.available ? "Available for creative projects" : "Project inquiries"}</p><h2 className="mt-4 text-3xl font-semibold tracking-tight md:text-5xl">Have something in mind?</h2><a className="mt-6 inline-flex rounded-full bg-acid px-6 py-3 text-sm font-semibold text-black transition hover:bg-white" href="/#contact">Start a project ↗</a></section>
           {related.length > 0 && <section className="mt-20"><h2 className="mb-6 text-3xl font-semibold">Explore more work.</h2><ProjectGallery items={related} categoryName={id=>c.categories.find(cat=>cat.id===id)?.name||"Project"}/></section>}

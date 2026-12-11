@@ -1,3 +1,4 @@
+import {hasPrestigeReview,prestigeReviewDraft} from "./testimonialProjects";
 import PrestigeImport from "./PrestigeImport";
 import {PRESTIGE_SLUG} from "./prestigeCampaign";
 import {mediaKind as galleryMediaKind} from "./mediaPolicy";
@@ -1093,11 +1094,17 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
           <Card title="Client testimonials">
             <p className="mb-2 text-sm leading-relaxed text-white/70">Add authentic client feedback with permission to publish. Copy the original wording accurately. Use an agreed display name; avoid publishing private client details or photos without consent.</p>
             <p className="mb-5 text-sm text-white/50">New entries start hidden. Ratings are optional: enter only a rating actually given by the client. Source links are optional and do not imply independent verification. Publish when the review is ready. Section order and headings are controlled in Sections &amp; text.</p>
+            <div className="mb-6 rounded-xl border border-acid/25 bg-white/[0.025] p-4">
+              <p className="font-mono text-[10px] uppercase tracking-widest text-acid">Review import / PRESTIGE</p>
+              <p className="mt-2 text-sm leading-relaxed text-white/70">Add the supplied Fiverr review as an editable, hidden draft. Confirm permission and display name, then enable Show on website and publish. The linked case study and homepage use the same saved review.</p>
+              <button type="button" disabled={hasPrestigeReview(draft.testimonials)} onClick={()=>setDraft(previous=>hasPrestigeReview(previous.testimonials)?previous:{...previous,testimonials:[{...prestigeReviewDraft},...previous.testimonials]})} className="mt-4 rounded-full border border-acid/40 px-4 py-2.5 text-sm font-semibold text-acid hover:bg-acid hover:text-black disabled:cursor-not-allowed disabled:opacity-50">{hasPrestigeReview(draft.testimonials)?"PRESTIGE review already added":"Add PRESTIGE Fiverr review to draft"}</button>
+            </div>
             <ListEditor<Testimonial> {...tk} items={draft.testimonials} onChange={p("testimonials")} noun="review" titleOf={(entry) => entry.name || "New review"} make={() => ({ name: "", role: "", country: "", project: "", quote: "", rating: "", photo: "", sourceLabel: "", sourceUrl: "", visible: false })} fields={[
               { key: "name", label: "Client display name", hint: "Use the name or public handle approved for display" },
               { key: "role", label: "Role / company (optional)" },
               { key: "country", label: "Country (optional)" },
               { key: "project", label: "Project / service (optional)" },
+              { key: "projectSlug", label: "Link to project (optional)", type: "select", choices: [{value:"",label:"General testimonial"},...draft.works.filter(w=>!!w.slug&&w.category!=="academic").map(w=>({value:w.slug!,label:w.title}))], hint: "The review will also appear on this project’s case study." },
               { key: "quote", label: "Original client feedback", type: "textarea", wide: true },
               { key: "rating", label: "Rating (optional)", type: "select", choices: [{ value: "", label: "No rating" }, ...[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n} / 5` }))] },
               { key: "photo", label: "Client avatar (optional)", type: "image", hint: "Only upload with permission", wide: true },

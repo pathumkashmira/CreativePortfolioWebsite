@@ -130,6 +130,7 @@ export type Collaboration = {
 };
 
 export type Testimonial = {
+  projectSlug?: string;
   name: string;
   role: string;
   country: string;
@@ -996,6 +997,7 @@ function merge(saved: Partial<Content> | null): Content {
         role: reviewText(entry.role),
         country: reviewText(entry.country),
         project: reviewText(entry.project),
+        projectSlug: reviewText(entry.projectSlug),
         quote: reviewText(entry.quote),
         rating: /^[1-5]$/.test(String(entry.rating)) ? String(entry.rating) : "",
         photo: reviewText(entry.photo),
