@@ -15,6 +15,7 @@ import ProjectInquiry from "./ProjectInquiry";
 import { AnalyticsPrivacy } from "./AnalyticsTracker";
 import { InlineProjectPanel } from "./ProjectGallery";
 import "./frames.css";
+import "./motionGallery.css";
 
 const number = (i: number) => String(i).padStart(2, "0");
 
@@ -47,6 +48,7 @@ export function FrameNav({
       : "";
   return (
     <nav className="frame-nav" aria-label="Main">
+      <span className="reading-line" aria-hidden="true" />
       <a className="frame-mark" aria-label="Home" href={home ? "#top" : "/"}>
         {c.hero.first[0]}
         {c.hero.last[0]}
@@ -197,6 +199,179 @@ export function FrameGrid({ items, onPreview }: { items: Work[]; onPreview?: (w:
   );
 }
 
+function LightLines() {
+  return (
+    <svg
+      className="light-lines"
+      viewBox="0 0 800 500"
+      fill="none"
+      aria-hidden="true"
+      preserveAspectRatio="none"
+    >
+      {Array.from({ length: 22 }, (_, i) => (
+        <path
+          key={i}
+          d={`M-70 ${220 + i * 10} C225 ${610 - i * 5} 390 ${-120 + i * 14} 870 ${100 + i * 10}`}
+          stroke="currentColor"
+          strokeWidth=".75"
+        />
+      ))}
+    </svg>
+  );
+}
+
+function WorkShowcase({ items, onPreview }: { items: Work[]; onPreview: (w: Work) => void }) {
+  const c = useContent();
+  const [grid, setGrid] = useState(false);
+  const [index, setIndex] = useState(0);
+  const active = Math.min(index, items.length - 1);
+  const work = publicProjectPresentation(items[active]);
+  const category = c.categories.find((cat) => cat.id === work.category)?.name;
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const step = (dir: number) => setIndex((active + dir + items.length) % items.length);
+  return (
+    <section id="work" className="frame-block" aria-label="Selected work">
+      <div className="frame-row">
+        <h2>
+          Selected <em>work</em>
+          <span>.</span>
+        </h2>
+        <div className="view-switch" role="group" aria-label="Project layout">
+          {["Spotlight", "Grid"].map((label, i) => (
+            <button key={label} aria-pressed={grid === !!i} onClick={() => setGrid(!!i)}>
+              <svg
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  d={
+                    i
+                      ? "M0 0h7v7H0zM9 0h7v7H9zM0 9h7v7H0zM9 9h7v7H9z"
+                      : "M0 1h9v14H0zM11 1h5v3h-5zM11 7h5v2h-5zM11 12h5v3h-5z"
+                  }
+                />
+              </svg>
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {grid ? (
+        <FrameGrid items={items} onPreview={onPreview} />
+      ) : (
+        <div className="work-stage">
+          <div
+            className="work-projector"
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              swipe.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+            }}
+            onTouchEnd={(e) => {
+              const start = swipe.current;
+              swipe.current = null;
+              if (!start) return;
+              const t = e.changedTouches[0],
+                dx = t.clientX - start.x;
+              if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(t.clientY - start.y))
+                step(dx < 0 ? 1 : -1);
+            }}
+          >
+            <ProjectLink work={work} onPreview={onPreview}>
+              <div className="work-still" key={work.slug || active}>
+                <span className="work-fallback">{work.title}</span>
+                {publicUrl(work.image) && (
+                  <img
+                    {...coverImageProps(work.image, "(min-width: 850px) 55vw, 92vw")}
+                    alt=""
+                    loading="lazy"
+                    onError={(e) => (e.currentTarget.hidden = true)}
+                  />
+                )}
+              </div>
+              <span className="work-code frame-label">F / {number(active + 1)}</span>
+              <span className="work-open" aria-hidden="true">
+                ↗
+              </span>
+              <div className="work-credit" aria-live="polite" aria-atomic="true">
+                <span className="frame-label">
+                  {[category, work.year].filter(Boolean).join("　/　")}
+                </span>
+                <h3>{work.title}</h3>
+              </div>
+            </ProjectLink>
+          </div>
+          <div className="work-index">
+            <div className="work-meter">
+              <span className="frame-label">
+                {number(active + 1)} / {number(items.length)}
+              </span>
+              <div aria-hidden="true">
+                <i style={{ transform: "scaleX(" + (active + 1) / items.length + ")" }} />
+              </div>
+              {items.length > 1 && (
+                <div className="frame-steps">
+                  {[-1, 1].map((dir) => (
+                    <button
+                      key={dir}
+                      type="button"
+                      aria-label={dir < 0 ? "Previous artwork" : "Next artwork"}
+                      onClick={() => step(dir)}
+                    >
+                      {dir < 0 ? "←" : "→"}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="work-list" role="group" aria-label="Selected projects">
+              {items.map((item, i) => (
+                <div
+                  key={item.slug || i}
+                  data-active={i === active}
+                  onFocus={() => setIndex(i)}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === "mouse") setIndex(i);
+                  }}
+                >
+                  <ProjectLink work={publicProjectPresentation(item)} onPreview={onPreview}>
+                    <span className="frame-label">{number(i + 1)}</span>
+                    <span>{item.title}</span>
+                    <span aria-hidden="true">↗</span>
+                  </ProjectLink>
+                </div>
+              ))}
+            </div>
+            <ProjectLink work={work} onPreview={onPreview}>
+              View project ↗
+            </ProjectLink>
+          </div>
+        </div>
+      )}
+      <WorkLinks />
+    </section>
+  );
+}
+
+function WorkLinks() {
+  const c = useContent();
+  const links = visibleNavigation(c.navigation, publicNavigationTargets(c));
+  const nav = (id: string) => links.some((l) => l.target === id);
+  const all = nav("work-index") ? "/work" : nav("archive") ? "#archive" : "";
+  return (
+    <div className="frame-actions">
+      {all && (
+        <a className="frame-pill" href={all}>
+          All projects ↗
+        </a>
+      )}
+      {nav("films") && c.films.some((f) => f.visible && f.video) && <a href="#films">Films ↗</a>}
+    </div>
+  );
+}
+
 export function Frames({
   play,
   hasReel,
@@ -261,6 +436,7 @@ export function Frames({
             </div>
           </div>
         )}
+        <LightLines />
         <div className="frame-place frame-label">{p.location}</div>
         <div className="frame-identity">
           <p className="frame-label">
@@ -362,27 +538,7 @@ export function Frames({
           <span className="frame-label">Showreel {showreel.duration}</span>
         </button>
       )}
-      {selection.length > 0 && (
-        <section id="work" className="frame-block">
-          <div className="frame-row">
-            <h2>
-              Selected work<span>.</span>
-            </h2>
-            <p className="frame-label">01 — {number(Math.min(6, selection.length))}</p>
-          </div>
-          <FrameGrid items={selection.slice(0, 6)} onPreview={onPreview} />
-          <div className="frame-actions">
-            {all && (
-              <a className="frame-pill" href={all}>
-                All projects ↗
-              </a>
-            )}
-            {nav("films") && c.films.some((f) => f.visible && f.video) && (
-              <a href="#films">Films ↗</a>
-            )}
-          </div>
-        </section>
-      )}
+      {selection.length > 0 && <WorkShowcase items={selection.slice(0, 6)} onPreview={onPreview} />}
       {enabled("about") && (
         <section className="frame-block frame-paper" id="about">
           <p className="frame-label">The artist　/　{name}</p>
