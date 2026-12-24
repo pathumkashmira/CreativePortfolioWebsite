@@ -96,10 +96,14 @@ export default function CaseStudy({ slug }: { slug: string }) {
     ["Client / context", work.caseClient], ["My role", work.caseRole], ["Tools / renderer", work.renderer],
     ["Deliverables", work.caseDeliverables], ["Location", work.location], ["Geometry", work.polygons],
   ].filter(([, val]) => val?.trim()) : [];
+  const next = work && works.length>1 ? works[(works.indexOf(originalWork!)+1)%works.length] : undefined;
   const related = work ? works.filter(w => w.slug !== work.slug).sort((a,b) => Number(b.category === work.category) - Number(a.category === work.category)).slice(0,3) : [];
   if (moved) return <main className="mx-auto max-w-3xl px-5 py-24"><h1 className="text-3xl font-semibold">Education &amp; qualifications</h1><a href="/about#education" className="mt-5 inline-block text-acid underline">This entry has moved to the professional profile →</a></main>;
   return (
-    <main className="min-h-screen text-white">
+    <main className="frame-case min-h-screen text-white">
+      {work?.image && !isPrestige(work) && <div className="frame-tint" aria-hidden="true">
+        <img {...coverImageProps(work.image, "50vw")} alt="" />
+      </div>}
       <div className="mx-auto max-w-[1500px] px-5 pt-6 md:px-10"><a className="font-mono text-xs uppercase tracking-wider text-acid hover:underline" href={back}>← All work</a></div>
       {!loaded ? <p className="mx-auto max-w-5xl px-5 py-24 text-white/60" role="status">Loading project…</p> : !work ? (
         <section className="mx-auto max-w-3xl px-5 py-24"><p className={label}>Portfolio / 404</p><h1 className="mt-5 text-4xl font-semibold md:text-6xl">Project not found.</h1><p className="mt-5 text-white/65">This project may have been renamed or unpublished.</p><a className={`${button} mt-8`} href={back}>Return to portfolio ↗</a></section>
@@ -125,6 +129,9 @@ export default function CaseStudy({ slug }: { slug: string }) {
           </section>}
           {work.link && /^https?:\/\//i.test(work.link) && <a className={`${button} mt-8`} href={work.link} rel="noopener noreferrer" target="_blank">{work.linkLabel || "View original project"} ↗</a>}
           <section className="mt-20 rounded-3xl border border-white/10 bg-panel/70 p-6 md:p-10"><p className={label}>{c.profile.available ? "Available for creative projects" : "Project inquiries"}</p><h2 className="mt-4 text-3xl font-semibold tracking-tight md:text-5xl">Have something in mind?</h2><a className="mt-6 inline-flex rounded-full bg-acid px-6 py-3 text-sm font-semibold text-black transition hover:bg-white" href="/#contact">Start a project ↗</a></section>
+          {next && <a className="frame-next" href={projectHref(next)}>
+            <small className="frame-label">Next project</small>{next.title} ↗
+          </a>}
           {related.length > 0 && <section className="mt-20"><h2 className="mb-6 text-3xl font-semibold">Explore more work.</h2><ProjectGallery items={related} categoryName={id=>c.categories.find(cat=>cat.id===id)?.name||"Project"}/></section>}
         </article>
       )}

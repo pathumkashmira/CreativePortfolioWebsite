@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useContent, type Work } from './content';
 import { publicNavigationTargets } from './publicNavigation';
-import Navigation from './Navigation';
+import {FrameNav as Navigation} from './Frames';
 import QuickSearch from './QuickSearch';
 import { Detail } from './Archive';
 import { ShowreelPlayer, showreelSource } from './Showreel';
@@ -24,7 +24,7 @@ export default function GlobalNavigation({children}: {children:ReactNode}) {
   const available = publicNavigationTargets(c);
   const hasReel = c.showreel.enabled && !!showreelSource(c.showreel.video);
   useSearchShortcut(()=>setSearch(true));
-  return <div className="pt-16">
+  return <div className="frame-pages pt-16">
     <a href="#public-page-content" className="site-skip-link" onClick={e=>{e.preventDefault(); const node=document.getElementById('public-page-content');node?.focus({preventScroll:true});node?.scrollIntoView({block:'start'});}}>Skip to main content</a>
     <Navigation home={false} available={available} onSearch={()=>setSearch(true)}/>
     <QuickSearch home={false} open={search} onClose={()=>setSearch(false)} available={available} showreel={hasReel} onShowreel={()=>{trackEvent('showreel');setReel(true);}} onProject={setProject} onService={service=>{try{sessionStorage.setItem('pk-inquiry-service',service);}catch{/* Storage unavailable; open contact without prefill. */}location.assign('/#contact');}}/>
