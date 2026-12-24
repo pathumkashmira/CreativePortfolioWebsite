@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { projectHref, useContent, useContentCtx, type Work } from "./content";
 import { publicUrl } from "./creativeConfig";
 import { publicProjectPresentation } from "./prestigePresentation";
@@ -223,6 +223,10 @@ export function Frames({
   const [index, setIndex] = useState(0);
   const pos = index % Math.max(1, shots.length);
   const shot = shots[pos];
+  const start = useRef<{ x: number; y: number } | null>(null);
+  function step(dir: number) {
+    if (shots.length > 1) setIndex((pos + dir + shots.length) % shots.length);
+  }
   const reviews = enabled("testimonials") ? visibleTestimonials(c.testimonials).slice(0, 3) : [];
   const clients = enabled("clients") ? visibleCollaborations(c.collaborations) : [];
   const name = hero.first + " " + hero.last;
@@ -231,17 +235,53 @@ export function Frames({
   return (
     <div className="frames">
       <header className="frame-hero" id="top" tabIndex={-1}>
-        {shot && <HeroMedia key={shot.slug || pos} work={shot} />}
+        {shot && (
+          <div
+            className="frame-screen"
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              start.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+            }}
+            onTouchEnd={(e) => {
+              const from = start.current;
+              start.current = null;
+              if (!from) return;
+              const t = e.changedTouches[0],
+                dx = t.clientX - from.x;
+              if (Math.abs(dx) > 48 && Math.abs(dx) > 2 * Math.abs(t.clientY - from.y))
+                step(dx < 0 ? 1 : -1);
+            }}
+          >
+            <HeroMedia key={shot.slug || pos} work={shot} />
+            <div aria-hidden="true" className="frame-gate">
+              <div className="frame-counter frame-label">
+                Frame　{number(pos + 1)} / {number(shots.length)}
+              </div>
+              <div className="frame-ticks" />
+            </div>
+          </div>
+        )}
+        <div className="frame-place frame-label">{p.location}</div>
         <div className="frame-identity">
           <p className="frame-label">
-            <i />
+            <svg key={pos} className="frame-burst" viewBox="0 0 48 48" aria-hidden="true">
+              {Array.from({ length: 6 }, (_, i) => (
+                <path
+                  key={i}
+                  d="M24 0v48"
+                  stroke="currentColor"
+                  strokeWidth="5"
+                  transform={"rotate(" + i * 30 + " 24 24)"}
+                />
+              ))}
+            </svg>
             {p.role || "CGI Artist & Creative Director"}
           </p>
           <h1
             style={{
               fontSize:
                 "min(" +
-                Math.min(11.3, 69 / Math.max(hero.first.length, hero.last.length, 1)) +
+                Math.min(12, 80 / Math.max(hero.first.length, hero.last.length, 1)) +
                 "vw, 18svh)",
             }}
           >
@@ -262,13 +302,39 @@ export function Frames({
           </div>
         </div>
         <div className="frame-strip">
-          <span className="frame-label">{p.location}</span>
+          {shots.length > 1 && (
+            <div className="frame-thumbs" role="group" aria-label="Featured projects">
+              {shots.map((w, i) => (
+                <button
+                  key={w.slug || i}
+                  aria-label={"Show " + w.title}
+                  aria-pressed={i === pos}
+                  onClick={() => setIndex(i)}
+                >
+                  <span>{number(i + 1)}</span>
+                  {publicUrl(w.image) && (
+                    <img
+                      {...coverImageProps(w.image, "100px")}
+                      alt=""
+                      onError={(e) => (e.currentTarget.hidden = true)}
+                    />
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
           {shot && (
             <>
-              <div aria-live="polite">
+              <div className="frame-credit" aria-live="polite">
                 <ProjectLink work={shot} onPreview={onPreview}>
                   <small>
-                    {number(pos + 1)} / {number(shots.length)}
+                    {[
+                      c.categories.find((cat) => cat.id === shot.category)?.name ||
+                        "Featured project",
+                      shot.year,
+                    ]
+                      .filter(Boolean)
+                      .join(" / ")}
                   </small>{" "}
                   {shot.title} ↗
                 </ProjectLink>
@@ -279,7 +345,7 @@ export function Frames({
                     <button
                       key={dir}
                       aria-label={dir === 1 ? "Next project" : "Previous project"}
-                      onClick={() => setIndex((pos + dir + shots.length) % shots.length)}
+                      onClick={() => step(dir)}
                     >
                       {dir === 1 ? "→" : "←"}
                     </button>

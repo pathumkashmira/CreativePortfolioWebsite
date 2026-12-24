@@ -84,28 +84,150 @@
   position: relative;
   isolation: isolate;
   padding: 136px var(--gutter) 0;
-  background: radial-gradient(ellipse at 80% 30%, #6a3327, transparent 65%), #131212;
+  background: #101010;
+}
+
+.frame-screen {
+  position: absolute;
+  inset: 64px 0 112px 27%;
+  isolation: isolate;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
 }
 .frame-art,
-.frame-hero:after {
+.frame-screen:after {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  z-index: -2;
 }
-.frame-hero:after {
+.frame-screen:after {
   content: "";
-  z-index: -1;
+  pointer-events: none;
   background:
-    linear-gradient(90deg, #080808ad, transparent 80%),
-    linear-gradient(0deg, #080808ed, transparent 70%);
+    linear-gradient(90deg, #101010 0%, #10101080 21%, transparent 55%),
+    linear-gradient(0deg, #101010, transparent 20%);
+}
+.frame-place {
+  position: absolute;
+  left: var(--gutter);
+  top: 94px;
+  color: #ccc;
+}
+.frame-gate {
+  position: absolute;
+  right: var(--gutter);
+  top: 28px;
+  bottom: 32px;
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 1;
+}
+.frame-counter {
+  padding: 5px 10px;
+  background: #0909099e;
+  color: white;
+  border-right: 3px solid var(--ember);
+}
+.frame-ticks {
+  height: 14px;
+  width: 112px;
+  background: repeating-linear-gradient(90deg, #fff9 0 1px, transparent 1px 9px);
+  border-right: 4px solid var(--ember);
+}
+.frame-burst {
+  width: clamp(30px, 3vw, 58px);
+  flex: none;
+  color: var(--ember);
+}
+.frame-identity {
+  position: relative;
+  pointer-events: none;
+}
+.frame-identity :is(button, a) {
+  pointer-events: auto;
+}
+.frame-identity .frame-label {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 42vw;
+}
+.frame-identity h1 {
+  text-shadow: 0 2px 26px #0004;
+}
+.frame-credit {
+  flex: 1;
+  min-width: 0;
+  font-size: clamp(16px, 1.5vw, 28px);
+  line-height: 1.15;
+}
+.frame-credit small {
+  display: block;
+  margin-bottom: 5px;
+}
+.frame-thumbs {
+  display: flex;
+  gap: 8px;
+}
+.frame-thumbs button {
+  width: clamp(64px, 7.4vw, 144px);
+  aspect-ratio: 1.55;
+  min-height: 44px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #292929;
+  color: #bbb;
+  font: 12px var(--font-mono);
+}
+.frame-thumbs button:has(img:not([hidden])) span {
+  visibility: hidden;
+}
+.frame-thumbs img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.48;
+}
+.frame-thumbs button[aria-pressed="true"] {
+  outline: 2px solid var(--ember);
+  outline-offset: 2px;
+}
+.frame-thumbs button:is([aria-pressed="true"], :hover) img {
+  opacity: 1;
+}
+.frame-thumbs button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-site-motion="reduced"]) .frame-burst {
+    animation: frame-turn 0.65s ease-out;
+  }
+  html:not([data-site-motion="reduced"]) .frame-thumbs img {
+    transition: opacity 0.3s;
+  }
+}
+@keyframes frame-turn {
+  from {
+    transform: rotate(-90deg);
+  }
+  to {
+    transform: rotate(0);
+  }
 }
 .frame-pause {
   position: absolute;
   right: var(--gutter);
-  top: 82px;
+  bottom: 68px;
+  z-index: 2;
   font: 12px var(--font-mono);
   padding: 12px 16px;
   border: 1px solid #ffffff70;
@@ -160,7 +282,8 @@
 }
 .frame-strip {
   border-top: 1px solid #ffffff5c;
-  min-height: 100px;
+  min-height: 112px;
+  position: relative;
   padding: 16px 0;
   margin-top: 44px;
 }
@@ -386,9 +509,51 @@
     width: 44px;
     height: 44px;
   }
-  .frame-hero:after {
-    background: linear-gradient(0deg, #080808fa, #08080899 48%, transparent 88%);
+
+  .frame-hero {
+    padding-top: max(240px, 43svh);
+    min-height: 100svh;
   }
+  .frame-screen {
+    inset: 64px 0 auto;
+    height: max(285px, 49svh);
+  }
+  .frame-screen:after {
+    background: linear-gradient(0deg, #101010 0%, #101010a6 20%, transparent 55%);
+  }
+  .frame-place,
+  .frame-ticks {
+    display: none;
+  }
+  .frame-gate {
+    top: 16px;
+  }
+  .frame-identity .frame-label {
+    max-width: 100%;
+    gap: 10px;
+  }
+  .frame-identity h1 {
+    margin-top: 11vw;
+  }
+  .frame-strip {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    margin-top: 24px;
+    gap: 16px;
+    padding: 20px 0;
+  }
+  .frame-thumbs {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .frame-thumbs button {
+    width: calc((100% - 24px)/4);
+    max-width: 120px;
+  }
+  .frame-identity .frame-actions {
+    margin-top: 16px;
+  }
+
   .frame-block > h2 {
     font-size: min(12vw, 70px);
   }
