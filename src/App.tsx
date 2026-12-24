@@ -25,11 +25,10 @@ import { ExperiencesPage } from "./FeatureDiscovery";
 import { MotionProvider } from "./Motion";
 import CreativeLab from "./CreativeLab";
 import { visibleLabMedia } from "./labExperiments";
-import { getLabModels } from "./LabModels";
 import { visibleTestimonials } from "./Testimonials";
 import { visibleCollaborations } from "./Clients";
 
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { LoadBoundary, PageLoading, PageError } from "./Deferred";
 import { usePath } from "./router";
 import { robotsPolicy, setCanonical } from "./seoPolicy";
@@ -55,9 +54,10 @@ import { CountUp, Reveal, TiltCard } from "./Fx";
 const CommercialPageRoute = lazy(() =>
   import("./CommercialPages").then((m) => ({ default: m.CommercialPageRoute })),
 );
-const ProductStudioPage = lazy(() =>
-  import("./CommercialPages").then((m) => ({ default: m.ProductStudioPage })),
-);
+function RetiredStudio() {
+  useEffect(() => location.replace("/work"), []);
+  return <a href="/work">Browse projects →</a>;
+}
 const ClientPortal = lazy(() => import("./ClientPortal"));
 const ExperimentPages = lazy(() => import("./ExperimentPages"));
 const Admin = lazy(() => import("./Admin"));
@@ -245,13 +245,12 @@ function Site() {
     api("/track", { body: {} }).catch(() => {});
   }, []);
 
-  const labModels = useMemo(() => getLabModels(c), [c.labModels, c.labIncludeBundled]);
   const sections = c.sections.filter(
     (x) =>
       x.show &&
       (x.id !== "clients" || visibleCollaborations(c.collaborations).length > 0) &&
       (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0) &&
-      (x.id !== "playground" || labModels.length > 0 || visibleLabMedia(c.labMedia).length > 0),
+      (x.id !== "playground" || visibleLabMedia(c.labMedia).length > 0),
   );
   const num = (id: string) => String(sections.findIndex((x) => x.id === id) + 1).padStart(2, "0");
   const navigationTargets = publicNavigationTargets(c);
@@ -601,7 +600,7 @@ function Site() {
         className="mx-auto max-w-[1500px] scroll-mt-24 px-5 py-20 md:px-10 md:py-28"
       >
         <SectionHead n={num(s.id)} s={s} />
-        <CreativeLab accent={c.theme.accent} models={labModels} media={c.labMedia} />
+        <CreativeLab accent={c.theme.accent} models={[]} media={c.labMedia} />
       </section>
     ),
     faq: (s) => (
@@ -769,7 +768,7 @@ export default function App() {
   ) : commercialRoute ? (
     <CommercialPageRoute {...commercialRoute} />
   ) : pathname === "/product-studio" ? (
-    <ProductStudioPage />
+    <RetiredStudio />
   ) : project !== null ? (
     <CaseStudy key={project} slug={project} />
   ) : pathname === "/experiences" ? (

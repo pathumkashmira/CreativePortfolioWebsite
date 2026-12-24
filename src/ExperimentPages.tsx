@@ -1,7 +1,6 @@
 import {MediaGallery,galleryItems} from "./MediaGallery";
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import {useContentCtx,type LabModel} from './content';
-import {getLabModels} from './LabModels';
 import {labPageEntries,labKindLabels,parseGraph,geometryShapeNames,materialPatternNames,type LabPageEntry} from './labExperiments';
 import {robotsPolicy,setCanonical} from './seoPolicy';
 import {siteOrigin,absoluteUrl} from './seoUrls';
@@ -31,7 +30,7 @@ function ExperimentWorkspace({entry,accent}:{entry:LabPageEntry<LabModel>;accent
   return <section ref={frame} className={`min-w-0 rounded-2xl border border-white/15 bg-[#101216] p-3 sm:p-5 ${full?'overflow-auto':expanded?'fixed inset-0 z-[100] overflow-auto rounded-none':''}`} aria-label="Experiment workspace"><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><p className="font-mono text-xs uppercase tracking-wider text-acid">Experiment workspace</p><h2 className="mt-1 text-xl font-semibold">{entry.model?'Interactive model':entry.kind==='nodes'?'Live graph & recorded output':'Published output'}</h2></div><div className="flex flex-wrap gap-2"><button type="button" className={btn} onClick={fullscreen}>{full||expanded?'Exit fullscreen':'Fullscreen ↗'}</button>{entry.model&&!open&&<button type="button" className={btn} onClick={()=>setOpen(true)}>Reopen model</button>}</div></div>{entry.model?(open?<LoadBoundary fallback={<p>3D preview unavailable.</p>}><Suspense fallback={<p>Loading model studio…</p>}><Playground accent={accent} models={[entry.model]} embedded onClose={()=>setOpen(false)}/></Suspense></LoadBoundary>:<p className="text-sm text-white/65">Model closed. Reopen when ready.</p>):entry.media?<MediaDetail media={entry.media}/>:null}{msg&&<p role="status" className="mt-3 text-xs text-white/65">{msg}</p>}</section>;
 }
 export default function ExperimentPages({pathname}:{pathname:string}){
-  const {content:c,loaded}=useContentCtx();const enabled=c.sections.some(s=>s.id==='playground'&&s.show),models=enabled?getLabModels(c):[],entries=enabled?labPageEntries(models,c.labMedia):[],index=pathname==='/lab',entry=entries.find(e=>e.path===pathname),available=enabled&&(index?entries.length>0:!!entry),name=`${c.hero.first} ${c.hero.last}`;
+  const {content:c,loaded}=useContentCtx();const enabled=c.sections.some(s=>s.id==='playground'&&s.show),models:LabModel[]=[],entries=enabled?labPageEntries(models,c.labMedia):[],index=pathname==='/lab',entry=entries.find(e=>e.path===pathname),available=enabled&&(index?entries.length>0:!!entry),name=`${c.hero.first} ${c.hero.last}`;
   useLabMeta(loaded,available,pathname,index?'Creative Lab':entry?.name||'Experiment unavailable',index?'Explore published 3D, motion, image and procedural node experiments.':entry?(entry.description||labKindLabels[entry.kind]):'This experiment is unavailable.',entry?.poster||c.seo.ogImage,c.seo.siteUrl,name,entry);
   const shell='mx-auto min-h-screen max-w-[1600px] px-4 pb-24 pt-10 sm:px-8';
   if(!loaded)return <main className={shell}><p role="status">Loading published experiments…</p></main>;

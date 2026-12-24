@@ -2,11 +2,11 @@ import {projectTestimonials} from "../src/testimonialProjects.ts";
 import {publicProjectPresentation,isPrestigeProject} from "../src/prestigePresentation.ts";
 import {mediaKind} from "../src/mediaPolicy.ts";
 import {parseBlenderSource} from '../src/blenderSource.ts';
-import {labPageEntries,customLabPageModels,bundledLabName,labKindLabels,parseGraph,geometryShapeNames,materialPatternNames} from "../src/labExperiments.ts";
+import {labPageEntries,labKindLabels,parseGraph,geometryShapeNames,materialPatternNames} from "../src/labExperiments.ts";
 import { isAcademicWork } from "../src/workClassification.ts";
 // Optional production build step, Node 22+. Uses public published data only.
 // Run after vite build. For offline testing: --snapshot path/to/public-snapshot.json
-import {readFile,writeFile,mkdir,readdir} from 'node:fs/promises';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {join,dirname} from 'node:path';
 import {publicPages,commercialPath,pageKinds,kindLabels,publicMedia,validSlug,splitSlugs} from '../src/commercialConfig.ts';
 const out=process.env.SEO_OUT_DIR||'dist';
@@ -75,12 +75,7 @@ const homeWorks=c.works.filter(w=>w?.visible===true&&!isAcademicWork(w)&&(shown(
 const capabilities=shown('capabilities')?section('Capabilities',(c.capabilities||[]).map(v=>`<h3>${esc(v.title)}</h3>${para(v.description)}`).join('')):'';
 const serviceLinks=pages.filter(p=>p.kind==='services');
 // Bundled files use the same IDs and names as Vite's model glob. No hashed asset URL is guessed.
-const bundled=[];
-if(c.labIncludeBundled!==false&&shown('playground')){
-  const walk=async(dir,relative='')=>{let files;try{files=await readdir(dir,{withFileTypes:true});}catch(e){if(e.code==='ENOENT')return;throw e;}for(const f of files){const rel=relative+f.name;if(f.isDirectory())await walk(join(dir,f.name),rel+'/');else if(f.isFile()&&f.name.endsWith('.glb')){const path='./assets/models/'+rel;bundled.push({id:'bundled:'+path,name:bundledLabName(path),category:'3D model',description:'Inspect the geometry, materials and surface structure in real time.'});}}};
-  await walk('src/assets/models');bundled.sort((a,b)=>a.id.localeCompare(b.id));
-}
-const experiments=shown('playground')?labPageEntries([...customLabPageModels(c.labModels),...bundled],c.labMedia):[];
+const experiments=shown('playground')?labPageEntries([],c.labMedia):[];
 const experimentCards=items=>items.map(e=>`<article><h3><a href="${esc(e.path)}">${esc(e.name)}</a></h3>${para(e.category||labKindLabels[e.kind])}${paragraphs(e.description)}${imageTag(e.poster,e.name)}</article>`).join('');
 const labSection=experiments.length?`<section id="playground"><h2>Creative Lab</h2>${list([link('/lab','All experiments')])}${experimentCards(experiments)}</section>`:'';
 if(experiments.length){

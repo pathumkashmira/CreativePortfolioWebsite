@@ -8,7 +8,7 @@ import { visibleNavigation } from "./navConfig";
 import { publicNavigationTargets } from "./publicNavigation";
 import { useReducedMotion } from "./Motion";
 import { showreelSource } from "./videoSource";
-import AboutPortrait from "./AboutPortrait";
+import { normalizeAboutPortrait, aboutImageUrl } from "./aboutPortrait";
 import { CollaborationGrid, visibleCollaborations } from "./Clients";
 import { visibleTestimonials, reviewSource } from "./Testimonials";
 import ProjectInquiry from "./ProjectInquiry";
@@ -47,33 +47,36 @@ export function FrameNav({
       ? "/about"
       : "";
   return (
-    <nav className="frame-nav" aria-label="Main">
-      <span className="reading-line" aria-hidden="true" />
-      <a className="frame-mark" aria-label="Home" href={home ? "#top" : "/"}>
-        {c.hero.first[0]}
-        {c.hero.last[0]}
-        <i />
-      </a>
-      {work && <a href={work}>Work</a>}
-      {about && <a href={about}>About</a>}
-      <button aria-label="Search portfolio" onClick={onSearch}>
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          aria-hidden="true"
-        >
-          <circle cx="10" cy="10" r="7" />
-          <path d="M15 15l7 7" />
-        </svg>
-      </button>
-      <a href={prefix + "#contact"}>
-        Contact <span>↗</span>
-      </a>
-    </nav>
+    <>
+      <CursorLight />
+      <nav className="frame-nav" aria-label="Main">
+        <span className="reading-line" aria-hidden="true" />
+        <a className="frame-mark" aria-label="Home" href={home ? "#top" : "/"}>
+          {c.hero.first[0]}
+          {c.hero.last[0]}
+          <i />
+        </a>
+        {work && <a href={work}>Work</a>}
+        {about && <a href={about}>About</a>}
+        <button aria-label="Search portfolio" onClick={onSearch}>
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            aria-hidden="true"
+          >
+            <circle cx="10" cy="10" r="7" />
+            <path d="M15 15l7 7" />
+          </svg>
+        </button>
+        <a href={prefix + "#contact"}>
+          Contact <span>↗</span>
+        </a>
+      </nav>
+    </>
   );
 }
 
@@ -220,137 +223,332 @@ function LightLines() {
   );
 }
 
-function WorkShowcase({ items, onPreview }: { items: Work[]; onPreview: (w: Work) => void }) {
-  const c = useContent();
-  const [grid, setGrid] = useState(false);
-  const [index, setIndex] = useState(0);
-  const active = Math.min(index, items.length - 1);
-  const work = publicProjectPresentation(items[active]);
-  const category = c.categories.find((cat) => cat.id === work.category)?.name;
-  const swipe = useRef<{ x: number; y: number } | null>(null);
-  const step = (dir: number) => setIndex((active + dir + items.length) % items.length);
+function CursorLight() {
+  const light = useRef<HTMLDivElement>(null);
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    const node = light.current;
+    if (!node || reduced) return;
+    let frame = 0,
+      x = 0,
+      y = 0;
+    const paint = () => {
+      frame = 0;
+      node.style.transform = "translate3d(" + x + "px," + y + "px,0)";
+      node.style.opacity = "1";
+    };
+    const move = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      x = event.clientX;
+      y = event.clientY;
+      if (!frame) frame = requestAnimationFrame(paint);
+    };
+    const hide = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      node.style.opacity = "0";
+    };
+    window.addEventListener("pointermove", move);
+    document.documentElement.addEventListener("pointerleave", hide);
+    window.addEventListener("blur", hide);
+    return () => {
+      hide();
+      window.removeEventListener("pointermove", move);
+      document.documentElement.removeEventListener("pointerleave", hide);
+      window.removeEventListener("blur", hide);
+    };
+  }, [reduced]);
+  return <div className="cursor-light" ref={light} aria-hidden="true" />;
+}
+
+function Kinetic({ text }: { text: string }) {
+  const el = useRef<HTMLSpanElement>(null);
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    const node = el.current;
+    if (reduced || !node || !window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          node.classList.add("arrive");
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.12 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [text, reduced]);
   return (
-    <section id="work" className="frame-block" aria-label="Selected work">
-      <div className="frame-row">
-        <h2>
-          Selected <em>work</em>
-          <span>.</span>
-        </h2>
-        <div className="view-switch" role="group" aria-label="Project layout">
-          {["Spotlight", "Grid"].map((label, i) => (
-            <button key={label} aria-pressed={grid === !!i} onClick={() => setGrid(!!i)}>
-              <svg
-                viewBox="0 0 16 16"
-                width="14"
-                height="14"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path
-                  d={
-                    i
-                      ? "M0 0h7v7H0zM9 0h7v7H9zM0 9h7v7H0zM9 9h7v7H9z"
-                      : "M0 1h9v14H0zM11 1h5v3h-5zM11 7h5v2h-5zM11 12h5v3h-5z"
-                  }
-                />
-              </svg>
-              {label}
-            </button>
-          ))}
+    <span ref={el} className="kinetic">
+      {text
+        .trim()
+        .split(/\s+/)
+        .map((word, i) => (
+          <span key={i}>
+            <b style={{ animationDelay: Math.min(i, 18) * 38 + "ms" }}>{word}</b>{" "}
+          </span>
+        ))}
+    </span>
+  );
+}
+
+function WorkShowcase({ items, onPreview }: { items: Work[]; onPreview: (w: Work) => void }) {
+  const reduced = useReducedMotion();
+  const [grid, setGrid] = useState(false);
+  const [active, setActive] = useState(0);
+  const [short, setShort] = useState(false);
+  const track = useRef<HTMLDivElement>(null);
+  const pin = useRef<HTMLDivElement>(null);
+  const c = useContent();
+  const count = items.length;
+  const flat = grid || reduced || short;
+  const current = Math.min(active, count - 1);
+  const work = publicProjectPresentation(items[current]);
+  const category = c.categories.find((cat) => cat.id === work.category)?.name;
+  useEffect(() => {
+    const media = matchMedia("(max-height: 550px)");
+    const update = () => setShort(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  // The pinned view follows native scroll. Only the artwork pair crossing the viewport moves.
+  useEffect(() => {
+    const root = track.current,
+      stage = pin.current;
+    if (flat || !root || !stage) return;
+    const layers = Array.from(stage.querySelectorAll<HTMLElement>(".reel-shot"));
+    let request = 0;
+    const update = () => {
+      request = 0;
+      const rect = root.getBoundingClientRect();
+      const range = rect.height - stage.offsetHeight;
+      const progress = range > 0 ? Math.min(1, Math.max(0, (64 - rect.top) / range)) : 0;
+      const position = progress * (count - 1);
+      setActive(Math.round(position));
+      stage.style.setProperty("--progress", String((position + 1) / count));
+      layers.forEach((layer, i) => {
+        const d = i - position;
+        const amount = Math.min(1, Math.max(0, (d - 0.16) / 0.68));
+        const visible = d > -1 && d < 1;
+        layer.style.visibility = visible ? "visible" : "hidden";
+        if (visible) {
+          layer.style.clipPath = "inset(" + amount * 100 + "% 0 0 0)";
+          layer.style.setProperty("--zoom", String(1 + 0.115 * Math.abs(d)));
+        }
+      });
+    };
+    const schedule = () => {
+      if (!request) request = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      cancelAnimationFrame(request);
+    };
+  }, [count, flat]);
+  function seek(i: number) {
+    const root = track.current,
+      stage = pin.current;
+    if (!root || !stage || count < 2) return;
+    window.scrollTo({
+      top:
+        window.scrollY +
+        root.getBoundingClientRect().top -
+        64 +
+        ((root.offsetHeight - stage.offsetHeight) * i) / (count - 1),
+      behavior: "smooth",
+    });
+  }
+  function switchView() {
+    setGrid(!grid);
+    requestAnimationFrame(() =>
+      document.getElementById("work")?.scrollIntoView({ behavior: "instant" }),
+    );
+  }
+  return (
+    <section id="work" aria-label="Selected work">
+      <div
+        ref={track}
+        className={flat ? "reel-flat" : "reel-track"}
+        style={flat ? undefined : { height: "calc(" + (100 + 58 * (count - 1)) + "svh - 64px)" }}
+      >
+        <div ref={pin} className={flat ? "reel-static" : "reel-pin"}>
+          <div className="reel-head">
+            <h2>
+              <Kinetic text="Selected" /> <em>work</em>
+              <span>.</span>
+            </h2>
+            {!reduced && !short && (
+              <button onClick={switchView} className="reel-switch">
+                <svg viewBox="0 0 16 16" width="14" fill="currentColor" aria-hidden="true">
+                  <path
+                    d={flat ? "M0 2h16v12H0z" : "M0 0h7v7H0zM9 0h7v7H9zM0 9h7v7H0zM9 9h7v7H9z"}
+                  />
+                </svg>
+                {flat ? "Scroll view" : "Grid view"}
+              </button>
+            )}
+          </div>
+          {flat ? (
+            <FrameGrid items={items} onPreview={onPreview} />
+          ) : (
+            <>
+              <div className="reel-window">
+                <ProjectLink work={work} onPreview={onPreview}>
+                  {items.map((item, i) => {
+                    const w = publicProjectPresentation(item);
+                    return (
+                      <div key={item.slug || i} className="reel-shot" aria-hidden="true">
+                        {publicUrl(w.image) && (
+                          <img
+                            className="reel-haze"
+                            {...coverImageProps(w.image, "92vw")}
+                            loading="lazy"
+                            alt=""
+                            onError={(e) => (e.currentTarget.hidden = true)}
+                          />
+                        )}
+                        <span>{w.title}</span>
+                        {publicUrl(w.image) && (
+                          <img
+                            {...coverImageProps(w.image, "92vw")}
+                            loading="lazy"
+                            alt=""
+                            onError={(e) => (e.currentTarget.hidden = true)}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                  <div key={work.slug || current} className="reel-info">
+                    <span className="frame-label">
+                      {[category, work.year].filter(Boolean).join("　 /　 ")}
+                    </span>
+                    <h3>
+                      <Kinetic text={work.title} />
+                    </h3>
+                  </div>
+                  <span className="reel-arrow" aria-hidden="true">
+                    ↗
+                  </span>
+                </ProjectLink>
+              </div>
+              <div className="reel-controls">
+                <span className="frame-label">
+                  {number(current + 1)} / {number(count)}
+                </span>
+                {count > 1 && (
+                  <>
+                    <div className="reel-scale">
+                      {items.map((item, i) => (
+                        <button
+                          key={i}
+                          aria-label={"Show artwork " + item.title}
+                          aria-current={i === current ? "step" : undefined}
+                          onClick={() => seek(i)}
+                        />
+                      ))}
+                    </div>
+                    <div className="frame-steps">
+                      {[-1, 1].map((dir) => (
+                        <button
+                          key={dir}
+                          aria-label={dir < 0 ? "Previous artwork" : "Next artwork"}
+                          onClick={() => seek((current + dir + count) % count)}
+                        >
+                          {dir < 0 ? "←" : "→"}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                <a href="#after-work" className="reel-skip">
+                  Skip ↓
+                </a>
+              </div>
+            </>
+          )}
         </div>
       </div>
-      {grid ? (
-        <FrameGrid items={items} onPreview={onPreview} />
-      ) : (
-        <div className="work-stage">
-          <div
-            className="work-projector"
-            onTouchStart={(e) => {
-              const t = e.touches[0];
-              swipe.current = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+      <div id="after-work">
+        <WorkLinks />
+      </div>
+    </section>
+  );
+}
+
+export function Artist({ full = false }: { full?: boolean }) {
+  const c = useContent(),
+    p = c.profile;
+  const [broken, setBroken] = useState("");
+  const portrait = normalizeAboutPortrait(p.aboutPortrait);
+  const src = portrait.enabled && portrait.src !== broken ? aboutImageUrl(portrait.src) : "";
+  const name = c.hero.first + " " + c.hero.last;
+  const links = visibleNavigation(c.navigation, publicNavigationTargets(c));
+  return (
+    <section id="about" className="artist">
+      <div className="artist-visual">
+        {src ? (
+          <img
+            src={src}
+            loading="lazy"
+            alt={portrait.alt || name}
+            onError={() => setBroken(src)}
+            style={{
+              objectFit: portrait.fit,
+              objectPosition: portrait.positionX + "% " + portrait.positionY + "%",
             }}
-            onTouchEnd={(e) => {
-              const start = swipe.current;
-              swipe.current = null;
-              if (!start) return;
-              const t = e.changedTouches[0],
-                dx = t.clientX - start.x;
-              if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(t.clientY - start.y))
-                step(dx < 0 ? 1 : -1);
-            }}
-          >
-            <ProjectLink work={work} onPreview={onPreview}>
-              <div className="work-still" key={work.slug || active}>
-                <span className="work-fallback">{work.title}</span>
-                {publicUrl(work.image) && (
-                  <img
-                    {...coverImageProps(work.image, "(min-width: 850px) 55vw, 92vw")}
-                    alt=""
-                    loading="lazy"
-                    onError={(e) => (e.currentTarget.hidden = true)}
-                  />
-                )}
-              </div>
-              <span className="work-code frame-label">F / {number(active + 1)}</span>
-              <span className="work-open" aria-hidden="true">
-                ↗
-              </span>
-              <div className="work-credit" aria-live="polite" aria-atomic="true">
-                <span className="frame-label">
-                  {[category, work.year].filter(Boolean).join("　/　")}
-                </span>
-                <h3>{work.title}</h3>
-              </div>
-            </ProjectLink>
+          />
+        ) : (
+          <div className="artist-orbit" aria-hidden="true">
+            <strong>
+              {c.hero.first[0]}
+              {c.hero.last[0]}
+            </strong>
+            {Array.from({ length: 13 }, (_, i) => (
+              <i key={i} style={{ transform: "rotate(" + i * 13.85 + "deg)" }} />
+            ))}
           </div>
-          <div className="work-index">
-            <div className="work-meter">
-              <span className="frame-label">
-                {number(active + 1)} / {number(items.length)}
-              </span>
-              <div aria-hidden="true">
-                <i style={{ transform: "scaleX(" + (active + 1) / items.length + ")" }} />
-              </div>
-              {items.length > 1 && (
-                <div className="frame-steps">
-                  {[-1, 1].map((dir) => (
-                    <button
-                      key={dir}
-                      type="button"
-                      aria-label={dir < 0 ? "Previous artwork" : "Next artwork"}
-                      onClick={() => step(dir)}
-                    >
-                      {dir < 0 ? "←" : "→"}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="work-list" role="group" aria-label="Selected projects">
-              {items.map((item, i) => (
-                <div
-                  key={item.slug || i}
-                  data-active={i === active}
-                  onFocus={() => setIndex(i)}
-                  onPointerEnter={(e) => {
-                    if (e.pointerType === "mouse") setIndex(i);
-                  }}
-                >
-                  <ProjectLink work={publicProjectPresentation(item)} onPreview={onPreview}>
-                    <span className="frame-label">{number(i + 1)}</span>
-                    <span>{item.title}</span>
-                    <span aria-hidden="true">↗</span>
-                  </ProjectLink>
-                </div>
-              ))}
-            </div>
-            <ProjectLink work={work} onPreview={onPreview}>
-              View project ↗
-            </ProjectLink>
-          </div>
+        )}
+        <div className="frame-label">{src && portrait.caption ? portrait.caption : p.location}</div>
+      </div>
+      <div className="artist-copy">
+        <p className="frame-label">About the artist</p>
+        {full ? (
+          <h1>
+            <Kinetic text={name} />
+          </h1>
+        ) : (
+          <h2>
+            <Kinetic text={"I’m " + c.hero.first + "."} />
+          </h2>
+        )}
+        <p className="artist-intro">
+          <Kinetic text={(full ? p.about : p.intro) || p.about || p.role} />
+        </p>
+        {full && p.bio && <p className="artist-bio">{p.bio}</p>}
+        {c.sections.some((s) => s.show && s.id === "capabilities") &&
+          c.capabilities.slice(0, 3).map((v, i) => (
+            <details key={i}>
+              <summary>
+                <small className="frame-label">{number(i + 1)}</small>
+                {v.title}
+              </summary>
+              <p>{v.description}</p>
+            </details>
+          ))}
+        <div className="frame-actions">
+          {!full && links.some((l) => l.target === "about-page") && (
+            <a href="/about">Full profile ↗</a>
+          )}
+          <a href={full ? "/#contact" : "#contact"}>Start a project ↗</a>
         </div>
-      )}
-      <WorkLinks />
+      </div>
     </section>
   );
 }
@@ -461,9 +659,9 @@ export function Frames({
                 "vw, 18svh)",
             }}
           >
-            {hero.first}
+            <Kinetic text={hero.first} />
             <br />
-            {hero.last}
+            <Kinetic text={hero.last} />
             <span>.</span>
           </h1>
           <div className="frame-actions">
@@ -539,35 +737,7 @@ export function Frames({
         </button>
       )}
       {selection.length > 0 && <WorkShowcase items={selection.slice(0, 6)} onPreview={onPreview} />}
-      {enabled("about") && (
-        <section className="frame-block frame-paper" id="about">
-          <p className="frame-label">The artist　/　{name}</p>
-          <AboutPortrait settings={p.aboutPortrait} name={name}>
-            {() => (
-              <>
-                <h2>
-                  Behind the
-                  <br />
-                  frames<span>.</span>
-                </h2>
-                <p className="frame-bio">{p.intro || p.about}</p>
-                {enabled("capabilities") && (
-                  <p className="frame-label">
-                    {c.capabilities
-                      .slice(0, 3)
-                      .map((v) => v.title)
-                      .join("　/　")}
-                  </p>
-                )}
-                <div className="frame-actions">
-                  {nav("about-page") && <a href="/about">More about me ↗</a>}
-                  {nav("capabilities") && <a href="#services">Services ↗</a>}
-                </div>
-              </>
-            )}
-          </AboutPortrait>
-        </section>
-      )}
+      {enabled("about") && <Artist />}
       {!!clients.length && (
         <section className="frame-block" id="clients">
           <h2>

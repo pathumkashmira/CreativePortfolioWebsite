@@ -1,11 +1,11 @@
 .frames,
 .frame-nav,
 .frame-pages {
-  --ember: #ff6039;
-  --paper: #f5f3ea;
+  --ember: #87caff;
+  --paper: #f2f7ff;
   --color-acid: var(--ember);
   --gutter: clamp(20px, 4.3vw, 112px);
-  background: #101010;
+  background: #070c18;
   color: var(--paper);
   overflow-wrap: anywhere;
 }
@@ -67,7 +67,7 @@
 }
 .frame-nav span,
 .frame-nav :is(a, button):hover,
-.frame-identity h1 span,
+.frame-identity h1 > span:last-child,
 .frame-block > h2 span,
 .frame-row h2 span,
 .frame-contact h2 span,
@@ -84,7 +84,7 @@
   position: relative;
   isolation: isolate;
   padding: 136px var(--gutter) 0;
-  background: #101010;
+  background: #070c18;
 }
 
 .frame-screen {
@@ -106,8 +106,8 @@
   content: "";
   pointer-events: none;
   background:
-    linear-gradient(90deg, #101010 0%, #10101080 21%, transparent 55%),
-    linear-gradient(0deg, #101010, transparent 20%);
+    linear-gradient(90deg, #070c18 0%, #070c1880 21%, transparent 55%),
+    linear-gradient(0deg, #070c18, transparent 20%);
 }
 .frame-place {
   position: absolute;
@@ -271,14 +271,14 @@
 }
 .frame-pill {
   background: var(--paper);
-  color: #101010;
+  color: #070c18;
   padding: 15px 26px;
   border-radius: 60px;
 }
 .frame-pill:hover,
 .frame-steps button:hover {
   background: var(--ember);
-  color: #101010;
+  color: #070c18;
 }
 .frame-strip {
   border-top: 1px solid #ffffff5c;
@@ -309,7 +309,7 @@
   padding: 26px var(--gutter);
   justify-content: space-between;
   background: var(--ember);
-  color: #101010;
+  color: #070c18;
   font-weight: 700;
   text-align: left;
 }
@@ -346,7 +346,7 @@
   position: relative;
   overflow: hidden;
   aspect-ratio: 5/4;
-  background: linear-gradient(135deg, #462820, #231f1e);
+  background: linear-gradient(135deg, #193256, #161e38);
   display: grid;
   place-items: center;
 }
@@ -360,7 +360,7 @@
   position: absolute;
   top: 14px;
   left: 14px;
-  background: #101010b8;
+  background: #070c18b8;
   padding: 4px 10px;
   color: #fff;
 }
@@ -386,7 +386,7 @@
   margin-top: 24px;
 }
 .frame-paper h2 span {
-  color: #cf3811;
+  color: #1461cd;
 }
 .frame-paper figure {
   filter: grayscale(1);
@@ -519,7 +519,7 @@
     height: max(285px, 49svh);
   }
   .frame-screen:after {
-    background: linear-gradient(0deg, #101010 0%, #101010a6 20%, transparent 55%);
+    background: linear-gradient(0deg, #070c18 0%, #070c18a6 20%, transparent 55%);
   }
   .frame-place,
   .frame-ticks {
@@ -587,12 +587,12 @@ body:has(.frames, .frame-pages) .motion-control {
   position: relative;
   inset: auto;
   margin: 0 0 24px 4vw;
-  --color-acid: #ff6039;
+  --color-acid: #87caff;
 }
 .frame-case {
   position: relative;
   isolation: isolate;
-  background: #101010;
+  background: #070c18;
 }
 .frame-tint {
   position: absolute;
