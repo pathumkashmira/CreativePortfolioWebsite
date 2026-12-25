@@ -1,12 +1,10 @@
 import {projectTestimonials} from "../src/testimonialProjects.ts";
 import {publicProjectPresentation,isPrestigeProject} from "../src/prestigePresentation.ts";
 import {mediaKind} from "../src/mediaPolicy.ts";
-import {parseBlenderSource} from '../src/blenderSource.ts';
-import {labPageEntries,customLabPageModels,bundledLabName,labKindLabels,parseGraph,geometryShapeNames,materialPatternNames} from "../src/labExperiments.ts";
 import { isAcademicWork } from "../src/workClassification.ts";
 // Optional production build step, Node 22+. Uses public published data only.
 // Run after vite build. For offline testing: --snapshot path/to/public-snapshot.json
-import {readFile,writeFile,mkdir,readdir} from 'node:fs/promises';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {join,dirname} from 'node:path';
 import {publicPages,commercialPath,pageKinds,kindLabels,publicMedia,validSlug,splitSlugs} from '../src/commercialConfig.ts';
 const out=process.env.SEO_OUT_DIR||'dist';
@@ -74,28 +72,9 @@ const projectCards=items=>items.map(w=>`<article><h3>${w.caseStudyEnabled!==fals
 const homeWorks=c.works.filter(w=>w?.visible===true&&!isAcademicWork(w)&&(shown('archive')||(shown('featured')&&w.featured)||(isPrestigeProject(w)&&w.featured&&w.caseStudyEnabled!==false&&!!w.video)));
 const capabilities=shown('capabilities')?section('Capabilities',(c.capabilities||[]).map(v=>`<h3>${esc(v.title)}</h3>${para(v.description)}`).join('')):'';
 const serviceLinks=pages.filter(p=>p.kind==='services');
-// Bundled files use the same IDs and names as Vite's model glob. No hashed asset URL is guessed.
-const bundled=[];
-if(c.labIncludeBundled!==false&&shown('playground')){
-  const walk=async(dir,relative='')=>{let files;try{files=await readdir(dir,{withFileTypes:true});}catch(e){if(e.code==='ENOENT')return;throw e;}for(const f of files){const rel=relative+f.name;if(f.isDirectory())await walk(join(dir,f.name),rel+'/');else if(f.isFile()&&f.name.endsWith('.glb')){const path='./assets/models/'+rel;bundled.push({id:'bundled:'+path,name:bundledLabName(path),category:'3D model',description:'Inspect the geometry, materials and surface structure in real time.'});}}};
-  await walk('src/assets/models');bundled.sort((a,b)=>a.id.localeCompare(b.id));
-}
-const experiments=shown('playground')?labPageEntries([...customLabPageModels(c.labModels),...bundled],c.labMedia):[];
-const experimentCards=items=>items.map(e=>`<article><h3><a href="${esc(e.path)}">${esc(e.name)}</a></h3>${para(e.category||labKindLabels[e.kind])}${paragraphs(e.description)}${imageTag(e.poster,e.name)}</article>`).join('');
-const labSection=experiments.length?`<section id="playground"><h2>Creative Lab</h2>${list([link('/lab','All experiments')])}${experimentCards(experiments)}</section>`:'';
-if(experiments.length){
-  put('/lab',`Creative Lab | ${name}`,'Explore published 3D, motion, image and procedural node experiments.',experimentCards(experiments)+graphNav,{h1:'Creative Lab',images:experiments.map(e=>e.poster),schema:graph(bread('/lab','Creative Lab'))});
-  for(const e of experiments){const m=e.media,g=m?.kind==='nodes'?parseGraph(m.graph):null;const images=[...new Set([e.poster,m?.kind!=='video'?m?.image:'',m?.kind==='nodes'?m.graphImage:'',...e.gallery].filter(Boolean))];
-    const video=m&&m.kind!=='image'&&absolute(m.video)?`<video controls preload="none" src="${esc(absolute(m.video))}"${absolute(m.poster)?` poster="${esc(absolute(m.poster))}"`:''} style="max-width:100%;height:auto"></video>`:'';
-    const source=m?.kind==='nodes'?parseBlenderSource(m.blenderSource):null;
-    const tech=[source?`Blender ${source.version}: ${source.nodes.length} source nodes / ${source.links.length} links (reference only)`:'',labKindLabels[e.kind],e.category,e.tools,g?`${g.nodes.length} browser graph nodes`:'',g?.geometry?geometryShapeNames[g.geometry.shape]:'',g?.material?materialPatternNames[g.material.pattern]:'',g?.compositor?`Compositing: ${g.compositor.source} input`: '',g?.particles?`Particle simulation: ${g.particles.emitter} emitter`:''].filter(Boolean);
-    const related=experiments.filter(v=>v.path!==e.path).sort((a,b)=>Number(b.category===e.category)-Number(a.category===e.category)||Number(b.kind===e.kind)-Number(a.kind===e.kind)).slice(0,4);
-    put(e.path,`${e.name} | ${name}`,clean(e.description).slice(0,160)||labKindLabels[e.kind],list([link('/lab','Creative Lab')])+paragraphs(e.description)+section('Published output',images.map(src=>imageTag(src,e.name)).join('')+video)+section('Technical breakdown',list(tech.map(v=>`<li>${esc(v)}</li>`))+paragraphs(e.notes))+(g?para('Enable JavaScript to interact with the browser-authored graph and animation.'):e.kind==='model'?para('Enable JavaScript to inspect the interactive model.'): '')+section('Related experiments',list(related.map(v=>link(v.path,v.name))))+graphNav,{h1:e.name,image:e.poster,images,schema:graph({'@type':'CreativeWork',name:e.name,description:e.description,url:new URL(e.path,origin).href,image:images.map(absolute).filter(Boolean),genre:e.category||labKindLabels[e.kind],creator:{'@id':personId}},bread(e.path,e.name,['Creative Lab','/lab']))});
-  }
-}
 const reviewMarkup=entries=>entries.filter(e=>e&&e.visible===true&&clean(e.name)&&clean(e.quote)).map(e=>`<figure><blockquote>${paragraphs(e.quote)}</blockquote><figcaption>${esc([e.name,e.sourceLabel,e.project].filter(Boolean).join(" · "))}</figcaption></figure>`).join("");
-const homeBody=paragraphs(c.profile?.role)+paragraphs(c.commercial?.headline)+paragraphs(c.profile?.intro)+about+(shown('about')&&credentials.length?list([link('/about#education','Education & qualifications')]):'')+section('Selected work',projectCards(homeWorks))+capabilities+section('Services',serviceLinks.map(p=>`<h3><a href="${esc(commercialPath(p))}">${esc(p.title)}</a></h3>${para(p.description)}`).join(''))+labSection+(shown("testimonials")?section("Client feedback",reviewMarkup(c.testimonials||[])):"")+graphNav;
-put('/',c.seo.title||name,c.seo.description||'',homeBody,{h1:name,image:c.seo.ogImage,images:[...homeWorks.map(w=>w.image),...experiments.map(m=>m.poster||m.image||m.graphImage)].filter(Boolean),schema:graph({'@type':'WebSite','@id':origin.origin+'/#website',name:c.seo.title||name,url:origin.origin+'/',description:c.seo.description,inLanguage:'en',publisher:{'@id':personId}})});
+const homeBody=paragraphs(c.profile?.role)+paragraphs(c.commercial?.headline)+paragraphs(c.profile?.intro)+about+(shown('about')&&credentials.length?list([link('/about#education','Education & qualifications')]):'')+section('Selected work',projectCards(homeWorks))+capabilities+section('Services',serviceLinks.map(p=>`<h3><a href="${esc(commercialPath(p))}">${esc(p.title)}</a></h3>${para(p.description)}`).join(''))+(shown("testimonials")?section("Client feedback",reviewMarkup(c.testimonials||[])):"")+graphNav;
+put('/',c.seo.title||name,c.seo.description||'',homeBody,{h1:name,image:c.seo.ogImage,images:[...homeWorks.map(w=>w.image)].filter(Boolean),schema:graph({'@type':'WebSite','@id':origin.origin+'/#website',name:c.seo.title||name,url:origin.origin+'/',description:c.seo.description,inLanguage:'en',publisher:{'@id':personId}})});
 if(shown('about'))put('/about',`About | ${name}`,clean(c.profile?.intro).slice(0,160),about+education+graphNav,{h1:name,image:portrait,schema:graph(bread('/about','About'))});
 put('/work',`Selected work | ${name}`,'Selected CGI, 3D animation and creative projects.',projectCards(works)+graphNav,{h1:'Selected work',noindex:!works.length,images:works.map(w=>w.image),schema:graph(bread('/work','Work'))});
 for(const w of works){const path='/work/'+w.slug;const media=[w.image,...(Array.isArray(w.gallery)?w.gallery:[]),...(Array.isArray(w.caseProcessImages)?w.caseProcessImages:[]),w.compareBefore,w.compareAfter].filter(Boolean);const images=media.filter(src=>mediaKind(src)!=="video");const details=[['Project overview',w.description],['Brief',w.caseBrief],['Creative direction',w.caseDirection],['Production process',w.caseProcess],['Deliverables',w.caseDeliverables],['Outcome',w.caseOutcome]].map(([label,value])=>section(label,paragraphs(value))).join('');put(path,`${w.title} | ${name}`,clean(w.caseBrief||w.description).slice(0,160),details+section('Project media',media.map(src=>mediaTag(src,w.title)).join('')+(w.video&&absolute(w.video)?(mediaKind(w.video)==='video'?mediaTag(w.video,w.title):`<p><a href="${esc(absolute(w.video))}">Project video</a></p>`):''))+section("Client feedback",reviewMarkup(projectTestimonials(c.testimonials,w)))+graphNav,{h1:w.title,image:w.shareImage||w.image,images,schema:graph({'@type':'CreativeWork',name:w.title,description:w.description,url:new URL(path,origin).href,image:images.map(absolute).filter(Boolean),creator:{'@id':personId}},bread(path,w.title,['Work','/work']))});}

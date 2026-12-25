@@ -1,13 +1,14 @@
 import {PrestigeSpotlight} from "./PrestigeCampaignView";
 import {prestigeReady} from "./prestigeCampaign";
-import {ProjectGallery} from "./ProjectGallery";
+import { FeaturedProjects } from "./FeaturedProjects";
+import { NAV_TARGETS } from "./navConfig";
+import "./refined.css";
 import { isAcademicWork } from "./workClassification";
 import { publicUrl } from "./creativeConfig";
 import { parseCommercialPath } from "./commercialConfig";
 import CommercialLinks from "./CommercialLinks";
 import { projectSlugFromPath } from "./projectRoutes";
 import {
-  CreativeLinks,
   CreativeThemeControl,
   JourneyExplorer,
   ExhibitionPage,
@@ -26,11 +27,9 @@ import { analyticsAllowed, trackEvent } from "./analytics";
 import Navigation from "./Navigation";
 import GlobalNavigation, { useSearchShortcut } from "./GlobalNavigation";
 import { publicNavigationTargets } from "./publicNavigation";
-import { FeatureDiscovery, ExperiencesPage } from "./FeatureDiscovery";
+import { ExperiencesPage } from "./FeatureDiscovery";
 import { MotionProvider, useReducedMotion } from "./Motion";
 import { ResourceCards, ResourceFooterLinks } from "./Resources";
-import CreativeLab from "./CreativeLab";
-import { visibleLabMedia } from "./labExperiments";
 import { getLabModels } from "./LabModels";
 import { heroAssetAllowed } from "./sceneAssetPolicy";
 import { TestimonialGrid, visibleTestimonials } from "./Testimonials";
@@ -84,11 +83,11 @@ import {
 const CommercialPageRoute = lazy(() =>
   import("./CommercialPages").then((m) => ({ default: m.CommercialPageRoute })),
 );
-const ProductStudioPage = lazy(() =>
-  import("./CommercialPages").then((m) => ({ default: m.ProductStudioPage })),
-);
+function RetiredExperience() {
+  useEffect(() => location.replace("/work"), []);
+  return <a href="/work">Browse work →</a>;
+}
 const ClientPortal = lazy(() => import("./ClientPortal"));
-const ExperimentPages = lazy(() => import("./ExperimentPages"));
 const Admin = lazy(() => import("./Admin"));
 const CaseStudy = lazy(() => import("./CaseStudy"));
 const BlogIndex = lazy(() => import("./Blog").then((m) => ({ default: m.BlogIndex })));
@@ -198,11 +197,18 @@ function SectionHead({ n, s, className = "" }: { n: string; s: Section; classNam
   );
 }
 
-function Gallery({n,s}:{n:string;s:Section}){
-  const {works:allWorks,categories}=useContent();
-  const works=allWorks.filter(w=>w.visible&&!isAcademicWork(w)&&w.featured);
-  if(!works.length)return null;
-  return <section id="work" className="mx-auto max-w-[1500px] px-5 py-24 md:px-10 md:py-36"><Reveal><SectionHead n={n} s={s}/></Reveal><div className="mt-10"><ProjectGallery items={works.filter(w=>!prestigeReady(w))} categoryName={id=>categories.find(c=>c.id===id)?.name||"Project"}/></div><a href="/work" className="mt-8 inline-flex rounded-full border border-acid/40 px-6 py-3 text-sm font-semibold text-acid hover:bg-acid hover:text-black">Explore all work ↗</a></section>;
+function Gallery({ n, s }: { n: string; s: Section }) {
+  const { works } = useContent();
+  const featured = works.filter(w => w.visible && !isAcademicWork(w) && w.featured);
+  if (!featured.length) return null;
+  const campaign = featured.find(prestigeReady);
+  return (
+    <section id="work" className="mx-auto max-w-[1500px] px-5 py-20 md:px-10 md:py-28">
+      <Reveal><SectionHead n={n} s={{...s, intro:s.intro?.replace(" Browse everything else in the full archive below.", "")}} /></Reveal>
+      {campaign && <PrestigeSpotlight work={campaign}/>}
+      <FeaturedProjects items={featured.filter(w=>w!==campaign).slice(0,campaign?5:6)} />
+    </section>
+  );
 }
 
 // Bundled brand marks are used only when the CMS has no custom logo.
@@ -275,29 +281,39 @@ function ScrollText({ text, compact = false }: { text: string; compact?: boolean
       const el = ref.current;
       if (!el) return;
       const r = el.getBoundingClientRect();
+      if (r.top > window.innerHeight || r.bottom < 0) return;
       const p = Math.min(
         Math.max((window.innerHeight * 0.85 - r.top) / (r.height + window.innerHeight * 0.35), 0),
         1,
       );
       const n = p * words.length;
       el.querySelectorAll<HTMLElement>("span").forEach((w, i) => {
-        w.style.opacity = String(0.18 + Math.min(Math.max(n - i, 0), 1) * 0.82);
+        w.style.opacity = String(0.52 + Math.min(Math.max(n - i, 0), 1) * 0.48);
       });
     };
+    let frame = 0;
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; f(); });
+    };
     f();
-    window.addEventListener("scroll", f, { passive: true });
-    return () => window.removeEventListener("scroll", f);
-  }, [words.length, reduced]);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [text, reduced]);
   return (
     <p
-      className={`font-semibold leading-[1.15] tracking-tight ${compact ? "text-2xl md:text-3xl xl:text-4xl" : "text-3xl md:text-5xl lg:text-6xl"}`}
+      className={`font-semibold leading-[1.15] tracking-tight ${compact ? "text-2xl md:text-3xl xl:text-4xl" : "text-3xl md:text-4xl lg:text-5xl"}`}
       ref={ref}
     >
       {words.map((w, i) => (
         <span
           className="transition-opacity duration-200"
           key={i}
-          style={{ opacity: reduced ? 1 : 0.18 }}
+          style={{ opacity: reduced ? 1 : 0.52 }}
         >
           {w}{" "}
         </span>
@@ -359,14 +375,19 @@ function BackToTop() {
 
 function Site() {
   const { content: c, loaded } = useContentCtx();
-  const prestigeCampaign=loaded?c.works.find(w=>w.featured&&prestigeReady(w)&&!isAcademicWork(w)):undefined;
+  const [hash,setHash] = useState(location.hash);
   useEffect(() => {
-    if (!loaded || !/^#[a-z][a-z0-9-]*$/i.test(location.hash)) return;
+    const sync = () => setHash(location.hash);
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+  useEffect(() => {
+    if (!loaded || !/^#[a-z][a-z0-9-]*$/i.test(hash)) return;
     const frame = requestAnimationFrame(() =>
-      document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "start" }),
+      document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }),
     );
     return () => cancelAnimationFrame(frame);
-  }, [loaded]);
+  }, [loaded, hash]);
   const [showreelOpen, setShowreelOpen] = useState(false);
   const openShowreel=()=>{setShowreelOpen(true);requestAnimationFrame(()=>document.getElementById("showreel")?.scrollIntoView({block:"start"}));};
   const [searchOpen, setSearchOpen] = useState(false);
@@ -382,7 +403,7 @@ function Site() {
     api("/track", { body: {} }).catch(() => {});
   }, []);
 
-  const labModels = useMemo(() => getLabModels(c), [c.labModels, c.labIncludeBundled]);
+  const labModels = useMemo(() => c.hero.style === "particles" ? getLabModels(c) : [], [c]);
   const heroModelUrls = useMemo(
     () => labModels.filter(heroAssetAllowed).map((model) => model.url),
     [labModels],
@@ -390,13 +411,20 @@ function Site() {
   const heroWalkerUrl = labModels.find(
     (model) => model.assetType === "character" && !model.disableHero,
   )?.url;
+  // Keep deep links working without mounting every secondary section on first paint.
+  const requested = NAV_TARGETS.find(t => "#"+t.anchor === hash)?.target;
+  const order = ["featured","about","clients","capabilities","testimonials"];
+  const hasFeatured = c.sections.some(s=>s.id==="featured" && s.show) &&
+    c.works.some(w=>w.visible && w.featured && !isAcademicWork(w));
+  if (!hasFeatured) order.unshift("archive");
   const sections = c.sections.filter(
     (x) =>
       x.show &&
       (x.id !== "clients" || visibleCollaborations(c.collaborations).length > 0) &&
       (x.id !== "testimonials" || visibleTestimonials(c.testimonials).length > 0) &&
-      (x.id !== "playground" || labModels.length > 0 || visibleLabMedia(c.labMedia).length > 0),
-  );
+      (x.id !== "featured" || hasFeatured) &&
+      x.id !== "playground" && (order.includes(x.id) || x.id === requested),
+  ).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
   const num = (id: string) => String(sections.findIndex((x) => x.id === id) + 1).padStart(2, "0");
   const navigationTargets = publicNavigationTargets(c);
 
@@ -450,7 +478,7 @@ function Site() {
 
     about: (s) => (
       <section
-        className="mx-auto max-w-[1500px] px-5 py-28 md:px-10 md:py-40"
+        className="mx-auto max-w-[1500px] px-5 py-20 md:px-10 md:py-28"
         id="about"
         key={s.id}
       >
@@ -458,16 +486,18 @@ function Site() {
           <Label n={num(s.id)}>{s.label}</Label>
         </Reveal>
 
+        <div className="mt-8">
         <AboutPortrait
           key={c.profile.aboutPortrait?.src}
           settings={c.profile.aboutPortrait}
           name={`${c.hero.first} ${c.hero.last}`}
         >
-          {(withPortrait) => <ScrollText text={c.profile.about} compact={withPortrait} />}
+          {(withPortrait) => <ScrollText text={c.profile.about || c.profile.bio} compact={withPortrait} />}
         </AboutPortrait>
+        </div>
 
         {/* Professional overview */}
-        <div className="mt-16 grid gap-8 border-t border-white/15 pt-10 sm:grid-cols-3">
+        <div className="mt-12 grid gap-7 border-t border-white/15 pt-9 sm:grid-cols-3">
           {c.aboutFacts.map((f) => (
             <Reveal key={f.label}>
               <p className="font-mono text-xs uppercase tracking-widest text-acid">{f.label}</p>
@@ -477,129 +507,9 @@ function Site() {
           ))}
         </div>
 
-        {/* Biography and professional networks */}
-        <div className="mt-16 grid items-start gap-8 border-t border-white/15 pt-12 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)] lg:gap-14">
-          {/* Biography */}
-          <Reveal className="min-w-0">
-            <p className="font-mono text-xs uppercase tracking-widest text-acid">
-              01 / Behind the work
-            </p>
-
-            <h3 className="mt-5 text-3xl font-semibold tracking-tight md:text-4xl">
-              Art meets technology.
-            </h3>
-
-            <p className="mt-6 max-w-2xl whitespace-pre-line break-words text-base leading-relaxed text-white/65 md:text-lg">
-              {c.profile.bio}
-            </p>
-
-            <a
-              href="/about"
-              className="mt-7 inline-flex items-center gap-5 rounded-full border border-acid/40 px-6 py-3.5 text-sm font-semibold text-acid transition-all duration-300 hover:border-acid hover:bg-acid hover:text-black focus-visible:outline-2 focus-visible:outline-acid"
-            >
-              Explore my profile
-              <span aria-hidden="true">↗</span>
-            </a>
-          </Reveal>
-
-          {/* Professional connections */}
-          <Reveal
-            delay={100}
-            className="min-w-0 rounded-3xl border border-white/10 bg-white/[0.025] p-5 backdrop-blur-md sm:p-8"
-          >
-            <p className="font-mono text-xs uppercase tracking-widest text-acid">
-              02 / Connect with me
-            </p>
-
-            {c.profile.available && (
-              <div className="mt-5 flex items-center gap-3">
-                <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-acid opacity-50 motion-reduce:animate-none" />
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-acid" />
-                </span>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-acid">
-                  Open to global collaborations
-                </span>
-              </div>
-            )}
-
-            <h3 className="mt-4 text-3xl font-semibold tracking-tight">
-              Let&apos;s connect.
-            </h3>
-            <p className="mt-3 text-sm leading-relaxed text-white/60">
-              {c.profile.available
-                ? "Open to creative projects, professional networking and international collaborations."
-                : "Explore my creative work and connect across professional networks."}
-            </p>
-
-            {c.links.some((l) => /^https?:\/\//i.test(l.url.trim())) && (
-              <div className="mt-6 flex flex-wrap gap-3">
-                {c.links
-                  .filter((l) => /^https?:\/\//i.test(l.url.trim()))
-                  .map((l, i) => {
-                    const Icon = socialIcons[l.label.trim().toLowerCase()] || FaGlobe;
-                    return (
-                      <a
-                        key={`${l.label}-${i}`}
-                        href={l.url.trim()}
-                        target="_blank"
-                        rel="me noopener noreferrer"
-                        aria-label={`Visit my ${l.label} profile`}
-                        data-hover
-                        className="group relative flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.025] text-white/80 transition-all duration-300 hover:-translate-y-1 hover:border-acid hover:bg-acid hover:text-black focus-visible:outline-2 focus-visible:outline-acid"
-                      >
-                        <Icon
-                          aria-hidden="true"
-                          className={`transition-transform duration-300 group-hover:scale-110 ${
-                            Icon === SiFiverr ? "h-8 w-11" : "h-6 w-6"
-                          }`}
-                        />
-                        <span className="pointer-events-none absolute -top-10 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-md bg-acid px-3 py-1.5 text-xs font-semibold text-black opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                          {l.label}
-                        </span>
-                      </a>
-                    );
-                  })}
-              </div>
-            )}
-
-            {(c.profile.email || c.profile.whatsapp) && (
-              <div className="mt-7 grid gap-2 border-t border-white/10 pt-5">
-                <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-white/50">
-                  Direct contact
-                </p>
-                {c.profile.email && (
-                  <a
-                    href={`mailto:${c.profile.email}`}
-                    className="group flex min-w-0 items-center gap-3 rounded-xl border border-white/10 px-4 py-3.5 text-sm font-medium transition hover:border-acid hover:bg-acid hover:text-black focus-visible:outline-2 focus-visible:outline-acid"
-                  >
-                    <FaEnvelope aria-hidden="true" className="h-5 w-5 shrink-0 text-acid group-hover:text-black" />
-                    <span className="flex-1">Email me</span>
-                    <span aria-hidden="true" className="shrink-0">↗</span>
-                  </a>
-                )}
-                {c.profile.whatsapp && (
-                  <a
-                    href={`https://wa.me/${c.profile.whatsapp.replace(/\D/g, "")}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group flex min-w-0 items-center gap-3 rounded-xl border border-white/10 px-4 py-3.5 text-sm font-medium transition hover:border-acid hover:bg-acid hover:text-black focus-visible:outline-2 focus-visible:outline-acid"
-                  >
-                    <FaWhatsapp aria-hidden="true" className="h-5 w-5 shrink-0 text-acid group-hover:text-black" />
-                    <span className="flex-1">WhatsApp</span>
-                    <span aria-hidden="true" className="shrink-0">↗</span>
-                  </a>
-                )}
-              </div>
-            )}
-
-            {c.profile.location && (
-              <div className="mt-6 flex items-center gap-3 border-t border-white/10 pt-5 text-sm text-white/60">
-                <FaGlobe aria-hidden="true" className="h-4 w-4 shrink-0 text-acid" />
-                <span className="min-w-0 break-words">{c.profile.location} · Worldwide</span>
-              </div>
-            )}
-          </Reveal>
+        <div className="mt-9 flex flex-wrap items-center gap-6">
+          <a href="/about" className="text-acid underline underline-offset-8">Full profile ↗</a>
+          <a href="#contact" className="underline underline-offset-8">{c.hero.cta2 || "Contact"}</a>
         </div>
         <ResourceCards resources={c.resources} />
       </section>
@@ -905,16 +815,6 @@ function Site() {
         </div>
       </section>
     ),
-    playground: (s) => (
-      <section
-        id="playground"
-        key={s.id}
-        className="mx-auto max-w-[1500px] scroll-mt-24 px-5 py-20 md:px-10 md:py-28"
-      >
-        <SectionHead n={num(s.id)} s={s} />
-        <CreativeLab accent={c.theme.accent} models={labModels} media={c.labMedia} />
-      </section>
-    ),
     testimonials: (s) => (
       <section
         id="testimonials"
@@ -980,7 +880,7 @@ function Site() {
   };
 
   return (
-    <main className="relative overflow-x-clip">
+    <main className="classic-home relative overflow-x-clip">
       <a
         href="#top"
         className="site-skip-link"
@@ -1025,7 +925,7 @@ function Site() {
 
       {/* HERO */}
       <header
-        className="relative flex min-h-[100svh] flex-col justify-end overflow-hidden px-4 pb-8 pt-24 sm:px-5 md:px-10 md:pb-10 md:pt-28"
+        className="relative flex min-h-[100svh] flex-col justify-center overflow-hidden px-5 pb-20 pt-28 md:px-10"
         id="top"
         tabIndex={-1}
       >
@@ -1058,13 +958,8 @@ function Site() {
             <span className="text-white/60">&gt; </span>I&apos;m a{" "}
             <Typewriter words={c.hero.roles} />
           </p>
-          {c.commercial?.headline && (
-            <p className="mt-4 max-w-3xl text-xl font-semibold text-white md:text-2xl">
-              {c.commercial.headline}
-            </p>
-          )}
-          <p className="mt-3 max-w-xl text-base leading-relaxed text-white/75 md:mt-5 md:text-xl">
-            {c.profile.intro}
+          <p className="mt-3 max-w-xl text-base leading-relaxed text-white/80 md:text-lg">
+            {c.commercial?.headline || c.profile.intro}
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3 md:mt-10 md:gap-4">
@@ -1096,16 +991,6 @@ function Site() {
             )}
           </div>
 
-          <dl className="mt-10 grid max-w-3xl grid-cols-2 gap-x-4 gap-y-5 border-t border-white/15 pt-6 min-[400px]:grid-cols-3 md:mt-14 md:gap-6">
-            {c.hero.stats.map((st) => (
-              <div key={st.label}>
-                <dt className="break-words text-2xl font-semibold md:text-3xl">{st.value}</dt>
-                <dd className="mt-1 font-mono text-[10px] uppercase tracking-widest text-white/50 md:text-xs">
-                  {st.label}
-                </dd>
-              </div>
-            ))}
-          </dl>
         </div>
       </header>
 
@@ -1113,8 +998,6 @@ function Site() {
         <Marquee items={c.keywords.length ? c.keywords : ["3D"]} />
       </section>
 
-      {prestigeCampaign&&<PrestigeSpotlight work={prestigeCampaign}/>}
-      <FeatureDiscovery compact />
       {hasShowreel && (reel.showSection || showreelOpen) && (
         <ShowreelSection
           reel={reel}
@@ -1269,14 +1152,11 @@ function Site() {
             </div>
           )}
           <ResourceFooterLinks resources={c.resources} />
-          <CreativeLinks />
-          <CommercialLinks />
-        </div>
-        <div className="mt-20 border-y border-white/10 py-4 text-white/15">
-          <Marquee
-            items={[`${c.hero.first} ${c.hero.last}`, ...c.ventures.map((v) => v.name)]}
-            rev
-          />
+          <div className="mt-10 flex flex-wrap gap-x-6 gap-y-4 text-sm text-white/70">
+            {navigationTargets.includes("blog") && <a href="/blog">Journal ↗</a>}
+            {navigationTargets.includes("client-portal") && <a href="/client-portal">Client portal ↗</a>}
+            {navigationTargets.includes("si") && <a href="/si">සිංහල ↗</a>}
+          </div>
         </div>
         {c.footerNote && (
           <p className="px-5 pt-6 text-center text-sm text-white/50">{c.footerNote}</p>
@@ -1313,13 +1193,15 @@ function ThemeApplier() {
   return null;
 }
 
-function PublicParticleShell({ children }: { children: ReactNode }) {
-  const { theme } = useContent();
+function PublicParticleShell({ children, home }: { children: ReactNode; home: boolean }) {
+  const { theme, hero } = useContent();
+  // The other hero styles already mount their own WebGL scene.
+  const ambient = !home || hero.style === "particle-cinema";
 
   return (
     <div className="particle-site-shell">
       <div className="particle-site-backdrop" aria-hidden="true">
-        <DeferredHero variant="particle-cinema" accent={theme.accent} ambient />
+        {ambient && <DeferredHero variant="particle-cinema" accent={theme.accent} ambient />}
       </div>
 
       <div className="particle-site-content">{children}</div>
@@ -1375,11 +1257,11 @@ export default function App() {
       <Admin />
     </AdminMeta>
   ) : labRoute ? (
-    <ExperimentPages key={pathname} pathname={pathname} />
+    <RetiredExperience />
   ) : commercialRoute ? (
     <CommercialPageRoute {...commercialRoute} />
   ) : pathname === "/product-studio" ? (
-    <ProductStudioPage />
+    <RetiredExperience />
   ) : project !== null ? (
     <CaseStudy key={project} slug={project} />
   ) : pathname === "/experiences" ? (
@@ -1423,7 +1305,7 @@ export default function App() {
       >
         <LoadBoundary key={`${admin ? "admin" : path}`} fallback={<PageError />}>
           <Suspense fallback={<PageLoading />}>
-            {publicBackdrop ? <PublicParticleShell>{publicPage}</PublicParticleShell> : publicPage}
+            {publicBackdrop ? <PublicParticleShell home={!pathname && project === null}>{publicPage}</PublicParticleShell> : publicPage}
           </Suspense>
         </LoadBoundary>
       </MotionProvider>

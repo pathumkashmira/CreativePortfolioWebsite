@@ -10,7 +10,7 @@ export default function ScrollThemeControl({enabled}:{enabled:boolean}) {
   const {theme}=useContent();
   const reduced=useReducedMotion();
   const [choice,setChoice]=useState<ThemeChoice>(()=>{const v=read('pk_visual_theme')||'original';return Object.prototype.hasOwnProperty.call(themePresets,v)?v as ThemeChoice:'original';});
-  const [dynamic,setDynamic]=useState(()=>read(KEY)!=='off');
+  const [dynamic,setDynamic]=useState(()=>read(KEY)==='on');
   useEffect(()=>{
     if(!enabled)return;
     const root=document.documentElement;

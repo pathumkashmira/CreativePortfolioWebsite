@@ -39,7 +39,8 @@ function useActiveSection(available: string[], home: boolean) {
 const focusStyle = "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-acid";
 export default function Navigation({ available, onSearch, home = true }: { available: string[]; onSearch: () => void; home?: boolean }) {
   const c = useContent();
-  const links = visibleNavigation(c.navigation, available);
+  const primary = ["featured","work-index","archive","films","about","about-page","clients","capabilities","pricing","testimonials"];
+  const links = visibleNavigation(c.navigation, available).filter(l=>primary.includes(l.target));
   const groups = NAV_GROUPS.map((name) => ({ name, links: links.filter((l) => l.group === name) })).filter((g) => g.links.length);
   const active = useActiveSection(available, home);
   const currentLink = (link: NavLink) => link.href.startsWith("#") ? home && active === link.anchor : activePage(link.href, location.pathname);
