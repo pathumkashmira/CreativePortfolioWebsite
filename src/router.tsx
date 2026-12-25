@@ -1,3 +1,4 @@
+import { resolveRoute } from "./legacyRoutes";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 
 /* ---------------- tiny router ---------------- */
@@ -6,13 +7,23 @@ export const navigate = (to: string) => {
   window.dispatchEvent(new Event("pk-nav"));
   window.scrollTo(0, 0);
 };
+function currentRoute() {
+  const redirect = resolveRoute(location);
+  return redirect ? redirect.split("#")[0] : location.pathname + location.search;
+}
+
 export function usePath() {
-  const [p, setP] = useState(location.pathname + location.search);
+  const [p, setP] = useState(currentRoute);
   useEffect(() => {
-    const f = () => setP(location.pathname + location.search);
-    window.addEventListener("popstate", f);
-    window.addEventListener("pk-nav", f);
-    return () => { window.removeEventListener("popstate", f); window.removeEventListener("pk-nav", f); };
+    const sync = () => {
+      const redirect = resolveRoute(location);
+      if (redirect) history.replaceState(history.state, "", redirect);
+      setP(currentRoute());
+    };
+    sync();
+    const events = ["popstate", "hashchange", "pk-nav"];
+    events.forEach(event => window.addEventListener(event, sync));
+    return () => events.forEach(event => window.removeEventListener(event, sync));
   }, []);
   return p;
 }

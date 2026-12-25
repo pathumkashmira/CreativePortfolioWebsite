@@ -1,4 +1,4 @@
-import {labPageEntries,customLabPageModels,type LabPageModel} from "./labExperiments";
+import type { LabPageModel } from "./labExperiments";
 import { isAcademicWork } from "./workClassification";
 import { commercialPath, pageKinds, publicPages } from "./commercialConfig";
 import { projectPath } from "./projectRoutes";
@@ -17,7 +17,7 @@ const slugOk = (value: string | undefined): value is string => !!value && /^[a-z
 const xml = (value: string) => value.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c]!));
 
 /** Input must be the published content and the public posts endpoint, never the editor draft. */
-export function buildSitemap(content: SitemapContent, posts: SitemapPost[], now = Date.now(), models: LabPageModel[] = customLabPageModels(content.labModels)) {
+export function buildSitemap(content: SitemapContent, posts: SitemapPost[], now = Date.now(), _legacyModels?: LabPageModel[]) {
   if (!validCanonicalOrigin(content.seo.siteUrl)) throw new Error("Set and publish a valid HTTPS site origin before exporting the sitemap.");
   const origin = siteOrigin(content.seo.siteUrl);
   const entries = new Map<string, { image?: string; lastmod?: string; video?: { title:string; description:string; thumbnail:string; src:string; player:boolean } }>();
@@ -27,13 +27,12 @@ export function buildSitemap(content: SitemapContent, posts: SitemapPost[], now 
     const parsed = lastmod ? Date.parse(lastmod) : NaN;
     entries.set(loc, { image: image ? absoluteUrl(image, origin) : undefined, lastmod: Number.isFinite(parsed) && parsed <= now ? new Date(parsed).toISOString() : undefined });
   };
-  add("/"); add("/blog"); add("/privacy");
+  add("/"); add("/contact"); add("/blog"); add("/privacy");
   if (content.sections?.some(s => s.id === "about" && s.show)) add("/about");
-  if (content.works.some(w => w.visible && !isAcademicWork(w) && w.caseStudyEnabled !== false && slugOk(w.slug))) add("/work");
+  if (content.works.some(w => w.visible && !isAcademicWork(w))) add("/work");
   for (const work of content.works) {
     if (work.visible && !isAcademicWork(work) && work.caseStudyEnabled !== false && slugOk(work.slug)) add(projectPath(work.slug), work.image);
   }
-  if(content.sections?.some(s=>s.id==="playground"&&s.show)){const experiments=labPageEntries(models,content.labMedia);if(experiments.length)add("/lab");for(const e of experiments)add(e.path,e.poster);}
   const commercial = publicPages(content.commercial);
   for (const kind of pageKinds) if (commercial.some(p=>p.kind===kind)) add(`/${kind}`);
   for (const page of commercial) {

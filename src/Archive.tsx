@@ -175,7 +175,7 @@ function UniformGrid({ items, onOpen }: { items: Work[]; onOpen: Open }) {
   return <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
     {items.map((w, i) => <button aria-label={`Open ${w.title}`} className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-ink/80 text-left hover:border-acid/60 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-acid" key={`${w.slug || w.title}-${i}`} onClick={() => onOpen(i)} type="button">
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-panel">
-        {w.image ? <img alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition-transform duration-500 motion-safe:group-hover:scale-105" {...coverImageProps(w.image, "(min-width:1280px) 25vw, (min-width:1024px) 33vw, (min-width:480px) 50vw, 100vw")} /> : <div className="grid h-full place-items-center font-mono text-xs text-white/45">Project / {String(i + 1).padStart(2, "0")}</div>}
+        {w.image ? <img alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 motion-safe:group-hover:scale-105" {...coverImageProps(w.image, "(min-width:1280px) 25vw, (min-width:1024px) 33vw, (min-width:480px) 50vw, 100vw")} /> : <div className="grid h-full place-items-center font-mono text-xs text-white/45">Project / {String(i + 1).padStart(2, "0")}</div>}
         <Badge text={w.highlight} className="absolute left-3 top-3" />
         {w.video && <span className="absolute bottom-3 right-3 rounded-full bg-black/75 px-3 py-1 text-xs">▶ Video</span>}
       </div>

@@ -5,13 +5,65 @@
   "outputDirectory": "dist",
   "cleanUrls": true,
   "rewrites": [
-    { "source": "/exhibition", "destination": "/app-shell" },
-    { "source": "/collections", "destination": "/app-shell" },
-    { "source": "/assets-library", "destination": "/app-shell" },
-    { "source": "/si", "destination": "/app-shell" },
-    { "source": "/presentation", "destination": "/app-shell" },
-    { "source": "/client-portal", "destination": "/app-shell" },
-    { "source": "/product-studio", "destination": "/app-shell" },
-    { "source": "/experiences", "destination": "/app-shell" }
+    {
+      "source": "/si",
+      "destination": "/app-shell"
+    },
+    {
+      "source": "/client-portal",
+      "destination": "/app-shell"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/lab/:path*",
+      "destination": "/work",
+      "permanent": true
+    },
+    {
+      "source": "/product-studio/:path*",
+      "destination": "/work",
+      "permanent": true
+    },
+    {
+      "source": "/studio/:path*",
+      "destination": "/work",
+      "permanent": true
+    },
+    {
+      "source": "/3d-studio/:path*",
+      "destination": "/work",
+      "permanent": true
+    },
+    {
+      "source": "/playground/:path*",
+      "destination": "/work",
+      "permanent": true
+    },
+    {
+      "source": "/experiences/:path*",
+      "destination": "/work",
+      "permanent": true
+    },
+    {
+      "source": "/exhibition/:path*",
+      "destination": "/work",
+      "permanent": true
+    },
+    {
+      "source": "/presentation/:path*",
+      "destination": "/work",
+      "permanent": true
+    },
+    {
+      "source": "/collections/:path*",
+      "destination": "/work",
+      "permanent": true
+    },
+    {
+      "source": "/assets-library/:path*",
+      "destination": "/about",
+      "permanent": true
+    }
   ]
 }

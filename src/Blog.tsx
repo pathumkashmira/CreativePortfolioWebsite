@@ -64,14 +64,6 @@ function Shell({ children }: { children: ReactNode }) {
       <Cursor />
       <ScrollBar />
       <div>{children}</div>
-      <footer className="mt-24 border-t border-white/10 bg-black px-5 py-12 md:px-10">
-        <div className="mx-auto flex max-w-[1300px] flex-col justify-between gap-6 md:flex-row md:items-center">
-          <p className="font-mono text-[11px] uppercase tracking-widest text-white/50">© {new Date().getFullYear()} {c.hero.first} {c.hero.last} · {c.profile.location}</p>
-          <div className="flex gap-6 font-mono text-[11px] uppercase tracking-widest text-white/60">
-            <a className="hover:text-acid" href="/">Home</a><Link className="hover:text-acid" to="/blog">Blog</Link><a className="hover:text-acid" href={`mailto:${c.profile.email}`}>Contact</a><a className="hover:text-acid" href="/privacy">Privacy</a>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }
