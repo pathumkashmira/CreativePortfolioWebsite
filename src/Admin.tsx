@@ -1,15 +1,5 @@
 import {hasPrestigeReview,prestigeReviewDraft} from "./testimonialProjects";
-import PrestigeImport from "./PrestigeImport";
-import {PRESTIGE_SLUG} from "./prestigeCampaign";
 import {mediaKind as galleryMediaKind} from "./mediaPolicy";
-import BlenderImport from "./BlenderImport";
-import {labEntryPath} from "./labExperiments";
-import {getLabModels} from "./LabModels";
-import {particleExample,compositeExample,exampleGraph,geometryExample,geometryShapes,geometryShapeNames,materialExample,materialPatterns,materialPatternNames,parseGraph,type LabMedia} from "./labExperiments";
-import LabGraphAuthor from "./LabGraphAuthor";
-import { RevisionHistory, WebsiteDiagnostics } from "./StudioManagement";
-import { changedSections } from "./studioDiagnostics";
-import { FeatureReadiness } from "./FeatureDiscovery";
 import { isAcademicWork } from "./workClassification";
 import CommercialAdmin from "./CommercialAdmin";
 import { normalizeCommercial } from "./commercialConfig";
@@ -24,7 +14,6 @@ import ClientPortalAdmin from "./ClientPortalAdmin";
 import { buildSitemap, type SitemapPost } from "./sitemap";
 import { indexingBlockedAtBuild } from "./seoPolicy";
 import { validCanonicalOrigin } from "./seoUrls";
-import ContentWorkspace from "./ContentWorkspace";
 import ThumbnailMaker from "./ThumbnailMaker";
 import AnalyticsDashboard from "./AnalyticsDashboard";
 import { defaultNavigation, NAV_TARGETS, type NavItem } from "./navConfig";
@@ -615,7 +604,6 @@ function WorksPanel({ draft, setDraft, token, notify }: { draft: Content; setDra
   return (
     <div className="grid gap-5">
       <p className="text-sm text-white/60">Academic entries appear under About → Education &amp; qualifications, not in project galleries or case studies. Keep their Academic category to preserve this separation.</p>
-      <PrestigeImport token={token} notify={notify} exists={draft.works.some(w=>w.slug===PRESTIGE_SLUG)} category={draft.categories.find(c=>c.id==="3d-cgi")?.id||""} onImport={work=>{setCat("all");setDraft(previous=>previous.works.some(w=>w.slug===PRESTIGE_SLUG)?previous:{...previous,works:[work,...previous.works]});}}/>
       <div className="flex flex-wrap items-center gap-2">
         {[{ id: "all", name: "All" }, ...draft.categories].map((c) => (
           <button className={`rounded-full border px-4 py-2 text-sm transition ${cat === c.id ? "border-acid bg-acid font-semibold text-black" : "border-white/20 text-white/70 hover:border-acid hover:text-acid"}`} key={c.id} onClick={() => setCat(c.id)} type="button">
@@ -782,11 +770,8 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
       case "creative": return <CreativeAdmin draft={draft} setDraft={setDraft} />;
       case "clientportal": return <ClientPortalAdmin token={token} />;
       case "media": return <MediaInventory draft={draft} published={JSON.parse(saved)} />;
-      case "revisions": return <RevisionHistory token={token} updatedAt={publishedAt} published={JSON.parse(saved)} draft={draft} onRestore={setDraft} notify={notify} />;
-      case "diagnostics": return <WebsiteDiagnostics draft={draft} published={JSON.parse(saved)} go={go} />;
       case "overview": return <Overview draft={draft} go={go} stats={stats} />;
       case "analytics": return <AnalyticsDashboard token={token} />;
-      case "workspace": return <ContentWorkspace draft={draft} published={JSON.parse(saved)} updatedAt={publishedAt} token={token} notify={notify} disabled={loadError||saving} onRestore={setDraft} />;
       case "posts": return <PostsAdmin Image={ImageInput} notify={notify} siteUrl={draft.seo.siteUrl} token={token} />;
       case "films":
         return (
