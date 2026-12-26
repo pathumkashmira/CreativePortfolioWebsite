@@ -1,4 +1,4 @@
-import { isAcademicWork } from "./workClassification";
+import { isAcademicWork } from "./workClassification.ts";
 export type Collection = { title: string; description: string; slugs: string; visible: boolean };
 export type PublicAsset = { title: string; description: string; url: string; preview: string; license: string; visible: boolean };
 export type CreativeSettings = { exhibition: boolean; collectionsEnabled: boolean; assetsEnabled: boolean; presentation: boolean; themes: boolean; portalEnabled: boolean; sinhala: boolean; sinhalaTitle: string; sinhalaIntro: string; sinhalaAbout: string; collections: Collection[]; assets: PublicAsset[] };
