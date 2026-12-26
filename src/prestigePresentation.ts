@@ -1,5 +1,5 @@
 import type { Work } from "./content";
-import { isPrestige } from "./prestigeCampaign";
+import { isPrestige } from "./prestigeCampaign.ts";
 
 /**
  * Public presentation layer for project entries.
