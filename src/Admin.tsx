@@ -27,7 +27,7 @@ import { validCanonicalOrigin } from "./seoUrls";
 import ContentWorkspace from "./ContentWorkspace";
 import ThumbnailMaker from "./ThumbnailMaker";
 import AnalyticsDashboard from "./AnalyticsDashboard";
-import { defaultNavigation, NAV_GROUPS, NAV_TARGETS, type NavItem } from "./navConfig";
+import { defaultNavigation, NAV_TARGETS, type NavItem } from "./navConfig";
 import { pdfUrl } from "./Resources";
 import { showreelSource } from "./Showreel";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -973,17 +973,16 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
         return (
           <div className="grid gap-5">
             <Card title="Navigation settings" action={<button className={btnGhost} type="button" onClick={() => { if (confirm("Reset navigation labels, order and groups to defaults?")) p("navigation")(defaultNavigation()); }}>Reset menu</button>}>
-              <p className="mb-4 text-sm leading-relaxed text-white/60">Organize the public menu into Work, About, Services and Explore. Hidden website sections automatically disappear from the menu. Moving or hiding a navigation item does not change the order or visibility of the page sections.</p>
+              <p className="mb-4 text-sm leading-relaxed text-white/60">Keep the public menu focused on Work, About, Journal and Contact. Hidden pages automatically disappear from the menu.</p>
               <label className="block max-w-md"><Label>Contact button label</Label><input className={inputCls} maxLength={24} value={draft.navigation.cta} onChange={(e) => p("navigation")({ ...draft.navigation, cta: e.target.value })} /></label>
             </Card>
             <FeatureReadiness draft={draft} />
             <Card title="Menu links">
-              <p className="mb-4 text-xs text-white/50">Use the arrows to reorder links within their assigned group. Group names and destination URLs are fixed; customize each label, group and visibility. Changes appear after Publish changes.</p>
+              <p className="mb-4 text-xs text-white/50">Customize each label and visibility. Changes appear after Publish changes.</p>
               <ListEditor<NavItem> {...tk} fixed items={draft.navigation.items} itemKey={(item) => item.target} fields={[
                 { key: "label", label: "Menu label" },
-                { key: "group", label: "Menu group", type: "select", options: [...NAV_GROUPS] },
                 { key: "visible", label: "Show in navigation", type: "bool" },
-              ]} make={() => defaultNavigation().items[0]} noun="menu link" onChange={(items) => p("navigation")({ ...draft.navigation, items })} titleOf={(item) => `${item.group} / ${item.label || NAV_TARGETS.find((t) => t.target === item.target)?.label || item.target} (${item.target})`} />
+              ]} make={() => defaultNavigation().items[0]} noun="menu link" onChange={(items) => p("navigation")({ ...draft.navigation, items })} titleOf={(item) => `${item.label || NAV_TARGETS.find((t) => t.target === item.target)?.label || item.target} (${item.target})`} />
             </Card>
           </div>
         );
