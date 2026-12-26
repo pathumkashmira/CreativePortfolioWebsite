@@ -1,5 +1,5 @@
 import type {Work} from "./content";
-import {publicUrl} from "./creativeConfig";
+import {publicUrl} from "./creativeConfig.ts";
 export const PRESTIGE_SLUG="prestige-eau-de-parfum";
 export const prestigeFiles=["prestige-film.mp4","prestige-hero.webp","prestige-reveal.webp","prestige-liquid.webp","prestige-cap.webp","prestige-detail.webp","prestige-label.webp","prestige-share.webp"] as const;
 export type PrestigeAssets=Record<typeof prestigeFiles[number],string>;
