@@ -1,3 +1,12 @@
+import BlenderImport from "./BlenderImport";
+import {labEntryPath} from "./labExperiments";
+import {getLabModels} from "./LabModels";
+import {particleExample,compositeExample,exampleGraph,geometryExample,geometryShapes,geometryShapeNames,materialExample,materialPatterns,materialPatternNames,parseGraph,type LabMedia} from "./labExperiments";
+import LabGraphAuthor from "./LabGraphAuthor";
+import { RevisionHistory, WebsiteDiagnostics } from "./StudioManagement";
+import { changedSections } from "./studioDiagnostics";
+import { FeatureReadiness } from "./FeatureDiscovery";
+import ContentWorkspace from "./ContentWorkspace";
 import {hasPrestigeReview,prestigeReviewDraft} from "./testimonialProjects";
 import {mediaKind as galleryMediaKind} from "./mediaPolicy";
 import { isAcademicWork } from "./workClassification";
@@ -769,6 +778,9 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
       case "commercial": return <CommercialAdmin draft={draft} setDraft={setDraft} />;
       case "creative": return <CreativeAdmin draft={draft} setDraft={setDraft} />;
       case "clientportal": return <ClientPortalAdmin token={token} />;
+      case "revisions": return <RevisionHistory token={token} updatedAt={publishedAt} published={JSON.parse(saved)} draft={draft} onRestore={setDraft} notify={notify} />;
+      case "diagnostics": return <WebsiteDiagnostics draft={draft} published={JSON.parse(saved)} go={go} />;
+      case "workspace": return <ContentWorkspace draft={draft} published={JSON.parse(saved)} updatedAt={publishedAt} token={token} notify={notify} disabled={loadError||saving} onRestore={setDraft} />;
       case "media": return <MediaInventory draft={draft} published={JSON.parse(saved)} />;
       case "overview": return <Overview draft={draft} go={go} stats={stats} />;
       case "analytics": return <AnalyticsDashboard token={token} />;
