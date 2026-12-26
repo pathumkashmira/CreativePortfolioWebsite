@@ -1,8 +1,6 @@
 import {TestimonialGrid} from "./Testimonials";
 import {projectTestimonials} from "./testimonialProjects";
 import {publicProjectPresentation} from "./prestigePresentation";
-import {PrestigeFilm,PrestigeStills,prestigeTheme} from "./PrestigeCampaignView";
-import {isPrestige} from "./prestigeCampaign";
 import { isAcademicWork } from "./workClassification";
 import RenderCompare from "./RenderCompare";
 import { coverImageProps } from "./coverImages";
@@ -104,17 +102,16 @@ export default function CaseStudy({ slug }: { slug: string }) {
       {!loaded ? <p className="mx-auto max-w-5xl px-5 py-24 text-white/60" role="status">Loading project…</p> : !work ? (
         <section className="mx-auto max-w-3xl px-5 py-24"><p className={label}>Portfolio / 404</p><h1 className="mt-5 text-4xl font-semibold md:text-6xl">Project not found.</h1><p className="mt-5 text-white/65">This project may have been renamed or unpublished.</p><a className={`${button} mt-8`} href={back}>Return to portfolio ↗</a></section>
       ) : (
-        <article style={isPrestige(work)?prestigeTheme:undefined} className="mx-auto max-w-[1500px] px-5 pb-24 pt-12 md:px-10 md:pt-24">
-          {!isPrestige(work)&&<div className="mb-8 grid gap-6 md:grid-cols-[1fr_auto] md:items-end">
+        <article className="mx-auto max-w-[1500px] px-5 pb-24 pt-12 md:px-10 md:pt-24">
+          <div className="mb-8 grid gap-6 md:grid-cols-[1fr_auto] md:items-end">
             <div className="min-w-0"><p className={label}>Selected work / {c.categories.find(cat => cat.id === work.category)?.name || "Project"}</p><h1 className="mt-5 break-words text-4xl font-semibold leading-[1.03] tracking-tight sm:text-5xl md:text-7xl">{work.title}</h1>{work.subtitle && <p className="mt-4 text-lg text-white/65">{work.subtitle}</p>}</div>
             <div className="flex flex-col items-start gap-2 md:items-end"><button className={button} onClick={copy} type="button">Copy project link ↗</button>{share && <p className="text-xs text-acid" role="status">{share}</p>}{share.startsWith("Copy") && <input aria-label="Project URL" className="w-full max-w-xs rounded-lg border border-white/15 bg-panel p-2 text-xs" readOnly value={shareLink} onFocus={e=>e.target.select()} />}</div>
-          </div>}
-          {isPrestige(work)?<PrestigeFilm work={work}/>:<CaseMedia key={work.slug} work={work} />}
+          </div>
+          <CaseMedia key={work.slug} work={work} />
           <RenderCompare key={`compare-${work.slug}`} before={work.compareBefore} after={work.compareAfter} beforeLabel={work.compareBeforeLabel || "Before"} afterLabel={work.compareAfterLabel || "After"} />
           {details.length > 0 && <dl className="mt-8 grid gap-5 rounded-2xl border border-white/10 bg-panel/70 p-5 sm:grid-cols-2 lg:grid-cols-4 md:p-8">{details.map(([key,val]) => <div key={key} className="min-w-0"><dt className="font-mono text-[10px] uppercase tracking-widest text-white/45">{key}</dt><dd className="mt-2 break-words text-sm font-medium">{val}</dd></div>)}</dl>}
-          {!isPrestige(work)&&<div className="mx-auto mt-16 max-w-5xl space-y-12 md:mt-24">{blocks.map(([heading,body],i) => <section className="grid gap-4 border-t border-white/10 pt-8 md:grid-cols-[0.7fr_1.3fr]" key={heading}><h2 className="text-2xl font-semibold tracking-tight"><span className={`${label} mr-3`}>{String(i+1).padStart(2,"0")}</span>{heading}</h2><p className="whitespace-pre-line break-words leading-relaxed text-white/70 md:text-lg">{body}</p></section>)}</div>}
-          {isPrestige(work)&&<PrestigeStills work={work}/>}
-          {[{ title:"Behind the scenes", images:work.caseProcessImages }, ...(isPrestige(work)?[]:[{title:"Project gallery",images:work.gallery}])].map(group => {
+          <div className="mx-auto mt-16 max-w-5xl space-y-12 md:mt-24">{blocks.map(([heading,body],i) => <section className="grid gap-4 border-t border-white/10 pt-8 md:grid-cols-[0.7fr_1.3fr]" key={heading}><h2 className="text-2xl font-semibold tracking-tight"><span className={`${label} mr-3`}>{String(i+1).padStart(2,"0")}</span>{heading}</h2><p className="whitespace-pre-line break-words leading-relaxed text-white/70 md:text-lg">{body}</p></section>)}</div>
+          {[{ title:"Behind the scenes", images:work.caseProcessImages }, {title:"Project gallery",images:work.gallery}].map(group => {
             const images = (group.images ?? []).filter(Boolean); if (!images.length) return null;
             return <section className="mt-16 md:mt-24" key={group.title}><h2 className="mb-6 text-3xl font-semibold tracking-tight">{group.title}<span className="text-acid">.</span></h2><MediaGallery items={galleryItems(images,work.title+" — "+group.title)}/></section>;
           })}
