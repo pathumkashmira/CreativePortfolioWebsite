@@ -297,70 +297,44 @@
 
 
 /* =====================================
-   GLOBAL PARTICLE CINEMA BACKGROUND
+   GLOBAL SITE BACKDROP (lightweight canvas)
 ===================================== */
 
-.particle-site-shell {
+.site-backdrop-shell {
   position: relative;
   isolation: isolate;
   min-height: 100vh;
 }
 
-.particle-site-backdrop {
+.site-backdrop {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
-  opacity: 0.90;
+  opacity: 0.55;
 }
 
-.particle-site-backdrop canvas {
+.site-backdrop canvas {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-.particle-site-content {
+.site-backdrop-content {
   position: relative;
   z-index: 1;
 }
 
-/* Allow particles through section backgrounds */
-
-.particle-site-content > main > section.bg-panel {
-  background-color: color-mix(in srgb, var(--color-panel) 36%, transparent);
-}
-
-.particle-site-content > main > section.bg-black {
-  background-color: color-mix(in srgb, var(--color-ink) 38%, transparent);
-}
-
-.particle-site-content > main > footer {
-  background-color: color-mix(in srgb, var(--color-ink) 38%, transparent);
-}
-
-/* Blog pages */
-
-.particle-site-content > .bg-ink {
-  background-color: transparent;
-}
-
-.particle-site-content > .bg-ink > footer {
-  background-color: color-mix(in srgb, var(--color-ink) 38%, transparent);
-}
-
-/* Mobile optimization */
-
 @media (max-width: 768px) {
-  .particle-site-backdrop {
-    opacity: 0.75;
+  .site-backdrop {
+    opacity: 0.4;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .particle-site-backdrop {
-    opacity: 0.20;
+  .site-backdrop {
+    opacity: 0.2;
   }
 }
 
@@ -424,23 +398,23 @@ body:has(main[data-creative-page]) button, body:has(main[data-creative-page]) a 
 /* Static 3D typography: preserve every existing font, weight, size and colour.
    All public pages share a shallow edge; display titles get a deeper edge.
    No extra DOM, animation, canvas or compositing layer is introduced. */
-.particle-site-content {
+.site-backdrop-content {
   --text-depth: 0 min(0.045em, 0.75px) 0 color-mix(in srgb, currentColor 58%, #08080c),
     0 1px 1px #0003;
   text-shadow: var(--text-depth);
 }
-.particle-site-content :where(h1, h2, h3, h4, h5, h6, .font-bold, .font-extrabold, .spot-title) {
+.site-backdrop-content :where(h1, h2, h3, h4, h5, h6, .font-bold, .font-extrabold, .spot-title) {
   --text-depth: 0 min(0.035em, 1px) 0 color-mix(in srgb, currentColor 65%, #08080c),
     0 min(0.065em, 2px) 0 color-mix(in srgb, currentColor 40%, #08080c),
     0 min(0.095em, 3px) 0 color-mix(in srgb, currentColor 25%, #08080c),
     0 min(0.11em, 4px) min(0.12em, 5px) #0005;
 }
 /* Re-resolve currentColor on text-bearing elements, including theme accents. */
-.particle-site-content :where(h1, h2, h3, h4, h5, h6, p, a, button, span, li, dt, dd, strong, b, em, small, label, blockquote, figcaption, td, th, div) {
+.site-backdrop-content :where(h1, h2, h3, h4, h5, h6, p, a, button, span, li, dt, dd, strong, b, em, small, label, blockquote, figcaption, td, th, div) {
   text-shadow: var(--text-depth);
 }
 /* Keep intentionally outlined titles hollow, and preserve clean form/code text. */
-.particle-site-content :where(.outline, .spot-title, input, textarea, select, option, pre, code, kbd, [contenteditable="true"], svg) {
+.site-backdrop-content :where(.outline, .spot-title, input, textarea, select, option, pre, code, kbd, [contenteditable="true"], svg) {
   --text-depth: none;
   text-shadow: none;
 }
@@ -469,4 +443,4 @@ body:has(main[data-creative-page]) button, body:has(main[data-creative-page]) a 
   .particle-site-content, .particle-site-content *, .hero-name-line { text-shadow: none !important; }
 }
 /* Direct surface colours, not a tinted viewport-sized overlay. */
-html[data-chromatic-theme="active"] .particle-site-shell { background: var(--color-ink); }
+html[data-chromatic-theme="active"] .site-backdrop-shell { background: var(--color-ink); }

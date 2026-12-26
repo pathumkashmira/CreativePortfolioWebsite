@@ -21,7 +21,7 @@ import { robotsPolicy, setCanonical } from "./seoPolicy";
 import ProjectInquiry from "./ProjectInquiry";
 import ClientPortal from "./ClientPortal";
 import Archive, { Detail } from "./Archive";
-import { AutoVideo, Glass, VideoBg, isDirectVideo } from "./Video";
+import { Glass, VideoBg } from "./Video";
 import {
   ContentProvider,
   api,
@@ -32,7 +32,7 @@ import {
   type Work,
 } from "./content";
 import { Scramble, SplitTitle, Typewriter } from "./Text";
-import { Cursor, CountUp, Reveal, ScrollBar, TiltCard } from "./Fx";
+import { Cursor, Reveal, ScrollBar, TiltCard } from "./Fx";
 import {
   type IconType,
   FaLinkedinIn,
@@ -631,9 +631,7 @@ function Site() {
           <dl className="mt-10 grid max-w-3xl grid-cols-2 gap-x-4 gap-y-5 border-t border-white/15 pt-6 min-[400px]:grid-cols-3 md:mt-14 md:gap-6">
             {c.hero.stats.map((st) => (
               <div key={st.label}>
-                <dt className="break-words text-2xl font-semibold md:text-3xl">
-                  <CountUp to={st.value} suffix="" decimals={0} />
-                </dt>
+                <dt className="break-words text-2xl font-semibold md:text-3xl">{st.value}</dt>
                 <dd className="mt-1 font-mono text-[10px] uppercase tracking-widest text-white/50 md:text-xs">
                   {st.label}
                 </dd>

@@ -548,7 +548,7 @@ function particleCinema(scene: THREE.Scene, accent: number, renderer: THREE.WebG
   let pointerInitialized = false;
   let pulseId = 0;
   let smoothScroll = 0;
-  let previousAccent = "";
+  let previousAccent: string | number = "";
   const colourTarget = new THREE.Color();
   return {
     update(t, scroll, mouse) {
