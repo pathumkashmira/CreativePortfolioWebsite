@@ -55,6 +55,7 @@ import {
 const CaseStudy = lazy(() => import("./CaseStudy"));
 const BlogIndex = lazy(() => import("./Blog").then((m) => ({ default: m.BlogIndex })));
 const BlogPost = lazy(() => import("./Blog").then((m) => ({ default: m.BlogPost })));
+const LightPreview = lazy(() => import("./LightPreview"));
 const Admin = lazy(() => import("./Admin"));
 
 const socialIcons: Record<string, IconType> = {
@@ -876,6 +877,8 @@ export default function App() {
   }
   const project = projectSlugFromPath(path);
   const commercialRoute = parseCommercialPath(pathname);
+  const lightPreview = !admin && !pathname && project === null &&
+    new URLSearchParams(location.search).get("preview") === "light";
   const page = admin ? (
     <AdminMeta>
       <Admin />
@@ -896,6 +899,8 @@ export default function App() {
     <ClientPortal />
   ) : pathname === "/privacy" ? (
     <PrivacyPage />
+  ) : lightPreview ? (
+    <LightPreview />
   ) : !pathname ? (
     <Site />
   ) : (
@@ -906,14 +911,14 @@ export default function App() {
   return (
     <ContentProvider>
       <ThemeApplier />
-      {!admin && pathname !== "/client-portal" && <AnalyticsTracker path={path} />}
+      {!lightPreview && !admin && pathname !== "/client-portal" && <AnalyticsTracker path={path} />}
       <MotionProvider
         enabled={!admin && pathname !== "/client-portal"}
-        displayOptions={<CreativeThemeControl enabled={!admin && pathname !== "/client-portal"} />}
+        displayOptions={!lightPreview && <CreativeThemeControl enabled={!admin && pathname !== "/client-portal"} />}
       >
         <LoadBoundary key={`${admin ? "admin" : path}`} fallback={<PageError />}>
           <Suspense fallback={<PageLoading />}>
-            {!admin && pathname !== "/client-portal" ? <PublicBackdrop>{publicPage}</PublicBackdrop> : publicPage}
+            {!lightPreview && !admin && pathname !== "/client-portal" ? <PublicBackdrop>{publicPage}</PublicBackdrop> : publicPage}
           </Suspense>
         </LoadBoundary>
       </MotionProvider>

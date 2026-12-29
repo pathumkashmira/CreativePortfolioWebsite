@@ -1,0 +1,297 @@
+@import url("https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Instrument+Serif:ital@1&display=swap");
+.pk-light {
+  --paper: #f2efe9;
+  --ink: #0a0a0a;
+  --pad: 5vw;
+  color: var(--paper);
+  background: var(--ink);
+  font:
+    400 clamp(16px, 1.25vw, 22px)/1.4 "Instrument Sans",
+    Arial,
+    sans-serif;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+.pk-light :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 5px;
+}
+.pk-light i {
+  font:
+    italic 400 1.06em/0.97 "Instrument Serif",
+    Georgia,
+    serif;
+  letter-spacing: -0.035em;
+}
+.pk-light :is(h1, h2) {
+  font-weight: 500;
+  letter-spacing: -0.075em;
+  line-height: 0.91;
+}
+.pk-light h2 {
+  font-size: 7.6vw;
+}
+.pk-light > :is(section, footer) {
+  padding: 9vw var(--pad);
+  scroll-margin-top: -4rem;
+}
+.pk-hero {
+  position: relative;
+  isolation: isolate;
+  padding: 0 var(--pad);
+  min-height: max(560px, 54vw);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: #080709 url("/light/amber.webp") center right/cover no-repeat;
+}
+.pk-hero:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(circle at var(--x, 73%) var(--y, 60%), #ffb35526, transparent 24%);
+  mix-blend-mode: screen;
+}
+.pk-hero nav {
+  position: absolute;
+  inset: 0 var(--pad) auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px 0;
+}
+.pk-hero nav > a {
+  font-size: 1.6em;
+  letter-spacing: -0.07em;
+}
+.pk-hero dialog {
+  margin: 0;
+  min-width: 100%;
+  min-height: 100dvh;
+  background: var(--ink);
+  color: inherit;
+  padding: 24px var(--pad);
+}
+.pk-hero dialog button {
+  display: block;
+  margin: 0 0 15vh auto;
+}
+.pk-hero dialog a {
+  display: block;
+  font-size: 17vw;
+  letter-spacing: -0.07em;
+}
+.pk-title h1 {
+  font-size: 10.4vw;
+  font-weight: 600;
+}
+.pk-title p {
+  font-size: 2.25vw;
+  margin-top: 1.6vw;
+}
+.pk-actions {
+  display: flex;
+  gap: 3vw;
+  margin-top: 4vw;
+}
+.pk-actions > *,
+.pk-light .pk-link {
+  display: inline-block;
+  border-bottom: 1px solid;
+  padding-bottom: 0.35em;
+  white-space: nowrap;
+}
+.pk-gallery {
+  margin-top: 5vw;
+  display: grid;
+  grid-template-columns: 4fr 6fr;
+  gap: 7vw 5vw;
+  align-items: start;
+}
+.pk-gallery article {
+  min-width: 0;
+}
+.pk-gallery article a {
+  display: block;
+}
+.pk-gallery article:nth-child(3) {
+  margin-top: 10vw;
+}
+.pk-gallery article:first-child,
+.pk-gallery article:nth-child(4) {
+  grid-column: 1/-1;
+}
+.pk-gallery h3 {
+  font-size: clamp(26px, 3vw, 70px);
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+}
+.pk-gallery :is(small, p) {
+  color: #b5b2ae;
+  font-size: 0.85em;
+}
+.pk-gallery p {
+  margin-top: 0.5em;
+}
+.pk-media {
+  aspect-ratio: 2.3;
+  overflow: hidden;
+  background: linear-gradient(120deg, #24211f, #171618);
+}
+.pk-gallery article:nth-child(2) .pk-media {
+  aspect-ratio: 4/5;
+}
+.pk-gallery article:nth-child(3) .pk-media {
+  aspect-ratio: 1.5;
+}
+.pk-media img,
+.pk-film img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pk-light #about {
+  color: var(--ink);
+  background: var(--paper);
+}
+.pk-light #about h2 {
+  font-size: 6.4vw;
+  margin-bottom: 3vw;
+}
+.pk-light #about img {
+  width: 100%;
+  aspect-ratio: 1.42;
+  object-fit: cover;
+  filter: grayscale(1);
+}
+.pk-skills {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6vw;
+  padding: 1.4em 0;
+  border-block: 1px solid #222;
+}
+.pk-film {
+  position: relative;
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10vw var(--pad);
+  font-size: 5vw;
+  letter-spacing: -0.05em;
+}
+.pk-film img {
+  position: absolute;
+  inset: 0;
+  opacity: 0.55;
+}
+.pk-film span {
+  position: relative;
+}
+.pk-light footer {
+  background: radial-gradient(ellipse at 95% 96%, #51290e77, transparent 55%);
+}
+.pk-light footer h2 {
+  font-size: 11vw;
+  margin-bottom: 4vw;
+}
+.pk-light footer .pk-link {
+  font-size: clamp(18px, 2.4vw, 50px);
+  white-space: normal;
+}
+@media (min-width: 768px) and (max-width: 1030px) {
+  .pk-hero {
+    min-height: 54vw;
+  }
+}
+@media (max-width: 767px) {
+  .pk-hero {
+    min-height: max(670px, 95svh);
+    justify-content: space-between;
+    padding-block: 108px 38px;
+    background-size: auto min(115vw, 55svh);
+    background-position: 82% 70%;
+  }
+  .pk-hero:before {
+    background: linear-gradient(#080709 29%, transparent 44%, transparent 77%, #080709 90%);
+  }
+  .pk-title h1 {
+    font-size: min(19vw, 10svh);
+  }
+  .pk-title p {
+    font-size: min(5vw, 24px);
+    margin-top: 14px;
+  }
+  .pk-actions {
+    gap: 28px;
+  }
+  .pk-light > :is(section, footer) {
+    padding-block: 72px;
+  }
+  .pk-light h2 {
+    font-size: 10vw;
+  }
+  .pk-light .pk-link {
+    font-size: 14px;
+  }
+  .pk-gallery {
+    display: flex;
+    flex-direction: column;
+    gap: 54px;
+    margin-top: 36px;
+  }
+  .pk-gallery article:nth-child(n) {
+    width: 100%;
+    margin: 0;
+  }
+  .pk-gallery article:nth-child(n) .pk-media {
+    aspect-ratio: 1.25;
+  }
+  .pk-gallery article:nth-child(2) .pk-media {
+    aspect-ratio: 4/5;
+  }
+  .pk-light #about h2 {
+    font-size: 12vw;
+    margin-bottom: 24px;
+  }
+  .pk-skills {
+    display: grid;
+    gap: 14px;
+    margin-top: 40px;
+  }
+  .pk-film {
+    font-size: 10vw;
+    padding-block: 20vw;
+  }
+  .pk-light footer h2 {
+    font-size: 13vw;
+    margin-bottom: 34px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-site-motion="reduced"]) .pk-media img {
+    transition: transform 0.8s cubic-bezier(0.2, 0.65, 0.25, 1);
+  }
+  html:not([data-site-motion="reduced"]) .pk-gallery a:is(:hover, :focus-visible) img {
+    transform: scale(1.045);
+  }
+  @supports (animation-timeline: view()) {
+    html:not([data-site-motion="reduced"]) .pk-gallery article {
+      animation: pk-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+@keyframes pk-reveal {
+  from {
+    transform: translateY(24px);
+    clip-path: inset(8% 0 0);
+  }
+  to {
+    transform: none;
+    clip-path: inset(0);
+  }
+}
