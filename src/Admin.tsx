@@ -1,4 +1,11 @@
 import {hasPrestigeReview,prestigeReviewDraft} from "./testimonialProjects";
+import BlenderImport from "./BlenderImport";
+import {labEntryPath} from "./labExperiments";
+import {getLabModels} from "./LabModels";
+import {particleExample,compositeExample,exampleGraph,geometryExample,geometryShapes,geometryShapeNames,materialExample,materialPatterns,materialPatternNames,parseGraph,type LabMedia} from "./labExperiments";
+import LabGraphAuthor from "./LabGraphAuthor";
+import { changedSections } from "./studioDiagnostics";
+import { FeatureReadiness } from "./FeatureDiscovery";
 import {mediaKind as galleryMediaKind} from "./mediaPolicy";
 import { isAcademicWork } from "./workClassification";
 import CommercialAdmin from "./CommercialAdmin";
@@ -1291,3 +1298,4 @@ export default function Admin() {
     </div>
   );
 }
+
